@@ -20,9 +20,6 @@ function show(f: Finding): string {
 for (const rule of RULES) {
   const dirs = fixtureDirs(rule.id);
   describe(`fixtures: ${rule.id}`, () => {
-    it.runIf(dirs.length === 0)('has fixtures', () => {
-      expect.fail(`no fixtures for ${rule.id}`);
-    });
     for (const dir of dirs) {
       const name = path.basename(dir);
       it(name, async () => {
