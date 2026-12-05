@@ -71,7 +71,7 @@ Adding a new type-check step is not reported.
     test:
 ```
 
-All fixtures: [packages/core/test/fixtures/rules/gates/ci-weakened](../../../packages/core/test/fixtures/rules/gates/ci-weakened) (18 reported, 11 not reported).
+All fixtures: [packages/core/test/fixtures/rules/gates/ci-weakened](../../../packages/core/test/fixtures/rules/gates/ci-weakened) (20 reported, 12 not reported).
 
 ## Intended change?
 

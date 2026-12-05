@@ -66979,14 +66979,15 @@ function compareCommand(ctx, kind, b, h, label) {
     report(ctx, severity, h.line, what, "The command reports success even when the checks fail.", b.run, h.run, `${kind}:${b.id}:${s.id}`);
     before.add(s.id);
   }
+  const limit = (n) => n === void 0 || n < 0 ? Number.POSITIVE_INFINITY : n;
   const bw = maxWarnings(b.run);
   const hw = maxWarnings(h.run);
-  if (bw !== void 0 && (hw === void 0 ? bw >= 0 : hw > bw) && (hw !== void 0 || bw === 0)) {
+  if (limit(hw) > limit(bw)) {
     report(
       ctx,
       "medium",
       h.line,
-      `${label}: --max-warnings ${bw} \u2192 ${hw ?? "removed"}`,
+      hw === void 0 ? `${label}: --max-warnings ${bw} removed` : `${label}: --max-warnings ${bw} \u2192 ${hw}`,
       "More lint warnings are accepted than before.",
       b.run,
       h.run,

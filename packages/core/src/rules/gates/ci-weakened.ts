@@ -74,14 +74,16 @@ function compareCommand(ctx: RuleContext, kind: string, b: CommandInfo, h: Comma
     report(ctx, severity, h.line, what, 'The command reports success even when the checks fail.', b.run, h.run, `${kind}:${b.id}:${s.id}`);
     before.add(s.id);
   }
+  // Without the flag, or with a negative value, ESLint accepts any number of warnings.
+  const limit = (n: number | undefined) => (n === undefined || n < 0 ? Number.POSITIVE_INFINITY : n);
   const bw = maxWarnings(b.run);
   const hw = maxWarnings(h.run);
-  if (bw !== undefined && (hw === undefined ? bw >= 0 : hw > bw) && (hw !== undefined || bw === 0)) {
+  if (limit(hw) > limit(bw)) {
     report(
       ctx,
       'medium',
       h.line,
-      `${label}: --max-warnings ${bw} → ${hw ?? 'removed'}`,
+      hw === undefined ? `${label}: --max-warnings ${bw} removed` : `${label}: --max-warnings ${bw} → ${hw}`,
       'More lint warnings are accepted than before.',
       b.run,
       h.run,
