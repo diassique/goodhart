@@ -23,7 +23,7 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 const FAIL_ON_RANK: Record<string, number> = { low: 3, medium: 2, high: 1, none: 0 };
 const CONFIDENCE_RANK: Record<string, number> = { low: 3, medium: 2, high: 1 };
 const SEVERITY_RANK: Record<string, number> = { off: 0, low: 1, medium: 2, high: 3 };
-const PRESET_RANK: Record<string, number> = { recommended: 1, strict: 2, all: 3 };
+const PRESET_RANK: Record<string, number> = { recommended: 1, strict: 2 };
 const BLOCK_ON_RANK: Record<string, number> = { medium: 2, high: 1 };
 const OPTION_DEFAULTS: Record<string, number> = { maxPerDiff: 5, maxNewAllows: 5 };
 

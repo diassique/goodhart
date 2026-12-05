@@ -246,8 +246,10 @@ describe('config', () => {
     expect(r.rules.get('tests/skip-added')).toMatchObject({ enabled: true, severity: 'medium' });
     expect(r.allow).toEqual([]);
     expect(r.warnings.map((w) => w.code)).toEqual(['allow-expired']);
-    expect(resolveConfig(validateConfig({ preset: 'all' }, 'c', RULES), RULES).rules.get('tests/mock-self')?.enabled).toBe(true);
-    expect(resolveConfig(validateConfig({ preset: 'strict' }, 'c', RULES), RULES).minConfidence).toBe('low');
+    const strict = resolveConfig(validateConfig({ preset: 'strict' }, 'c', RULES), RULES);
+    expect(strict.rules.get('tests/mock-self')?.enabled).toBe(true);
+    expect(strict.minConfidence).toBe('low');
+    expect(() => validateConfig({ preset: 'all' }, 'c', RULES)).toThrow();
   });
   it('detects weakened Goodhart configs', () => {
     const w = goodhartConfigWeakenings(

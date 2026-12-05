@@ -7,7 +7,7 @@ import type { Io } from '../io.ts';
 export const INIT_TEMPLATE = `# Goodhart configuration. Every field is optional; the values below are the defaults.
 # Docs: https://github.com/diassique/goodhart/blob/main/docs/config.md
 
-# Rule set: recommended (stable rules) | strict (+ experimental rules) | all
+# Rule set: recommended (stable rules) | strict (stable and experimental rules)
 # preset: recommended
 
 # Exit with code 1 when a finding at this severity or above is shown: high | medium | low | none

@@ -56478,7 +56478,7 @@ var allowEntrySchema = external_exports.strictObject({
   until: dateLike.optional()
 });
 var userConfigSchema = external_exports.strictObject({
-  preset: external_exports.enum(["recommended", "strict", "all"]).optional(),
+  preset: external_exports.enum(["recommended", "strict"]).optional(),
   failOn: failOnLevel.optional(),
   minConfidence: confidenceLevel.optional(),
   rules: external_exports.record(external_exports.string(), ruleSetting).optional(),
@@ -57359,7 +57359,7 @@ var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var FAIL_ON_RANK = { low: 3, medium: 2, high: 1, none: 0 };
 var CONFIDENCE_RANK2 = { low: 3, medium: 2, high: 1 };
 var SEVERITY_RANK2 = { off: 0, low: 1, medium: 2, high: 3 };
-var PRESET_RANK = { recommended: 1, strict: 2, all: 3 };
+var PRESET_RANK = { recommended: 1, strict: 2 };
 var BLOCK_ON_RANK = { medium: 2, high: 1 };
 var OPTION_DEFAULTS = { maxPerDiff: 5, maxNewAllows: 5 };
 function ruleLevel(setting, meta3, preset) {

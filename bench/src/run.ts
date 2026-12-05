@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Step 3: run Goodhart on every fetched PR with preset `all` → bench/data/results.jsonl. */
+/** Step 3: run Goodhart on every fetched PR with preset `strict` → bench/data/results.jsonl. */
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { analyze, MemoryChangeSource } from '@goodhart/core';
@@ -21,7 +21,7 @@ export async function analyzePr(fetched: FetchedPr): Promise<Result> {
     renames,
     describe: { base: fetched.baseSha.slice(0, 7), head: fetched.headSha.slice(0, 7), mode: 'range' },
   });
-  const report = await analyze({ source, config: { preset: 'all', minConfidence: 'low' } });
+  const report = await analyze({ source, config: { preset: 'strict', minConfidence: 'low' } });
   return {
     pr: fetched.pr,
     touchesGates: fetched.touchesGates,

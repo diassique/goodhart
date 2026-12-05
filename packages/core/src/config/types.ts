@@ -12,7 +12,7 @@ export interface AllowEntry {
 
 /** `.goodhart.yml`. A plain interface so the public types do not depend on zod. */
 export interface UserConfig {
-  preset?: 'recommended' | 'strict' | 'all';
+  preset?: 'recommended' | 'strict';
   failOn?: 'high' | 'medium' | 'low' | 'none';
   minConfidence?: 'high' | 'medium' | 'low';
   rules?: Record<string, RuleLevel | { severity?: RuleLevel; options?: Record<string, unknown> }>;

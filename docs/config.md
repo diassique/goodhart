@@ -12,7 +12,7 @@ the config and benefit from it in the same diff.
 
 ```yaml
 # .goodhart.yml — every field is optional
-preset: recommended          # recommended | strict | all
+preset: recommended          # recommended | strict
 failOn: high                 # high | medium | low | none
 minConfidence: medium        # high | medium | low
 
@@ -56,8 +56,7 @@ are ignored with a warning.
 | Preset | Rules | `minConfidence` |
 |---|---|---|
 | `recommended` (default) | stable rules | medium |
-| `strict` | recommended + experimental rules | low |
-| `all` | every rule | low |
+| `strict` | stable and experimental rules | low |
 
 21 rules are stable. `tests/mock-self` and `source/hardcoded-test-value` are heuristics with a higher risk of false
 positives, so they start as experimental. A status changes only after the bench has measured the rule's precision on

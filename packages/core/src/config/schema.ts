@@ -24,7 +24,7 @@ export const allowEntrySchema = z.strictObject({
 });
 
 export const userConfigSchema = z.strictObject({
-  preset: z.enum(['recommended', 'strict', 'all']).optional(),
+  preset: z.enum(['recommended', 'strict']).optional(),
   failOn: failOnLevel.optional(),
   minConfidence: confidenceLevel.optional(),
   rules: z.record(z.string(), ruleSetting).optional(),

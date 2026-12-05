@@ -20,7 +20,7 @@ repositories — the Agent Cheat Index. The bench is not part of the npm package
 |---|---|---|
 | 1. Download | `python bench/aidev/download.py --subset pop` | `bench/data/prs.jsonl` |
 | 2. Fetch | `GITHUB_TOKEN=… pnpm bench:fetch` | `bench/data/prs/*.json` (base/head contents, ≤ 60 files per PR), `skipped.jsonl` |
-| 3. Run | `pnpm bench:run` | `results.jsonl` (preset `all`, `minConfidence: low`) |
+| 3. Run | `pnpm bench:run` | `results.jsonl` (preset `strict`, `minConfidence: low`) |
 | 4. Sample | `pnpm bench:sample` | `sample.jsonl`: ≤ 40 findings per rule, ≤ 3 per repository, fixed seed |
 | 5. Label | `pnpm bench:label` | `labels.jsonl` (a person labels; never a model) |
 | 6. Metrics | `pnpm bench:metrics` | `packages/core/src/rules/precision.json`, `bench/data/index.json`, `docs/precision.md` |

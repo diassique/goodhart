@@ -96,8 +96,7 @@ The score is for people; the exit code depends only on `--fail-on`.
 
 ## Rule status and precision
 
-Every rule has a status: `stable` rules are on by default, `experimental` rules only in the `strict` and `all`
-presets. The initial statuses come from the fixtures: 21 rules are stable, `tests/mock-self` and
+Every rule has a status: `stable` rules are on by default, `experimental` rules only in the `strict` preset. The initial statuses come from the fixtures: 21 rules are stable, `tests/mock-self` and
 `source/hardcoded-test-value` are experimental.
 
 The [bench](bench-methodology.md) measures real-world precision from human-labeled findings on public pull requests.

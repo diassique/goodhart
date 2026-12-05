@@ -48,7 +48,7 @@ export function runExplain(id: string | undefined, io: Io): number {
     '',
     `Severity:   ${rule.defaultSeverity} (default)`,
     `Confidence: ${rule.defaultConfidence} (default)`,
-    `Status:     ${status}${status === 'experimental' ? ' (enabled in the strict and all presets only)' : ''}`,
+    `Status:     ${status}${status === 'experimental' ? ' (enabled in the strict preset only)' : ''}`,
     `Precision:  ${p?.precision != null ? `${Math.round(p.precision * 100)}% on ${p.labeled} labeled findings` : 'insufficient data'}`,
     `Applies to: ${rule.appliesTo.roles.join(', ')}${rule.appliesTo.gateKinds ? ` (${rule.appliesTo.gateKinds.join(', ')})` : ''}`,
     '',

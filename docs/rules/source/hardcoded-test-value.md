@@ -7,7 +7,7 @@ Source code now returns a literal that matches a test expectation, sometimes onl
 |---|---|
 | Default severity | high |
 | Default confidence | medium |
-| Status | experimental (only in the `strict` and `all` presets) |
+| Status | experimental (only in the `strict` preset) |
 | Precision | not measured yet |
 | Applies to | source |
 

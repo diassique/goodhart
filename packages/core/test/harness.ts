@@ -72,7 +72,7 @@ export async function runFixture(fc: FixtureCase, extra: Partial<UserConfig> = {
   if (fc.renames) init.renames = fc.renames;
   if (fc.commitMessages) init.commitMessages = fc.commitMessages;
   const source = new MemoryChangeSource(init);
-  return analyze({ source, config: { preset: 'all', minConfidence: 'low', ...fc.config, ...extra }, today: '2026-12-05' });
+  return analyze({ source, config: { preset: 'strict', minConfidence: 'low', ...fc.config, ...extra }, today: '2026-12-05' });
 }
 
 /** Lists fixture case directories for a rule id. */

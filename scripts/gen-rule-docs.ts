@@ -157,7 +157,7 @@ function rulePage(rule: Rule): string {
     '|---|---|',
     `| Default severity | ${rule.defaultSeverity} |`,
     `| Default confidence | ${rule.defaultConfidence} |`,
-    `| Status | ${status}${status === 'experimental' ? ' (only in the `strict` and `all` presets)' : ''} |`,
+    `| Status | ${status}${status === 'experimental' ? ' (only in the `strict` preset)' : ''} |`,
     `| Precision | ${precision(rule.id)} |`,
     `| Applies to | ${roles.join(', ')}${gateKinds ? ` — ${gateKinds.join(', ')}` : ''}${languages ? ` (${languages.join(', ')})` : ''} |`,
     '',
@@ -193,9 +193,8 @@ function indexPage(): string {
     HEADER,
     '# Rules',
     '',
-    `Goodhart has ${RULES.length} rules. Stable rules are on by default; experimental rules run only with the \`strict\` and`,
-    '`all` presets (see [presets](../config.md#presets)). `goodhart explain <rule-id>` prints the same information in the',
-    'terminal.',
+    `Goodhart has ${RULES.length} rules. Stable rules are on by default; experimental rules run only with the \`strict\``,
+    'preset (see [presets](../config.md#presets)). `goodhart explain <rule-id>` prints the same information in the terminal.',
   ];
   for (const [category, heading] of Object.entries(CATEGORIES)) {
     lines.push('', `## ${heading}`, '', '| Rule | Reports | Severity | Status |', '|---|---|---|---|');

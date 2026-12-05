@@ -14,7 +14,7 @@ export interface RuleSettings {
 
 export interface ResolvedConfig {
   path?: string;
-  preset: 'recommended' | 'strict' | 'all';
+  preset: 'recommended' | 'strict';
   failOn: Severity | 'none';
   minConfidence: Confidence;
   rules: Map<string, RuleSettings>;

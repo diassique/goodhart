@@ -7,7 +7,7 @@ A test started mocking the module or function that it is supposed to test.
 |---|---|
 | Default severity | medium |
 | Default confidence | low |
-| Status | experimental (only in the `strict` and `all` presets) |
+| Status | experimental (only in the `strict` preset) |
 | Precision | not measured yet |
 | Applies to | test |
 
