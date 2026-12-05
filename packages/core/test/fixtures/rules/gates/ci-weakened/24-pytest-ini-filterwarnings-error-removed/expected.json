@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/ci-weakened", "file": "pytest.ini", "line": 3, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

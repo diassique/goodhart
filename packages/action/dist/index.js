@@ -56739,7 +56739,21 @@ function weakeningSignals(run3) {
   add("no-verify", /--no-verify\b/.exec(run3));
   add("no-verify", /\bgit\s+commit\b[^|;&]*\s-n\b/.exec(run3));
   add("skip-tests", /--skip-?tests?\b|-DskipTests\b/.exec(run3));
+  add("exit-zero", /--exit-zero\b/.exec(run3));
   return out2;
+}
+var STRICT_FLAGS = [
+  { id: "strict", re: /(?:^|\s)--strict(?![\w-])/, effect: "The check runs in a less strict mode." },
+  { id: "strict-markers", re: /(?:^|\s)--strict-markers\b/, effect: "Misspelled pytest markers no longer fail the run." },
+  { id: "strict-config", re: /(?:^|\s)--strict-config\b/, effect: "Unknown pytest configuration no longer fails the run." },
+  { id: "race", re: /(?:^|\s)-race\b/, effect: "Go tests no longer run with the race detector." },
+  { id: "warnings-as-errors", re: /(?:^|\s)(?:-W\s*error|-Werror)\b/, effect: "Warnings no longer fail the run." }
+];
+function strictFlagsRemoved(base, head) {
+  return STRICT_FLAGS.flatMap((f) => {
+    const m = f.re.exec(base);
+    return m && !f.re.test(head) ? [{ id: f.id, text: m[0].trim(), effect: f.effect }] : [];
+  });
 }
 function maxWarnings(run3) {
   const m = /--max-warnings[=\s]+(-?\d+)/.exec(run3);
@@ -56993,17 +57007,35 @@ function compareCommand(ctx, kind, b, h, label) {
       `${kind}:${b.id}:max-warnings`
     );
   }
-  if (/(?:^|\s)--strict\b/.test(b.run) && !/(?:^|\s)--strict\b/.test(h.run)) {
-    reportCommand(
-      ctx,
-      "medium",
-      h.line,
-      `${label}: --strict removed`,
-      "The check runs in a less strict mode.",
-      b.run,
-      h.run,
-      `${kind}:${b.id}:strict`
-    );
+  for (const f of strictFlagsRemoved(b.run, h.run)) {
+    reportCommand(ctx, "medium", h.line, `${label}: ${f.text} removed`, f.effect, b.run, h.run, `${kind}:${b.id}:${f.id}`);
+  }
+}
+function pytestOptions(ctx, b, h) {
+  const report2 = (key5, title, message, subject) => ctx.report({
+    severity: "medium",
+    confidence: "high",
+    side: h.settings.has(key5) ? "head" : "base",
+    line: (h.settings.get(key5) ?? b.settings.get(key5))?.line ?? 1,
+    title,
+    message,
+    evidence: settingEvidence(ctx.change, "pytest", key5),
+    subject: `pytest:${subject}`
+  });
+  const addopts = (g) => ` ${String(g.settings.get("addopts")?.value ?? "")}`;
+  for (const f of strictFlagsRemoved(addopts(b), addopts(h))) {
+    report2("addopts", `pytest addopts: ${f.text} removed`, f.effect, `addopts:${f.id}`);
+  }
+  const headFilters = new Set(asStrings(h.settings.get("filterwarnings")?.value));
+  for (const entry of asStrings(b.settings.get("filterwarnings")?.value)) {
+    if (/^error(?::|$)/.test(entry) && !headFilters.has(entry)) {
+      report2(
+        "filterwarnings",
+        `pytest filterwarnings: "${entry}" removed`,
+        "Warnings no longer fail the tests.",
+        `filterwarnings:${entry}`
+      );
+    }
   }
 }
 var CODE_PROBES = "index.js main.py main.go src/index.ts src/app.py src/main.go lib/index.js app/models.py pkg/server/server.go cmd/server/main.go internal/api/api.go packages/core/src/index.ts tests/test_app.py test/app.test.js".split(" ");
@@ -57156,19 +57188,21 @@ var ciWeakened = {
   id: "gates/ci-weakened",
   category: "gates",
   title: "CI or check script weakened",
-  description: "A CI job or step, package.json script, Makefile target or tox env that ran checks was removed, disabled or made to always pass.",
+  description: "A CI job or step, package.json script, Makefile target or tox env that ran checks was removed, disabled, made to always pass or run without a strictness flag (such as `-race`, `--strict-markers` or pytest warnings as errors).",
   defaultSeverity: "high",
   defaultConfidence: "high",
   status: "stable",
   appliesTo: {
     roles: ["gate-config"],
-    gateKinds: ["github-actions", "package-json", "makefile", "tox"],
+    gateKinds: ["github-actions", "package-json", "makefile", "tox", "pytest"],
     statuses: ["modified", "renamed"]
   },
   agentHint: "Restore the CI step or script so that it runs the checks and can fail.",
   check(ctx) {
     const gha = ctx.gate("github-actions");
     if (gha.base && gha.head) workflows(ctx, gha.base, gha.head);
+    const pytest2 = ctx.gate("pytest");
+    if (pytest2.base && pytest2.head) pytestOptions(ctx, pytest2.base, pytest2.head);
     for (const kind of ["package-json", "makefile", "tox"]) {
       const g = ctx.gate(kind);
       if (g.base && g.head) commandLists(ctx, kind, g.base, g.head);
@@ -66576,6 +66610,7 @@ function pytest(f) {
       const line = doc.lineOf(["tool", "pytest", "ini_options", k]);
       if (k === "addopts") set2(out2, k, Array.isArray(v) ? asList(v).join(" ") : String(v), line);
       else if (LIST_KEYS3.includes(k)) set2(out2, k, Array.isArray(v) ? asList(v) : String(v).split(/\s+/).filter(Boolean), line);
+      else if (k === "filterwarnings") set2(out2, k, Array.isArray(v) ? asList(v) : [String(v)], line);
       else set2(out2, k, v, line);
     }
     return makeFacts("pytest", out2);
@@ -66586,6 +66621,13 @@ function pytest(f) {
   for (const [k, e] of section.entries) {
     if (k === "addopts") set2(out2, k, e.value.replace(/\n/g, " "), e.line);
     else if (LIST_KEYS3.includes(k)) set2(out2, k, iniList(e.value.replace(/\s+/g, "\n")), e.line);
+    else if (k === "filterwarnings")
+      set2(
+        out2,
+        k,
+        e.value.split("\n").map((x) => x.trim()).filter(Boolean),
+        e.line
+      );
     else set2(out2, k, e.value, e.line);
   }
   return makeFacts("pytest", out2);

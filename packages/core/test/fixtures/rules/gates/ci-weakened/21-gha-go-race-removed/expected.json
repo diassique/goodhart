@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/ci-weakened", "file": ".github/workflows/ci.yml", "line": 9, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

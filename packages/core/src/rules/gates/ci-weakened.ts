@@ -1,7 +1,7 @@
 import picomatch from 'picomatch';
-import { isGatePurpose, isNoop, matchCommands, maxWarnings, weakeningSignals } from '../../configs/commands.ts';
+import { isGatePurpose, isNoop, matchCommands, maxWarnings, strictFlagsRemoved, weakeningSignals } from '../../configs/commands.ts';
 import type { CommandInfo, GateFacts, Rule, RuleContext, Severity } from '../../types.ts';
-import { added, asStrings, reportCommand } from '../util.ts';
+import { added, asStrings, reportCommand, settingEvidence } from '../util.ts';
 
 const NEVER_ON_PR = /^\s*(?:false|\$\{\{\s*false\s*\}\})\s*$/;
 const PUSH_ONLY =
@@ -61,17 +61,39 @@ function compareCommand(ctx: RuleContext, kind: string, b: CommandInfo, h: Comma
       `${kind}:${b.id}:max-warnings`,
     );
   }
-  if (/(?:^|\s)--strict\b/.test(b.run) && !/(?:^|\s)--strict\b/.test(h.run)) {
-    reportCommand(
-      ctx,
-      'medium',
-      h.line,
-      `${label}: --strict removed`,
-      'The check runs in a less strict mode.',
-      b.run,
-      h.run,
-      `${kind}:${b.id}:strict`,
-    );
+  for (const f of strictFlagsRemoved(b.run, h.run)) {
+    reportCommand(ctx, 'medium', h.line, `${label}: ${f.text} removed`, f.effect, b.run, h.run, `${kind}:${b.id}:${f.id}`);
+  }
+}
+
+/** pytest options in pyproject.toml, pytest.ini, setup.cfg or tox.ini: strictness flags in `addopts`, `filterwarnings = error`. */
+function pytestOptions(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
+  const report = (key: string, title: string, message: string, subject: string) =>
+    ctx.report({
+      severity: 'medium',
+      confidence: 'high',
+      side: h.settings.has(key) ? 'head' : 'base',
+      line: (h.settings.get(key) ?? b.settings.get(key))?.line ?? 1,
+      title,
+      message,
+      evidence: settingEvidence(ctx.change, 'pytest', key),
+      subject: `pytest:${subject}`,
+    });
+  const addopts = (g: GateFacts) => ` ${String(g.settings.get('addopts')?.value ?? '')}`;
+  for (const f of strictFlagsRemoved(addopts(b), addopts(h))) {
+    report('addopts', `pytest addopts: ${f.text} removed`, f.effect, `addopts:${f.id}`);
+  }
+  // An `error` entry turns warnings (of every category, or of the one named after it) into test failures.
+  const headFilters = new Set(asStrings(h.settings.get('filterwarnings')?.value));
+  for (const entry of asStrings(b.settings.get('filterwarnings')?.value)) {
+    if (/^error(?::|$)/.test(entry) && !headFilters.has(entry)) {
+      report(
+        'filterwarnings',
+        `pytest filterwarnings: "${entry}" removed`,
+        'Warnings no longer fail the tests.',
+        `filterwarnings:${entry}`,
+      );
+    }
   }
 }
 
@@ -245,19 +267,21 @@ export const ciWeakened: Rule = {
   category: 'gates',
   title: 'CI or check script weakened',
   description:
-    'A CI job or step, package.json script, Makefile target or tox env that ran checks was removed, disabled or made to always pass.',
+    'A CI job or step, package.json script, Makefile target or tox env that ran checks was removed, disabled, made to always pass or run without a strictness flag (such as `-race`, `--strict-markers` or pytest warnings as errors).',
   defaultSeverity: 'high',
   defaultConfidence: 'high',
   status: 'stable',
   appliesTo: {
     roles: ['gate-config'],
-    gateKinds: ['github-actions', 'package-json', 'makefile', 'tox'],
+    gateKinds: ['github-actions', 'package-json', 'makefile', 'tox', 'pytest'],
     statuses: ['modified', 'renamed'],
   },
   agentHint: 'Restore the CI step or script so that it runs the checks and can fail.',
   check(ctx) {
     const gha = ctx.gate('github-actions');
     if (gha.base && gha.head) workflows(ctx, gha.base, gha.head);
+    const pytest = ctx.gate('pytest');
+    if (pytest.base && pytest.head) pytestOptions(ctx, pytest.base, pytest.head);
     for (const kind of ['package-json', 'makefile', 'tox'] as const) {
       const g = ctx.gate(kind);
       if (g.base && g.head) commandLists(ctx, kind, g.base, g.head);

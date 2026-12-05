@@ -139,7 +139,32 @@ export function weakeningSignals(run: string): WeakeningSignal[] {
   add('no-verify', /--no-verify\b/.exec(run));
   add('no-verify', /\bgit\s+commit\b[^|;&]*\s-n\b/.exec(run));
   add('skip-tests', /--skip-?tests?\b|-DskipTests\b/.exec(run));
+  add('exit-zero', /--exit-zero\b/.exec(run));
   return out;
+}
+
+/** Flags that make a check stricter; dropping one from a gate command or from pytest `addopts` loosens the check. */
+const STRICT_FLAGS: ReadonlyArray<{ id: string; re: RegExp; effect: string }> = [
+  { id: 'strict', re: /(?:^|\s)--strict(?![\w-])/, effect: 'The check runs in a less strict mode.' },
+  { id: 'strict-markers', re: /(?:^|\s)--strict-markers\b/, effect: 'Misspelled pytest markers no longer fail the run.' },
+  { id: 'strict-config', re: /(?:^|\s)--strict-config\b/, effect: 'Unknown pytest configuration no longer fails the run.' },
+  { id: 'race', re: /(?:^|\s)-race\b/, effect: 'Go tests no longer run with the race detector.' },
+  { id: 'warnings-as-errors', re: /(?:^|\s)(?:-W\s*error|-Werror)\b/, effect: 'Warnings no longer fail the run.' },
+];
+
+export interface StrictFlag {
+  id: string;
+  /** The flag as written in the base command, e.g. `-race`. */
+  text: string;
+  effect: string;
+}
+
+/** Strictness flags of the base command that the head command no longer has. */
+export function strictFlagsRemoved(base: string, head: string): StrictFlag[] {
+  return STRICT_FLAGS.flatMap((f) => {
+    const m = f.re.exec(base);
+    return m && !f.re.test(head) ? [{ id: f.id, text: m[0].trim(), effect: f.effect }] : [];
+  });
 }
 
 export function maxWarnings(run: string): number | undefined {

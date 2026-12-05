@@ -1,7 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Classifier } from '../src/classify/classify.ts';
-import { commandPurpose, covFailUnder, goTestScope, isNoop, maxWarnings, splitCommand, weakeningSignals } from '../src/configs/commands.ts';
+import {
+  commandPurpose,
+  covFailUnder,
+  goTestScope,
+  isNoop,
+  maxWarnings,
+  splitCommand,
+  strictFlagsRemoved,
+  weakeningSignals,
+} from '../src/configs/commands.ts';
 import { flatten } from '../src/configs/formats/doc.ts';
 import { iniList, parseIni } from '../src/configs/formats/ini.ts';
 import { parseJsStatic } from '../src/configs/formats/js-static.ts';
@@ -139,6 +148,15 @@ describe('command purposes and weakening patterns', () => {
     expect(covFailUnder('pytest --cov-fail-under=85')).toBe(85);
     expect(goTestScope('go test ./...')).toBe('all');
     expect(goTestScope('go test ./pkg/a ./pkg/b')).toBe('packages');
+  });
+  it('finds strictness flags that were dropped', () => {
+    const ids = (base: string, head: string) => strictFlagsRemoved(base, head).map((f) => f.id);
+    expect(ids('go test -race ./...', 'go test ./...')).toEqual(['race']);
+    expect(ids('pytest --strict-markers', 'pytest')).toEqual(['strict-markers']);
+    expect(ids('mypy --strict src', 'mypy src')).toEqual(['strict']);
+    expect(ids('pytest -W error::DeprecationWarning', 'pytest')).toEqual(['warnings-as-errors']);
+    expect(ids('pytest --strict-markers', 'pytest --strict-markers -x')).toEqual([]);
+    expect(ids('go test ./...', 'go test -race ./...')).toEqual([]);
   });
 });
 
