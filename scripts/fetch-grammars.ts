@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Downloads the pinned tree-sitter grammar WASM files from the npm registry tarballs,
- * verifies their SHA-256 against packages/core/grammars/CHECKSUMS.txt and writes VERSIONS.json.
+ * verifies their SHA-256 against packages/core/grammars/CHECKSUMS.txt, and writes VERSIONS.json and each grammar's
+ * license (<package>.LICENSE, shipped with the bundles in THIRD_PARTY_LICENSES.txt).
  *
  *   node scripts/fetch-grammars.ts            # download + verify
  *   node scripts/fetch-grammars.ts --update   # download + rewrite CHECKSUMS.txt
@@ -105,6 +106,9 @@ async function main(): Promise<void> {
       writeFileSync(path.join(outDir, outName), data);
       actual.set(outName, hash);
     }
+    const license = [...entries].find(([name]) => /^package\/(?:licen[cs]e|copying)(?:\.(?:md|txt))?$/i.test(name));
+    if (!license) throw new Error(`no license file in ${g.pkg}@${g.version}`);
+    writeFileSync(path.join(outDir, `${g.pkg}.LICENSE`), license[1]);
   }
   if (update || expected.size === 0) {
     const lines = [...actual.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([n, h]) => `${h}  ${n}`);

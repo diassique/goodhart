@@ -41,7 +41,7 @@
     "quality-gates"
   ],
   "scripts": {
-    "build": "tsup && node ../../scripts/copy-wasm.ts dist",
+    "build": "tsup && node ../../scripts/copy-wasm.ts dist && node ../../scripts/third-party-licenses.ts dist/metafile-esm.json dist/THIRD_PARTY_LICENSES.txt",
     "prepublishOnly": "pnpm -w run build && pnpm -w run test"
   },
   "devDependencies": {

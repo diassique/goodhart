@@ -9,6 +9,7 @@ export default defineConfig({
   clean: true,
   splitting: true,
   sourcemap: false,
+  metafile: true,
   minify: false,
   treeshake: false,
   noExternal: [/.*/],
