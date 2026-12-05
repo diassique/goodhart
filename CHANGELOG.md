@@ -6,6 +6,9 @@ All notable changes to the `goodhart` package are documented here. The format fo
 ## [Unreleased]
 
 ### Added
+- `goodhart hook install codex` (OpenAI Codex CLI, `.codex/hooks.json`) and `goodhart hook install cursor`
+  (Cursor, now Grok Build, `.cursor/hooks.json`). Cursor already runs the Claude Code hook, so the cursor installer
+  refuses to add a second one unless `--force`; the Claude Code hook now also accepts Cursor's input fields.
 - `tests/snapshot-rewritten` (experimental): rewritten Jest/Vitest `.snap` entries, syrupy `.ambr` blocks and golden
   files.
 - `tests/assertion-weakened` reports promise assertions (`.resolves`, `.rejects`, chai-as-promised `eventually`) that
@@ -14,6 +17,7 @@ All notable changes to the `goodhart` package are documented here. The format fo
   added `--exit-zero`, and the same flags or a removed `filterwarnings = error` in pytest configuration.
 
 ### Changed
+- The hook state moved from `.git/goodhart/claude-state.json` to `.git/goodhart/hook-state.json`, shared by all agents.
 - Rules about gate configs look at the whole repository, not only the diff: a new tsconfig `exclude`, ESLint `ignores`
   or Jest/Vitest ignore pattern is checked against every file it hides, and removing a script that an unchanged
   workflow calls is reported with high severity.

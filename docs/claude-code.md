@@ -1,5 +1,8 @@
 # Claude Code
 
+The same hook also runs in Cursor (now Grok Build), which reads `.claude/settings.json`. For the OpenAI Codex CLI
+see [codex.md](codex.md).
+
 Goodhart plugs into Claude Code as a **Stop hook**: when the agent wants to end its turn, Goodhart checks the session's
 changes and, if quality gates were weakened, blocks the stop and tells the agent what to fix.
 
@@ -47,7 +50,7 @@ The plugin also adds a `goodhart` skill that tells the agent how to respond to f
    `{"decision": "block", "reason": "<agent report>"}`. Lower findings are listed under "Also review".
 4. The agent fixes the change or adds `goodhart-allow <rule-id>: <reason>` and explains it to you.
 
-**No loops.** Goodhart keeps per-session state in `.git/goodhart/claude-state.json`. When the same findings come back,
+**No loops.** Goodhart keeps per-session state in `.git/goodhart/hook-state.json`. When the same findings come back,
 the message says so explicitly. After `hook.maxBlocksPerSession` (default 3) blocks, the agent is allowed to stop and a
 warning is printed: "N unresolved findings remain; run `npx goodhart` to review". A clean check resets the counter.
 

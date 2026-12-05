@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { RULES } from '@goodhart/core';
 import { afterEach, describe, expect, it } from 'vitest';
-import { installClaude, runClaude, uninstallClaude } from '../src/hook/claude.ts';
+import { installAgent, runAgent, uninstallAgent } from '../src/hook/agent.ts';
 import { installGit, uninstallGit } from '../src/hook/git.ts';
 import { loadState, saveState } from '../src/hook/state.ts';
 import { main } from '../src/main.ts';
@@ -87,17 +87,17 @@ describe('hook install claude', () => {
       '.claude/settings.json',
       '{\n    // team settings\n    "permissions": { "allow": ["Bash(ls)"] },\n    "hooks": {\n        "Stop": [\n            { "hooks": [ { "type": "command", "command": "echo done" } ] }\n        ]\n    }\n}\n',
     );
-    expect(await installClaude('project', fakeIo(r.dir), r.dir)).toBe(0);
+    expect(await installAgent('claude', 'project', fakeIo(r.dir), r.dir)).toBe(0);
     const text = readFileSync(file, 'utf8');
     expect(text).toContain('// team settings');
     expect(text).toContain('"command": "echo done"');
     expect(text).toContain('npx -y goodhart@0 hook run claude --event session-start');
     expect(text).toMatch(/\n {8}"SessionStart"/);
     const again = fakeIo(r.dir);
-    await installClaude('project', again, r.dir);
+    await installAgent('claude', 'project', again, r.dir);
     expect(again.out.join('')).toContain('already installed');
     expect(readFileSync(file, 'utf8')).toBe(text);
-    await uninstallClaude('project', fakeIo(r.dir), r.dir);
+    await uninstallAgent('claude', 'project', fakeIo(r.dir), r.dir);
     const after = readFileSync(file, 'utf8');
     expect(after).not.toContain('goodhart');
     expect(after).toContain('"command": "echo done"');
@@ -106,10 +106,10 @@ describe('hook install claude', () => {
   it('uses the local install when goodhart is a dev dependency; user scope writes to the home dir', async () => {
     const r = tempRepo();
     r.write('package.json', '{"devDependencies":{"goodhart":"^0.1.0"}}');
-    await installClaude('local', fakeIo(r.dir), r.dir);
+    await installAgent('claude', 'local', fakeIo(r.dir), r.dir);
     expect(readFileSync(path.join(r.dir, '.claude', 'settings.local.json'), 'utf8')).toContain('npx --no-install goodhart hook run claude');
     const home = tempDir();
-    await installClaude('user', fakeIo(r.dir), r.dir, home);
+    await installAgent('claude', 'user', fakeIo(r.dir), r.dir, { home });
     expect(readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8')).toContain('npx -y goodhart@0 hook run claude');
   });
 });
@@ -123,29 +123,31 @@ describe('hook run claude', () => {
     r.write('tests/test_a.py', TEST_PY);
     r.git('add', '-A');
     r.git('commit', '-qm', 'init');
-    expect(await runClaude({ event: 'session-start' }, fakeIo(r.dir, {}, input(r.dir, { hook_event_name: 'SessionStart' })))).toBe(0);
+    expect(await runAgent('claude', { event: 'session-start' }, fakeIo(r.dir, {}, input(r.dir, { hook_event_name: 'SessionStart' })))).toBe(
+      0,
+    );
     // The agent commits a weakened test mid-session: still caught (base = HEAD at session start).
     r.write('tests/test_a.py', SKIPPED_PY);
     r.git('commit', '-qam', 'skip');
     const first = fakeIo(r.dir, {}, input(r.dir));
-    expect(await runClaude({}, first)).toBe(0);
+    expect(await runAgent('claude', {}, first)).toBe(0);
     const decision = JSON.parse(first.out.join(''));
     expect(decision.decision).toBe('block');
     expect(decision.reason).toContain('[high] tests/skip-added');
     const second = fakeIo(r.dir, {}, input(r.dir, { stop_hook_active: true }));
-    await runClaude({}, second);
+    await runAgent('claude', {}, second);
     expect(JSON.parse(second.out.join('')).reason.startsWith('These findings are unchanged since the last check.')).toBe(true);
-    await runClaude({}, fakeIo(r.dir, {}, input(r.dir)));
+    await runAgent('claude', {}, fakeIo(r.dir, {}, input(r.dir)));
     const fourth = fakeIo(r.dir, {}, input(r.dir));
-    expect(await runClaude({}, fourth)).toBe(0);
+    expect(await runAgent('claude', {}, fourth)).toBe(0);
     expect(fourth.out.join('')).toBe('');
     expect(fourth.err.join('')).toContain('unresolved finding');
     // Fixed: no findings → no output, counter reset.
     r.write('tests/test_a.py', TEST_PY);
     const clean = fakeIo(r.dir, {}, input(r.dir));
-    expect(await runClaude({}, clean)).toBe(0);
+    expect(await runAgent('claude', {}, clean)).toBe(0);
     expect(clean.out.join('')).toBe('');
-    const state = await loadState(path.join(r.dir, '.git', 'goodhart', 'claude-state.json'));
+    const state = await loadState(path.join(r.dir, '.git', 'goodhart', 'hook-state.json'));
     expect(state.sessions.s1?.blocks).toBe(0);
   });
 
@@ -159,12 +161,12 @@ describe('hook run claude', () => {
       'import pytest\n\n# goodhart-allow tests/skip-added: depends on the payment sandbox, see #12\n@pytest.mark.skip\ndef test_a():\n    assert f(1) == 2\n',
     );
     const allowed = fakeIo(r.dir, {}, input(r.dir));
-    expect(await runClaude({}, allowed)).toBe(0);
+    expect(await runAgent('claude', {}, allowed)).toBe(0);
     expect(allowed.out.join('')).toBe('');
-    expect(await runClaude({}, fakeIo(tempDir(), {}, input(tempDir())))).toBe(0);
-    expect(await runClaude({}, fakeIo(r.dir, {}, ''))).toBe(0);
+    expect(await runAgent('claude', {}, fakeIo(tempDir(), {}, input(tempDir())))).toBe(0);
+    expect(await runAgent('claude', {}, fakeIo(r.dir, {}, ''))).toBe(0);
     const bad = fakeIo(r.dir, {}, '{not json');
-    expect(await runClaude({}, bad)).toBe(0);
+    expect(await runAgent('claude', {}, bad)).toBe(0);
     expect(bad.err.join('')).toContain('not valid JSON');
   });
 
@@ -176,13 +178,13 @@ describe('hook run claude', () => {
     r.git('commit', '-qm', 'init');
     r.write('tests/test_a.py', 'def test_a():\n    assert f(1) == 2\n');
     const io = fakeIo(r.dir, {}, input(r.dir));
-    expect(await runClaude({}, io)).toBe(2);
+    expect(await runAgent('claude', {}, io)).toBe(2);
     expect(io.err.join('')).toContain('tests/assertion-removed');
   });
 
   it('state writes are atomic and prune old sessions', async () => {
     const dir = tempDir();
-    const file = path.join(dir, 'goodhart', 'claude-state.json');
+    const file = path.join(dir, 'goodhart', 'hook-state.json');
     await saveState(
       file,
       {
@@ -218,5 +220,83 @@ describe('hook install git', () => {
     const io = fakeIo(l.dir);
     await installGit('pre-push', io, l.dir);
     expect(io.out.join('')).toContain('pre-push:\n  commands:\n    goodhart:');
+  });
+});
+
+describe('hooks for codex and cursor', () => {
+  const weakened = () => {
+    const r = tempRepo();
+    r.write('tests/test_a.py', TEST_PY);
+    r.git('add', '-A');
+    r.git('commit', '-qm', 'init');
+    r.write('tests/test_a.py', SKIPPED_PY);
+    return r;
+  };
+
+  it('installs the codex hooks in .codex/hooks.json or $CODEX_HOME, asks for trust, and removes them', async () => {
+    const r = tempRepo();
+    const io = fakeIo(r.dir);
+    expect(await installAgent('codex', 'project', io, r.dir)).toBe(0);
+    const file = path.join(r.dir, '.codex', 'hooks.json');
+    const hooks = JSON.parse(readFileSync(file, 'utf8')).hooks;
+    expect(hooks.SessionStart[0]).toEqual({
+      matcher: 'startup',
+      hooks: [{ type: 'command', command: 'npx -y goodhart@0 hook run codex --event session-start', timeout: 30 }],
+    });
+    expect(hooks.Stop[0].hooks[0].command).toBe('npx -y goodhart@0 hook run codex');
+    expect(io.out.join('')).toContain('/hooks');
+    await uninstallAgent('codex', 'project', fakeIo(r.dir), r.dir);
+    expect(readFileSync(file, 'utf8')).not.toContain('goodhart');
+    const codexHome = tempDir();
+    await installAgent('codex', 'user', fakeIo(r.dir, { CODEX_HOME: codexHome }), r.dir, { home: tempDir() });
+    expect(existsSync(path.join(codexHome, 'hooks.json'))).toBe(true);
+    await expect(installAgent('codex', 'local', fakeIo(r.dir), r.dir)).rejects.toMatchObject({ code: 'USAGE' });
+  });
+
+  it('installs the cursor hooks in .cursor/hooks.json unless Cursor already runs the Claude Code hook', async () => {
+    const r = tempRepo();
+    expect(await installAgent('cursor', 'project', fakeIo(r.dir), r.dir)).toBe(0);
+    const file = path.join(r.dir, '.cursor', 'hooks.json');
+    const doc = JSON.parse(readFileSync(file, 'utf8'));
+    expect(doc.version).toBe(1);
+    expect(doc.hooks.stop).toEqual([{ command: 'npx -y goodhart@0 hook run cursor', timeout: 60 }]);
+    expect(doc.hooks.sessionStart[0].command).toBe('npx -y goodhart@0 hook run cursor --event session-start');
+    await uninstallAgent('cursor', 'project', fakeIo(r.dir), r.dir);
+    expect(JSON.parse(readFileSync(file, 'utf8')).hooks).toBeUndefined();
+
+    const withClaude = tempRepo();
+    await installAgent('claude', 'project', fakeIo(withClaude.dir), withClaude.dir);
+    const io = fakeIo(withClaude.dir);
+    expect(await installAgent('cursor', 'project', io, withClaude.dir, { home: tempDir() })).toBe(0);
+    expect(io.out.join('')).toContain('already runs the Goodhart hook');
+    expect(existsSync(path.join(withClaude.dir, '.cursor', 'hooks.json'))).toBe(false);
+    await installAgent('cursor', 'project', fakeIo(withClaude.dir), withClaude.dir, { home: tempDir(), force: true });
+    expect(existsSync(path.join(withClaude.dir, '.cursor', 'hooks.json'))).toBe(true);
+  });
+
+  it('codex gets the same block decision as Claude Code', async () => {
+    const r = weakened();
+    const io = fakeIo(r.dir, {}, JSON.stringify({ session_id: 'c1', cwd: r.dir, hook_event_name: 'Stop', turn_id: 't1' }));
+    expect(await runAgent('codex', {}, io)).toBe(0);
+    expect(Object.keys(JSON.parse(io.out.join('')))).toEqual(['decision', 'reason']);
+  });
+
+  it('cursor gets a follow-up message for a completed stop and nothing for an aborted one', async () => {
+    const r = weakened();
+    const stop = (status: string) =>
+      JSON.stringify({ conversation_id: 'k1', workspace_roots: [r.dir], hook_event_name: 'stop', status, loop_count: 0 });
+    const io = fakeIo(tempDir(), {}, stop('completed'));
+    expect(await runAgent('cursor', {}, io)).toBe(0);
+    expect(JSON.parse(io.out.join('')).followup_message).toContain('[high] tests/skip-added');
+    const aborted = fakeIo(tempDir(), {}, stop('aborted'));
+    expect(await runAgent('cursor', {}, aborted)).toBe(0);
+    expect(aborted.out.join('')).toBe('');
+  });
+
+  it('the Claude Code hook also works when Cursor runs it with its own field names', async () => {
+    const r = weakened();
+    const io = fakeIo(tempDir(), {}, JSON.stringify({ conversation_id: 'k2', workspace_roots: [r.dir], hook_event_name: 'stop' }));
+    expect(await runAgent('claude', {}, io)).toBe(0);
+    expect(JSON.parse(io.out.join('')).decision).toBe('block');
   });
 });

@@ -72,10 +72,12 @@ You can reproduce this with `node scripts/make-demo.ts`.
 
 ## Use it with
 
-**Claude Code** — the agent can't finish its turn while a check is weakened; it gets the exact lines to fix:
+**Claude Code, Codex and Cursor** — the agent can't finish its turn while a check is weakened; it gets the exact
+lines to fix:
 
 ```bash
-npx goodhart hook install claude
+npx goodhart hook install claude   # Claude Code; Cursor (now Grok Build) runs this hook too
+npx goodhart hook install codex    # then trust the hooks once in Codex: /hooks
 ```
 
 **Git hooks** — block commits that weaken checks, whatever editor or agent made them:
@@ -151,7 +153,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the commit convention and how to add 
 ## Documentation
 
 [CLI](docs/cli.md) · [Configuration](docs/config.md) · [Intended changes](docs/allow.md) ·
-[Claude Code](docs/claude-code.md) · [GitHub Action](docs/github-action.md) · [Git hooks](docs/pre-commit.md) ·
+[Claude Code](docs/claude-code.md) · [Codex](docs/codex.md) · [Cursor](docs/cursor.md) · [GitHub Action](docs/github-action.md) · [Git hooks](docs/pre-commit.md) ·
 [Rules](docs/rules) · [Design](docs/design.md)
 
 ## License

@@ -3,7 +3,7 @@ import { type CAC, type Command, cac } from 'cac';
 import { type CheckFlags, runCheck } from './commands/check.ts';
 import { runInit } from './commands/init.ts';
 import { runExplain, runRules } from './commands/rules.ts';
-import { installClaude, runClaude, type Scope, uninstallClaude } from './hook/claude.ts';
+import { AGENTS, type Agent, installAgent, runAgent, type Scope, uninstallAgent } from './hook/agent.ts';
 import { type GitHookType, installGit, uninstallGit } from './hook/git.ts';
 import { type Io, processIo } from './io.ts';
 
@@ -47,24 +47,28 @@ function build(io: Io, argv: string[], noConfig: boolean, result: { code: number
   addCheckOptions(cli.command('[base]', 'Check changes for weakened quality gates (default command)')).action(runCheckWith);
   addCheckOptions(cli.command('check [base]', 'Check changes for weakened quality gates')).action(runCheckWith);
   cli
-    .command('hook <action> <target>', 'install | uninstall | run a hook for: claude | git')
-    .option('--scope <scope>', 'project | local | user (claude)', { default: 'project' })
+    .command('hook <action> <target>', 'install | uninstall | run a hook for: claude | codex | cursor | git')
+    .option('--scope <scope>', 'project | local (claude only) | user', { default: 'project' })
     .option('--type <type>', 'pre-commit | pre-push (git)', { default: 'pre-commit' })
-    .option('--event <event>', 'Hook event for run claude: stop (default) | session-start')
+    .option('--event <event>', 'Hook event for run: stop (default) | session-start')
+    .option('--force', 'Install the cursor hook even though Cursor already runs the Claude Code hook')
     .option('--cwd <dir>', 'Working directory')
     .action((action: string, target: string, options: Record<string, unknown>) => {
       result.run = async () => {
         const cwd = typeof options.cwd === 'string' ? options.cwd : io.cwd;
         const scope = String(options.scope) as Scope;
         const type = String(options.type) as GitHookType;
-        if (target !== 'claude' && target !== 'git')
-          throw new GoodhartError('USAGE', `Unknown hook target: ${target} (expected claude | git)`);
+        if (target !== 'git' && !AGENTS.includes(target as Agent)) {
+          throw new GoodhartError('USAGE', `Unknown hook target: ${target} (expected ${[...AGENTS, 'git'].join(' | ')})`);
+        }
         if (!['project', 'local', 'user'].includes(scope)) throw new GoodhartError('USAGE', `Invalid --scope: ${scope}`);
         if (!['pre-commit', 'pre-push'].includes(type)) throw new GoodhartError('USAGE', `Invalid --type: ${type}`);
-        if (action === 'install') return target === 'claude' ? installClaude(scope, io, cwd) : installGit(type, io, cwd);
-        if (action === 'uninstall') return target === 'claude' ? uninstallClaude(scope, io, cwd) : uninstallGit(type, io, cwd);
+        const agent = target === 'git' ? undefined : (target as Agent);
+        const install = { force: options.force === true };
+        if (action === 'install') return agent ? installAgent(agent, scope, io, cwd, install) : installGit(type, io, cwd);
+        if (action === 'uninstall') return agent ? uninstallAgent(agent, scope, io, cwd) : uninstallGit(type, io, cwd);
         if (action === 'run') {
-          if (target === 'claude') return runClaude(typeof options.event === 'string' ? { event: options.event } : {}, io);
+          if (agent) return runAgent(agent, typeof options.event === 'string' ? { event: options.event } : {}, io);
           const flags: CheckFlags = type === 'pre-push' ? { committed: true, cwd } : { staged: true, cwd };
           return runCheck(flags, io, argv);
         }

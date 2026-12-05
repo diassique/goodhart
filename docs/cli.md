@@ -3,9 +3,9 @@
 ```
 goodhart [base] [options]                 # same as goodhart check
 goodhart check [base] [options]
-goodhart hook install <claude|git> [--scope project|local|user] [--type pre-commit|pre-push]
-goodhart hook uninstall <claude|git> [--scope …] [--type …]
-goodhart hook run <claude|git>            # internal: called by the hooks
+goodhart hook install <claude|codex|cursor|git> [--scope project|local|user] [--type pre-commit|pre-push] [--force]
+goodhart hook uninstall <claude|codex|cursor|git> [--scope …] [--type …]
+goodhart hook run <claude|codex|cursor|git>   # internal: called by the hooks
 goodhart rules [--json]
 goodhart explain <rule-id>
 goodhart init [--force]

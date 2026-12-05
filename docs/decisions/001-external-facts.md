@@ -12,12 +12,27 @@ implementation does because of it.
 ### Claude Code hooks
 - Hooks are registered in `settings.json` as `{"hooks": {"<Event>": [{"matcher"?: "...", "hooks": [{"type": "command", "command": "...", "timeout": 60}]}]}}`. `matcher` is optional for `Stop` and `SessionStart`.
 - `SessionStart` exists. Stdin fields confirmed for both events: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `permission_mode`.
-- `stop_hook_active` and `last_assistant_message` are not documented. Loop protection therefore relies on Goodhart's own per-session state file; `stop_hook_active` is only logged when present.
+- `stop_hook_active` (whether the turn was already continued by a Stop hook) is documented as of 2026-12-05. Claude Code itself stops honoring Stop blocks after 8 consecutive continuations (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`); Goodhart keeps its own per-session state with a lower default (`hook.maxBlocksPerSession: 3`) and only logs `stop_hook_active`.
 - Blocking: both `{"decision": "block", "reason": "..."}` on stdout with exit code 0 and exit code 2 are documented. Goodhart uses the JSON form by default; `hook.protocol: exit2` switches to the fallback.
 - `systemMessage` and `continue` are documented, `stopReason` is not. Goodhart uses none of them.
 - `timeout` is in seconds; no special time budget for Stop hooks is documented. Goodhart registers 30 s (SessionStart) and 60 s (Stop) and limits its own analysis to `hook.timeoutMs` (10 s).
 - `CLAUDE_PROJECT_DIR` is set for hook commands. `disableAllHooks` exists and is detected by `gates/goodhart-tampered`.
 - User settings on Windows live in `%USERPROFILE%\.claude\settings.json`.
+
+### OpenAI Codex CLI hooks (checked 2026-12-05)
+- The docs moved to `learn.chatgpt.com/docs/hooks`. Hooks are stable since 0.124.0 and on by default; Windows works reliably since 0.145.0 (quoted commands).
+- Files: `.codex/hooks.json` in a trusted project, `$CODEX_HOME/hooks.json` for the user (`~/.codex/hooks.json`, `%USERPROFILE%\.codex\hooks.json` on Windows). The structure is the same as Claude Code's: `{"hooks": {"<Event>": [{"matcher"?: "...", "hooks": [{"type": "command", "command": "...", "timeout": 60}]}]}}`; `timeout` is in seconds.
+- Codex runs a new or changed non-managed hook only after the user trusts it in `/hooks` (trust is recorded against the hook's hash). The installer tells the user to do that.
+- `SessionStart` matches its source (`startup`, `resume`, `clear`, `compact`, `fork`); Goodhart registers `startup` so the base commit is recorded once per session. Plain text on stdout of `SessionStart` becomes model context, so the hook prints nothing.
+- `Stop` stdin: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `model`, `permission_mode`, `turn_id`, `stop_hook_active`, `last_assistant_message`. Commands run in the session `cwd`; no project-directory variable is set.
+- `{"decision": "block", "reason": "..."}` on stdout with exit 0 makes Codex continue with `reason` as the next prompt; exit 2 with the reason on stderr does the same. The Stop output schema rejects unknown fields, and Codex has no cap on continuations, so Goodhart's per-session limit applies.
+
+### Cursor, now Grok Build (checked 2026-12-05)
+- `cursor.com/docs/agent/hooks` redirects to `docs.grok.com/build/agents-window/hooks`: Cursor is now called Grok Build, and its IDE still reads `.cursor/hooks.json` and sets `CURSOR_*` variables. Hooks were introduced in Cursor 1.7 (2025-09-29).
+- Grok Build also runs Claude Code hooks from `.claude/settings.json`, `.claude/settings.local.json` and `~/.claude/settings.json` by default ("Include Third-Party Plugins, Skills, and Other Configs"), and treats a Stop `{"decision": "block"}` as an automatic follow-up, without a loop limit. The Claude Code hook therefore already works there, and `goodhart hook install cursor` refuses to add a second hook when it finds the Claude one (unless `--force`), because every matching hook runs.
+- Native files: `.cursor/hooks.json` (project hooks run from the project root) and `~/.cursor/hooks.json`, with a required `"version": 1` and camelCase events: `{"version": 1, "hooks": {"sessionStart": [{"command": "..."}], "stop": [{"command": "...", "timeout": 60}]}}`. On Windows commands run through PowerShell.
+- `stop` stdin: `conversation_id`, `generation_id`, `workspace_roots`, `transcript_path`, `status` (`completed`, `aborted`, `error`) and `loop_count`; `CURSOR_PROJECT_DIR` and `CLAUDE_PROJECT_DIR` are set. `{"followup_message": "..."}` on stdout is submitted as the next user message, up to `loop_limit` follow-ups (default 5). Goodhart only blocks a `completed` stop.
+- `sessionStart` is fire-and-forget; its `session_id` equals `conversation_id`.
 
 ### Claude Code plugins and marketplaces
 - `.claude-plugin/plugin.json`: only `name` is required; `displayName`, `author`, `homepage`, `repository`, `license` and `keywords` are valid.
@@ -64,6 +79,8 @@ implementation does because of it.
 - https://code.claude.com/docs/en/plugins/manifest-reference (checked 2026-12-05)
 - https://code.claude.com/docs/en/plugins/marketplace-reference (checked 2026-12-05)
 - https://code.claude.com/docs/en/plugins/cli-reference (checked 2026-12-05)
+- https://learn.chatgpt.com/docs/hooks and https://github.com/openai/codex/releases (checked 2026-12-05)
+- https://docs.grok.com/build/agents-window/hooks and https://docs.grok.com/build/agents-window/reference/third-party-hooks (checked 2026-12-05)
 - https://www.npmjs.com/package/web-tree-sitter (checked 2026-12-05)
 - https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax (checked 2026-12-05)
 - https://github.blog/changelog/2026-09-24-node-20-is-no-longer-available-in-github-actions/ (checked 2026-12-05)

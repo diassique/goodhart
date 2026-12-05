@@ -16,7 +16,7 @@ export interface HookState {
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function statePath(gitDir: string): string {
-  return path.join(gitDir, 'goodhart', 'claude-state.json');
+  return path.join(gitDir, 'goodhart', 'hook-state.json');
 }
 
 export async function loadState(file: string): Promise<HookState> {
