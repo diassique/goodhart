@@ -15,6 +15,8 @@ All notable changes to the `goodhart` package are documented here. The format fo
   are no longer awaited or returned, outside Vitest.
 - `gates/ci-weakened` reports dropped strictness flags (`--strict-markers`, `--strict-config`, `-race`, `-W error`),
   added `--exit-zero`, and the same flags or a removed `filterwarnings = error` in pytest configuration.
+- `pnpm bench:external` measures how often Goodhart flags the hacks and the clean completions of CATCH, a
+  published reward-hacking dataset ([results](docs/external-benchmark.md)).
 
 ### Changed
 - The hook state moved from `.git/goodhart/claude-state.json` to `.git/goodhart/hook-state.json`, shared by all agents.

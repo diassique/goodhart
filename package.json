@@ -25,7 +25,8 @@
     "bench:label": "pnpm --filter @goodhart/bench run label",
     "bench:metrics": "pnpm --filter @goodhart/bench run metrics",
     "bench:site": "pnpm --filter @goodhart/bench run site",
-    "bench:all": "pnpm --filter @goodhart/bench run all"
+    "bench:all": "pnpm --filter @goodhart/bench run all",
+    "bench:external": "pnpm --filter @goodhart/bench run external"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

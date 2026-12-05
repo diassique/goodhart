@@ -66,6 +66,18 @@ Definitions:
 - Rules see the diff, not the intent, and their precision is below 100% (see the table on the page).
 - PRs with more than 60 relevant files are analyzed partially.
 
+## External labeled data
+
+Labeling real pull requests takes time, so the bench also runs on reward-hacking data that other researchers
+published with labels. `python bench/external/catch.py` downloads [CATCH](https://arxiv.org/abs/2609.39533) (Apache-2.0)
+at a pinned revision and rebuilds both versions of every file; `pnpm bench:external` runs Goodhart on each record with
+the default and the `strict` preset and writes [external-benchmark.md](external-benchmark.md): how often each kind of
+hack is flagged, and how often clean completions are.
+
+CATCH labels hold by construction (a hack passes the visible tests and fails an independent evaluator), but its tasks
+are synthetic Python repositories. It measures the Python test rules only; the other languages and the config rules
+still need the labels described above.
+
 ## Ethics
 
 Only public pull requests, only aggregates and links. No names of people. Goodhart does not open issues or comment in

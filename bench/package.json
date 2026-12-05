@@ -11,7 +11,8 @@
     "label": "node src/label.ts",
     "metrics": "node src/metrics.ts",
     "site": "node src/site.ts",
-    "all": "node src/all.ts"
+    "all": "node src/all.ts",
+    "external": "node src/external.ts"
   },
   "dependencies": {
     "@goodhart/core": "workspace:*"

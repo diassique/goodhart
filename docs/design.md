@@ -102,7 +102,9 @@ other rules of v0.1 started as stable on the strength of their fixtures.
 
 The [bench](bench-methodology.md) measures real-world precision from human-labeled findings on public pull requests.
 A rule stays stable only with at least 30 labeled findings, precision ≥ 80% and a 95% Wilson lower bound ≥ 65%.
-Precision has not been measured yet; [precision.md](precision.md) is regenerated after each labeling round.
+Precision on real pull requests has not been measured yet; [precision.md](precision.md) is regenerated after each
+labeling round. Until then, [external-benchmark.md](external-benchmark.md) measures the Python test rules on CATCH, a
+published reward-hacking dataset whose labels hold by construction.
 
 ## Public contract
 

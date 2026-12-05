@@ -154,7 +154,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the commit convention and how to add 
 
 [CLI](docs/cli.md) · [Configuration](docs/config.md) · [Intended changes](docs/allow.md) ·
 [Claude Code](docs/claude-code.md) · [Codex](docs/codex.md) · [Cursor](docs/cursor.md) · [GitHub Action](docs/github-action.md) · [Git hooks](docs/pre-commit.md) ·
-[Rules](docs/rules) · [Design](docs/design.md)
+[Rules](docs/rules) · [Design](docs/design.md) · [External benchmark](docs/external-benchmark.md)
 
 ## License
 
