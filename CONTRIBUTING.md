@@ -99,8 +99,18 @@ Run `git config commit.template .gitmessage` once to get this template in your e
 
 ## Pull requests
 
-- Add a changeset (`pnpm changeset`) when the change is visible to users.
+- Add a line under `Unreleased` in [CHANGELOG.md](CHANGELOG.md) when the change is visible to users.
 - Do not weaken checks in this repository — Goodhart runs on its own pull requests, and `goodhart-allow` needs a real,
   specific reason.
+
+## Releasing
+
+Maintainers only:
+
+1. Move the `Unreleased` entries in CHANGELOG.md under the new version, and set the same `version` in
+   `packages/cli/package.json` and `packages/core/package.json` (`goodhart --version` reads the latter).
+2. Commit (`chore: release v0.2.0`), tag the commit `v0.2.0` and push the tag.
+3. The [release workflow](.github/workflows/release.yml) checks that the tag matches both versions, runs every
+   check, publishes `goodhart` to npm with provenance and moves the `v0` tag that users of the Action reference.
 
 By contributing you agree that your contributions are licensed under the [Apache-2.0](LICENSE) licence.

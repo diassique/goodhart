@@ -1,15 +1,16 @@
-# Release (run manually by a maintainer): build, test, version and publish with npm trusted publishing.
+# Publishes the goodhart package when a maintainer pushes a version tag such as v0.2.0.
 name: release
 on:
-  workflow_dispatch:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
 permissions:
   contents: read
 jobs:
   release:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      id-token: write
+      contents: write # move the major tag (v0) that users of the Action reference
+      id-token: write # npm trusted publishing
     steps:
       - uses: actions/checkout@v7
         with:
@@ -21,12 +22,26 @@ jobs:
       - name: Install pnpm and a recent npm (trusted publishing needs npm >= 11.5.1)
         run: npm install -g pnpm@10.34.9 npm@11
       - run: pnpm install --frozen-lockfile
+      - name: The tag matches the package versions
+        run: |
+          for pkg in packages/cli packages/core; do
+            version=$(node -p "require('./$pkg/package.json').version")
+            if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+              echo "::error::$pkg/package.json has version $version, the tag is $GITHUB_REF_NAME"
+              exit 1
+            fi
+          done
       - run: pnpm check
       - run: pnpm build
       - run: pnpm test:e2e
-      - name: Version packages
-        run: pnpm changeset version
-      - name: Publish to npm (OIDC, provenance is automatic)
+      - run: node scripts/gen-rule-docs.ts --check
+      - run: node scripts/check-dist.ts
+      - name: Publish to npm (provenance comes with trusted publishing)
         run: |
-          cp README.md LICENSE packages/cli/
-          pnpm changeset publish
+          pnpm --filter goodhart pack --pack-destination "$RUNNER_TEMP"
+          npm publish "$RUNNER_TEMP"/goodhart-*.tgz --access public
+      - name: Move the major tag
+        run: |
+          major="${GITHUB_REF_NAME%%.*}"
+          git tag -f "$major" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$major"

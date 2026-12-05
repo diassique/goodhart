@@ -38,7 +38,6 @@ jobs:
         shell: bash
         run: |
           cd packages/cli
-          cp ../../README.md ../../LICENSE .
           npm pack --pack-destination ../../.pack
           cd ../../.pack
           npm init -y > /dev/null
