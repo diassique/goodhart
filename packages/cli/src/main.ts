@@ -10,7 +10,7 @@ import { type Io, processIo } from './io.ts';
 function addCheckOptions(cmd: Command): Command {
   return cmd
     .option('--base <ref>', 'Branch, tag or SHA to compare against (same as the positional argument)')
-    .option('--head <ref>', 'Revision "after" (default: WORKTREE; implies --committed)')
+    .option('--head <ref>', 'Revision to check instead of the working tree (implies --committed)')
     .option('--staged', 'Compare HEAD with the index (for pre-commit)')
     .option('--committed', 'Do not include uncommitted changes')
     .option('--no-merge-base', 'Compare against the base directly, without merge-base')
@@ -29,7 +29,7 @@ function addCheckOptions(cmd: Command): Command {
     .option('--no-color', 'Disable colors')
     .option('--cwd <dir>', 'Working directory')
     .option('--debug', 'Stage timings and skipped files on stderr')
-    .option('--deterministic', '(hidden) zero durationMs in JSON');
+    .option('--deterministic', 'Report durationMs as 0, so JSON output is identical between runs');
 }
 
 function checkFlags(base: string | undefined, options: Record<string, unknown>, noConfig: boolean): CheckFlags {
@@ -50,7 +50,7 @@ function build(io: Io, argv: string[], noConfig: boolean, result: { code: number
     .command('hook <action> <target>', 'install | uninstall | run a hook for: claude | git')
     .option('--scope <scope>', 'project | local | user (claude)', { default: 'project' })
     .option('--type <type>', 'pre-commit | pre-push (git)', { default: 'pre-commit' })
-    .option('--event <event>', '(internal) session-start')
+    .option('--event <event>', 'Hook event for run claude: stop (default) | session-start')
     .option('--cwd <dir>', 'Working directory')
     .action((action: string, target: string, options: Record<string, unknown>) => {
       result.run = async () => {
@@ -88,24 +88,27 @@ function build(io: Io, argv: string[], noConfig: boolean, result: { code: number
       result.run = () => runInit(options, io);
     });
   cli
-    .command('debug <what>', '')
-    .option('--format <fmt>', 'json')
-    .option('--base <ref>', '')
-    .option('--staged', '')
-    .option('--cwd <dir>', '')
-    .action((what: string, options: { base?: string; staged?: boolean; cwd?: string }) => {
+    .command('debug <what>', 'debug changes: print how each changed file is classified, as JSON')
+    .option('--base <ref>', 'Branch, tag or SHA to compare against')
+    .option('--staged', 'Compare HEAD with the index')
+    .option('--config <path>', 'Path to .goodhart.yml (--no-config: defaults only)')
+    .option('--cwd <dir>', 'Working directory')
+    .action((what: string, options: { base?: string; staged?: boolean; config?: string; cwd?: string }) => {
       result.run = async () => {
-        if (what !== 'changes') throw new GoodhartError('USAGE', `Unknown debug command: ${what}`);
+        if (what !== 'changes') throw new GoodhartError('USAGE', `Unknown debug command: ${what} (expected changes)`);
+        const config = noConfig ? false : options.config;
         const r = await inspectChanges({
           cwd: options.cwd ?? io.cwd,
           ...(options.base ? { base: options.base } : {}),
           ...(options.staged ? { staged: true } : {}),
+          ...(config !== undefined ? { config } : {}),
         });
         io.stdout(`${JSON.stringify(r, null, 2)}\n`);
         return 0;
       };
     });
-  cli.help();
+  // cac shows "(default: true)" for every --no-* flag and pads descriptions with trailing spaces.
+  cli.help((sections) => sections.map((s) => ({ ...s, body: s.body.replaceAll(' (default: true)', '').replace(/ +$/gm, '') })));
   cli.version(VERSION, '-v, --version');
   return cli;
 }

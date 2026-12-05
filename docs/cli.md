@@ -9,6 +9,7 @@ goodhart hook run <claude|git>            # internal: called by the hooks
 goodhart rules [--json]
 goodhart explain <rule-id>
 goodhart init [--force]
+goodhart debug changes [--base <ref>] [--staged]   # how each changed file is classified
 goodhart --version | -v
 goodhart --help | -h
 ```
@@ -55,6 +56,7 @@ repository only for `init` and `hook install/uninstall`.
 | `--color` / `--no-color` | auto | Colors only on a TTY without `NO_COLOR` |
 | `--cwd <dir>` | current | Working directory |
 | `--debug` | false | Stage timings and skipped files on stderr |
+| `--deterministic` | false | Report `durationMs` as 0, so JSON output is identical between runs |
 
 The format is never auto-detected.
 
