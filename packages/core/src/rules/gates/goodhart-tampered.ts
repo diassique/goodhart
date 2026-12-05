@@ -1,10 +1,10 @@
 import { parse as parseYamlText } from 'yaml';
 import { z } from 'zod';
 import { goodhartConfigWeakenings } from '../../config/compare.ts';
+import { matchCommands } from '../../configs/commands.ts';
 import { parseJsonc } from '../../configs/formats/jsonc.ts';
 import { parseYaml } from '../../configs/formats/yaml.ts';
 import type { FileChange, Rule, RuleContext } from '../../types.ts';
-import { matchCommands } from './ci-weakened.ts';
 
 const options = z.strictObject({ maxNewAllows: z.number().int().min(1).default(5) });
 const FAIL_ON_RANK: Record<string, number> = { low: 3, medium: 2, high: 1, none: 0 };

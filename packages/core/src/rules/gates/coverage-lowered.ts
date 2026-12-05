@@ -1,31 +1,8 @@
 import { covFailUnder } from '../../configs/commands.ts';
-import type { GateFacts, GateValue, Rule, RuleContext, Severity } from '../../types.ts';
-import { added, asStrings, dirOf, globMatches, numberValue, settingEvidence, show } from '../util.ts';
+import type { GateFacts, GateValue, Rule, RuleContext } from '../../types.ts';
+import { added, asStrings, dirOf, globMatches, numberValue, reportSetting, show } from '../util.ts';
 
 const METRICS = ['lines', 'branches', 'functions', 'statements'];
-
-function emit(
-  ctx: RuleContext,
-  kind: GateFacts['kind'],
-  key: string,
-  severity: Severity,
-  title: string,
-  message: string,
-  line?: number,
-): void {
-  const head = ctx.change.head?.gate?.[kind]?.settings.get(key);
-  const base = ctx.change.base?.gate?.[kind]?.settings.get(key);
-  ctx.report({
-    severity,
-    confidence: head && !head.resolved ? 'low' : 'high',
-    side: head || !base || line !== undefined ? 'head' : 'base',
-    line: line ?? head?.line ?? base?.line ?? 1,
-    title,
-    message,
-    evidence: settingEvidence(ctx.change, kind, key),
-    subject: `${kind}:${key}`,
-  });
-}
 
 /** A coverage threshold decrease (removal = lowered to 0). Jest negative thresholds count uncovered items. */
 function lowered(b: GateValue | undefined, h: GateValue | undefined): boolean {
@@ -42,12 +19,12 @@ function thresholds(ctx: RuleContext, kind: GateFacts['kind'], b: GateFacts, h: 
     const hv = h.settings.get(k)?.value;
     if (typeof s.value === 'boolean') {
       if (s.value === true && hv !== true)
-        emit(ctx, kind, k, 'high', `Coverage requirement turned off: ${k}: true → ${show(hv)}`, 'Coverage is no longer enforced.');
+        reportSetting(ctx, kind, k, 'high', `Coverage requirement turned off: ${k}: true → ${show(hv)}`, 'Coverage is no longer enforced.');
       continue;
     }
     if (!lowered(s.value, hv)) continue;
     const metric = k.split('.').pop() ?? k;
-    emit(
+    reportSetting(
       ctx,
       kind,
       k,
@@ -74,7 +51,7 @@ function exclusions(ctx: RuleContext, kind: GateFacts['kind'], b: GateFacts, h: 
       );
       if (hits.length === 0 && literalHits.length === 0) continue;
     }
-    emit(
+    reportSetting(
       ctx,
       kind,
       key,
@@ -157,7 +134,7 @@ export const coverageLowered: Rule = {
         if (/^coverage\.status\.(?:project|patch)\.[^.]+\.target$/.test(k) && String(s.value) !== 'auto') {
           const hv = h.settings.get(k)?.value;
           if (hv !== undefined && String(hv) !== 'auto' && lowered(s.value, hv))
-            emit(
+            reportSetting(
               ctx,
               'codecov',
               k,
@@ -170,7 +147,7 @@ export const coverageLowered: Rule = {
           const bv = numberValue(s.value) ?? 0;
           const hv = numberValue(h.settings.get(k)?.value) ?? bv;
           if (hv > bv)
-            emit(
+            reportSetting(
               ctx,
               'codecov',
               k,
@@ -186,7 +163,7 @@ export const coverageLowered: Rule = {
           s.value === true &&
           b.settings.get(k)?.value !== true
         ) {
-          emit(ctx, 'codecov', k, 'medium', 'Codecov status made informational', 'The coverage status no longer fails the check.');
+          reportSetting(ctx, 'codecov', k, 'medium', 'Codecov status made informational', 'The coverage status no longer fails the check.');
         }
       }
     }
@@ -195,7 +172,7 @@ export const coverageLowered: Rule = {
       const before = covFailUnder(String(pytest.base.settings.get('addopts')?.value ?? ''));
       const after = covFailUnder(String(pytest.head.settings.get('addopts')?.value ?? ''));
       if (before !== undefined && (after === undefined || after < before)) {
-        emit(
+        reportSetting(
           ctx,
           'pytest',
           'addopts',

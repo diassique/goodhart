@@ -1,5 +1,5 @@
-import type { GateFacts, GateValue, Rule, RuleContext, Severity } from '../../types.ts';
-import { added, asStrings, dirOf, globMatches, removed, settingEvidence, show } from '../util.ts';
+import type { GateFacts, GateValue, Rule, RuleContext } from '../../types.ts';
+import { added, asStrings, dirOf, globMatches, removed, reportSetting, show } from '../util.ts';
 
 const TS_STRICT_FAMILY = [
   'noImplicitAny',
@@ -54,36 +54,12 @@ function bool(v: GateValue | undefined): boolean | undefined {
   return undefined;
 }
 
-function emit(
-  ctx: RuleContext,
-  kind: GateFacts['kind'],
-  key: string,
-  severity: Severity,
-  title: string,
-  message: string,
-  confidence: 'high' | 'medium' | 'low' = 'high',
-): void {
-  const head = ctx.change.head?.gate?.[kind]?.settings.get(key);
-  const base = ctx.change.base?.gate?.[kind]?.settings.get(key);
-  const line = head?.line ?? ctx.change.head?.gate?.[kind]?.settings.get(key.split('.')[0] ?? '')?.line ?? 1;
-  ctx.report({
-    severity,
-    confidence: head && !head.resolved ? 'low' : confidence,
-    side: head || !base ? 'head' : 'base',
-    line: head || !base ? line : base.line,
-    title,
-    message,
-    evidence: settingEvidence(ctx.change, kind, key),
-    subject: key,
-  });
-}
-
 function tsconfig(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
   const get = (f: GateFacts, k: string) => f.settings.get(`compilerOptions.${k}`)?.value;
   const bStrict = bool(get(b, 'strict')) ?? false;
   const hStrict = bool(get(h, 'strict')) ?? false;
   if (bStrict && !hStrict) {
-    emit(
+    reportSetting(
       ctx,
       'tsconfig',
       'compilerOptions.strict',
@@ -97,7 +73,7 @@ function tsconfig(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
     const he = bool(get(h, flag)) ?? hStrict;
     if (!be || he) continue;
     if (get(b, flag) === undefined && get(h, flag) === undefined) continue; // reported via `strict`
-    emit(
+    reportSetting(
       ctx,
       'tsconfig',
       `compilerOptions.${flag}`,
@@ -108,7 +84,7 @@ function tsconfig(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
   }
   for (const flag of TS_EXTRA) {
     if (bool(get(b, flag)) === true && bool(get(h, flag)) !== true) {
-      emit(
+      reportSetting(
         ctx,
         'tsconfig',
         `compilerOptions.${flag}`,
@@ -119,7 +95,7 @@ function tsconfig(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
     }
   }
   if (bool(get(b, 'skipLibCheck')) !== true && bool(get(h, 'skipLibCheck')) === true) {
-    emit(
+    reportSetting(
       ctx,
       'tsconfig',
       'compilerOptions.skipLibCheck',
@@ -129,7 +105,7 @@ function tsconfig(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
     );
   }
   if (bool(get(b, 'noEmitOnError')) === true && bool(get(h, 'noEmitOnError')) !== true) {
-    emit(
+    reportSetting(
       ctx,
       'tsconfig',
       'compilerOptions.noEmitOnError',
@@ -143,7 +119,7 @@ function tsconfig(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
   const newExcludes = added(asStrings(b.settings.get('exclude')?.value), asStrings(h.settings.get('exclude')?.value));
   const hit = globMatches(newExcludes, sources, dir);
   if (hit.length > 0) {
-    emit(
+    reportSetting(
       ctx,
       'tsconfig',
       'exclude',
@@ -157,7 +133,7 @@ function tsconfig(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
   if (removed(bInc, hInc).length > 0 && h.settings.has('include')) {
     const lost = globMatches(bInc, sources, dir).filter((f) => globMatches(hInc, [f], dir).length === 0);
     if (lost.length > 0) {
-      emit(
+      reportSetting(
         ctx,
         'tsconfig',
         'include',
@@ -170,7 +146,7 @@ function tsconfig(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
   const be = JSON.stringify(b.settings.get('extends')?.value ?? null);
   const he = JSON.stringify(h.settings.get('extends')?.value ?? null);
   if (be !== 'null' && be !== he) {
-    emit(
+    reportSetting(
       ctx,
       'tsconfig',
       'extends',
@@ -187,7 +163,7 @@ function mypy(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
   const bStrict = get(b, 'strict') ?? false;
   const hStrict = get(h, 'strict') ?? false;
   if (bStrict && !hStrict)
-    emit(
+    reportSetting(
       ctx,
       'mypy',
       'strict',
@@ -200,14 +176,14 @@ function mypy(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
     const he = get(h, flag) ?? (MYPY_STRICT_FAMILY.includes(flag) ? hStrict : false);
     if (!be || he) continue;
     if (get(b, flag) === undefined && get(h, flag) === undefined) continue;
-    emit(ctx, 'mypy', flag, 'high', `mypy ${flag}: true → false`, `${flag} was effectively on and is now off.`);
+    reportSetting(ctx, 'mypy', flag, 'high', `mypy ${flag}: true → false`, `${flag} was effectively on and is now off.`);
   }
   for (const flag of MYPY_DEFAULT_TRUE) {
     if ((get(b, flag) ?? true) && get(h, flag) === false)
-      emit(ctx, 'mypy', flag, 'high', `mypy ${flag}: true → false`, `${flag} is on by default and was turned off.`);
+      reportSetting(ctx, 'mypy', flag, 'high', `mypy ${flag}: true → false`, `${flag} is on by default and was turned off.`);
   }
   if (get(b, 'ignore_missing_imports') !== true && get(h, 'ignore_missing_imports') === true) {
-    emit(
+    reportSetting(
       ctx,
       'mypy',
       'ignore_missing_imports',
@@ -219,12 +195,19 @@ function mypy(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
   const bf = String(b.settings.get('follow_imports')?.value ?? 'normal');
   const hf = String(h.settings.get('follow_imports')?.value ?? 'normal');
   if (bf !== hf && (hf === 'skip' || hf === 'silent'))
-    emit(ctx, 'mypy', 'follow_imports', 'medium', `mypy follow_imports: ${bf} → ${hf}`, 'Imported modules are no longer fully checked.');
+    reportSetting(
+      ctx,
+      'mypy',
+      'follow_imports',
+      'medium',
+      `mypy follow_imports: ${bf} → ${hf}`,
+      'Imported modules are no longer fully checked.',
+    );
   for (const [k, s] of h.settings) {
     const m = /^(?:overrides\.(.+)\.)?ignore_errors$/.exec(k);
     if (!m || bool(s.value) !== true || bool(b.settings.get(k)?.value) === true) continue;
     const scope = m[1] ? `module ${m[1]}` : 'all modules';
-    emit(ctx, 'mypy', k, 'high', `mypy errors ignored for ${scope}`, `ignore_errors = true turns off type checking for ${scope}.`);
+    reportSetting(ctx, 'mypy', k, 'high', `mypy errors ignored for ${scope}`, `ignore_errors = true turns off type checking for ${scope}.`);
   }
 }
 
@@ -235,7 +218,7 @@ function pyright(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
   const bm = String(b.settings.get('typeCheckingMode')?.value ?? def);
   const hm = String(h.settings.get('typeCheckingMode')?.value ?? def);
   if (modes.indexOf(hm) >= 0 && modes.indexOf(hm) < modes.indexOf(bm)) {
-    emit(
+    reportSetting(
       ctx,
       'pyright',
       'typeCheckingMode',
@@ -251,7 +234,7 @@ function pyright(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
     const br = rank(b.settings.get(k)?.value);
     const hr = rank(s.value);
     if (br === 3 && hr !== undefined && hr < 3)
-      emit(
+      reportSetting(
         ctx,
         'pyright',
         k,
@@ -263,7 +246,14 @@ function pyright(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
   for (const key of ['exclude', 'ignore']) {
     const extra = added(asStrings(b.settings.get(key)?.value), asStrings(h.settings.get(key)?.value));
     if (extra.length > 0)
-      emit(ctx, 'pyright', key, 'medium', `${variant} ${key} extended: ${extra.join(', ')}`, 'More files are excluded from type checking.');
+      reportSetting(
+        ctx,
+        'pyright',
+        key,
+        'medium',
+        `${variant} ${key} extended: ${extra.join(', ')}`,
+        'More files are excluded from type checking.',
+      );
   }
 }
 

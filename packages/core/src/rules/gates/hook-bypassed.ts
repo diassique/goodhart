@@ -1,31 +1,6 @@
-import { isGatePurpose, splitCommand } from '../../configs/commands.ts';
-import type { CommandInfo, GateFacts, Rule, RuleContext, Severity } from '../../types.ts';
-import { matchCommands } from './ci-weakened.ts';
-
-function report(
-  ctx: RuleContext,
-  severity: Severity,
-  line: number,
-  title: string,
-  message: string,
-  before: string | undefined,
-  after: string | undefined,
-  subject: string,
-): void {
-  const evidence: { before?: string; after?: string } = {};
-  if (before) evidence.before = before;
-  if (after) evidence.after = after;
-  ctx.report({
-    severity,
-    confidence: 'high',
-    side: after !== undefined || before === undefined ? 'head' : 'base',
-    line,
-    title,
-    message,
-    evidence,
-    subject,
-  });
-}
+import { isGatePurpose, matchCommands, splitCommand } from '../../configs/commands.ts';
+import type { CommandInfo, GateFacts, Rule, RuleContext } from '../../types.ts';
+import { reportCommand } from '../util.ts';
 
 function preCommit(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
   const bc = b.commands ?? [];
@@ -41,7 +16,7 @@ function preCommit(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
       if (!headRepos.has(repo) && bc.filter((c) => c.group === repo).length > 1) {
         if (reportedRepos.has(repo)) continue;
         reportedRepos.add(repo);
-        report(
+        reportCommand(
           ctx,
           'medium',
           base.line,
@@ -53,7 +28,7 @@ function preCommit(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
         );
         continue;
       }
-      report(
+      reportCommand(
         ctx,
         'medium',
         base.line,
@@ -68,7 +43,7 @@ function preCommit(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
     const bs = base.with?.stages ?? '';
     const hs = head.with?.stages ?? '';
     if (hs !== bs && /^manual$/.test(hs)) {
-      report(
+      reportCommand(
         ctx,
         'medium',
         head.line,
@@ -82,7 +57,7 @@ function preCommit(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
     const be = base.with?.exclude ?? '';
     const he = head.with?.exclude ?? '';
     if (he !== '' && he !== be) {
-      report(
+      reportCommand(
         ctx,
         'medium',
         head.line,
@@ -102,7 +77,7 @@ const STAGED_RUNNER = /\b(?:lint-staged|nano-staged)\b/;
 function husky(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
   const label = ctx.change.path;
   if (b.settings.get('exits-early')?.value !== true && h.settings.get('exits-early')?.value === true) {
-    report(
+    reportCommand(
       ctx,
       'medium',
       h.settings.get('exits-early')?.line ?? 1,
@@ -120,7 +95,7 @@ function husky(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
   if (hg.length < bg.length) {
     const headRuns = new Set(hg.map((c) => c.run));
     const lost = bg.filter((c) => !headRuns.has(c.run));
-    report(
+    reportCommand(
       ctx,
       'medium',
       lost[0]?.line ?? 1,
@@ -137,7 +112,7 @@ function lefthook(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
   for (const [k, s] of h.settings) {
     // Only an unconditional skip; `skip: [merge, rebase]` or `skip: [{ ref: main }]` still runs on normal commits.
     if (k.endsWith('.skip') && String(s.value) === 'true' && String(b.settings.get(k)?.value) !== 'true') {
-      report(
+      reportCommand(
         ctx,
         'medium',
         s.line,
@@ -154,7 +129,7 @@ function lefthook(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
     h.commands ?? [],
   )) {
     if (!head) {
-      report(
+      reportCommand(
         ctx,
         'medium',
         base.line,
@@ -167,7 +142,7 @@ function lefthook(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
       continue;
     }
     if (head.with?.skip === 'true' && base.with?.skip !== 'true') {
-      report(
+      reportCommand(
         ctx,
         'medium',
         head.line,
@@ -179,7 +154,7 @@ function lefthook(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
       );
     }
     if ((head.with?.exclude ?? '') !== (base.with?.exclude ?? '') && head.with?.exclude) {
-      report(
+      reportCommand(
         ctx,
         'medium',
         head.line,
@@ -204,7 +179,7 @@ function noVerify(ctx: RuleContext, kind: GateFacts['kind'], b: GateFacts | unde
     const before = baseRuns.get(c) ?? '';
     const sub = splitCommand(c.run);
     if (sub.some((s) => NO_VERIFY.test(s)) && !NO_VERIFY.test(before)) {
-      report(
+      reportCommand(
         ctx,
         'medium',
         c.line,
@@ -216,7 +191,7 @@ function noVerify(ctx: RuleContext, kind: GateFacts['kind'], b: GateFacts | unde
       );
     }
     if (HOOKS_PATH.test(c.run) && !HOOKS_PATH.test(before) && kind === 'package-json' && !/husky/.test(c.run)) {
-      report(
+      reportCommand(
         ctx,
         'medium',
         c.line,

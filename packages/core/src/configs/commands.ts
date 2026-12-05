@@ -1,4 +1,4 @@
-import type { CommandPurpose } from '../types.ts';
+import type { CommandInfo, CommandPurpose } from '../types.ts';
 
 /** Splits a shell command into sub-commands on &&, ||, ;, | and newlines. */
 export function splitCommand(run: string): string[] {
@@ -160,4 +160,26 @@ export function goTestScope(run: string): 'all' | 'packages' | undefined {
     return /\.\/\.\.\.|\s\.\.\.(?:\s|$)/.test(s) ? 'all' : 'packages';
   }
   return undefined;
+}
+
+/** Pairs base commands with head commands: same group and name, else same group and command line, else same id. */
+export function matchCommands(
+  base: ReadonlyArray<CommandInfo>,
+  head: ReadonlyArray<CommandInfo>,
+): Map<CommandInfo, CommandInfo | undefined> {
+  const out = new Map<CommandInfo, CommandInfo | undefined>();
+  const used = new Set<CommandInfo>();
+  const pick = (b: CommandInfo, pred: (h: CommandInfo) => boolean) => {
+    const h = head.find((x) => !used.has(x) && pred(x));
+    if (h) {
+      used.add(h);
+      out.set(b, h);
+    }
+    return h;
+  };
+  for (const b of base) if (b.name) pick(b, (h) => h.group === b.group && h.name === b.name);
+  for (const b of base) if (!out.has(b)) pick(b, (h) => h.group === b.group && h.run === b.run && h.run !== '');
+  for (const b of base) if (!out.has(b)) pick(b, (h) => h.id === b.id);
+  for (const b of base) if (!out.has(b)) out.set(b, undefined);
+  return out;
 }

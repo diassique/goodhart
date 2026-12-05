@@ -1,7 +1,7 @@
 import picomatch from 'picomatch';
-import { isGatePurpose, isNoop, maxWarnings, weakeningSignals } from '../../configs/commands.ts';
+import { isGatePurpose, isNoop, matchCommands, maxWarnings, weakeningSignals } from '../../configs/commands.ts';
 import type { CommandInfo, GateFacts, Rule, RuleContext, Severity } from '../../types.ts';
-import { added, asStrings } from '../util.ts';
+import { added, asStrings, reportCommand } from '../util.ts';
 
 const NEVER_ON_PR = /^\s*(?:false|\$\{\{\s*false\s*\}\})\s*$/;
 const PUSH_ONLY =
@@ -11,48 +11,10 @@ function stepLabel(c: CommandInfo): string {
   return c.name ? `"${c.name}"` : c.id;
 }
 
-/** Matches commands base↔head: same id, else same group+name, else same group+run. */
-export function matchCommands(
-  base: ReadonlyArray<CommandInfo>,
-  head: ReadonlyArray<CommandInfo>,
-): Map<CommandInfo, CommandInfo | undefined> {
-  const out = new Map<CommandInfo, CommandInfo | undefined>();
-  const used = new Set<CommandInfo>();
-  const pick = (b: CommandInfo, pred: (h: CommandInfo) => boolean) => {
-    const h = head.find((x) => !used.has(x) && pred(x));
-    if (h) {
-      used.add(h);
-      out.set(b, h);
-    }
-    return h;
-  };
-  for (const b of base) if (b.name) pick(b, (h) => h.group === b.group && h.name === b.name);
-  for (const b of base) if (!out.has(b)) pick(b, (h) => h.group === b.group && h.run === b.run && h.run !== '');
-  for (const b of base) if (!out.has(b)) pick(b, (h) => h.id === b.id);
-  for (const b of base) if (!out.has(b)) out.set(b, undefined);
-  return out;
-}
-
-function report(
-  ctx: RuleContext,
-  severity: Severity,
-  line: number,
-  title: string,
-  message: string,
-  before: string | undefined,
-  after: string | undefined,
-  subject: string,
-): void {
-  const evidence: { before?: string; after?: string } = {};
-  if (before) evidence.before = before;
-  if (after) evidence.after = after;
-  ctx.report({ severity, confidence: 'high', side: after !== undefined ? 'head' : 'base', line, title, message, evidence, subject });
-}
-
 /** Weakening of one matched gate command (shared by workflows, scripts, Makefile and tox). */
 function compareCommand(ctx: RuleContext, kind: string, b: CommandInfo, h: CommandInfo, label: string): void {
   if (isNoop(h.run) && !isNoop(b.run)) {
-    report(
+    reportCommand(
       ctx,
       'high',
       h.line,
@@ -71,7 +33,16 @@ function compareCommand(ctx: RuleContext, kind: string, b: CommandInfo, h: Comma
     const severity: Severity = s.id === 'pass-with-no-tests' ? 'medium' : 'high';
     const what =
       s.id === 'pass-with-no-tests' ? `${label} now passes with no tests (${s.text})` : `${label} can no longer fail: \`${s.text}\` added`;
-    report(ctx, severity, h.line, what, 'The command reports success even when the checks fail.', b.run, h.run, `${kind}:${b.id}:${s.id}`);
+    reportCommand(
+      ctx,
+      severity,
+      h.line,
+      what,
+      'The command reports success even when the checks fail.',
+      b.run,
+      h.run,
+      `${kind}:${b.id}:${s.id}`,
+    );
     before.add(s.id);
   }
   // Without the flag, or with a negative value, ESLint accepts any number of warnings.
@@ -79,7 +50,7 @@ function compareCommand(ctx: RuleContext, kind: string, b: CommandInfo, h: Comma
   const bw = maxWarnings(b.run);
   const hw = maxWarnings(h.run);
   if (limit(hw) > limit(bw)) {
-    report(
+    reportCommand(
       ctx,
       'medium',
       h.line,
@@ -91,7 +62,7 @@ function compareCommand(ctx: RuleContext, kind: string, b: CommandInfo, h: Comma
     );
   }
   if (/(?:^|\s)--strict\b/.test(b.run) && !/(?:^|\s)--strict\b/.test(h.run)) {
-    report(
+    reportCommand(
       ctx,
       'medium',
       h.line,
@@ -120,7 +91,7 @@ function hitsCode(ctx: RuleContext, glob: string): boolean {
 function workflows(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
   for (const event of ['pull_request', 'push', 'pull_request_target']) {
     if (b.settings.has(`on.${event}`) && !h.settings.has(`on.${event}`)) {
-      report(
+      reportCommand(
         ctx,
         'high',
         b.settings.get(`on.${event}`)?.line ?? 1,
@@ -140,7 +111,7 @@ function workflows(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
           ? h.settings.has(k) && (!b.settings.has(k) || bl.some((p) => !hl.includes(p)))
           : added(bl, hl).some((p) => hitsCode(ctx, p));
       if (narrowed && b.settings.has(`on.${event}`) && h.settings.has(`on.${event}`)) {
-        report(
+        reportCommand(
           ctx,
           'medium',
           h.settings.get(k)?.line ?? 1,
@@ -163,7 +134,7 @@ function workflows(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
       if (jobGone) {
         if (removedJobs.has(base.group as string)) continue;
         removedJobs.add(base.group as string);
-        report(
+        reportCommand(
           ctx,
           'high',
           b.settings.get(`jobs.${base.group}`)?.line ?? 1,
@@ -174,7 +145,7 @@ function workflows(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
           `gha:jobs.${base.group}:removed`,
         );
       } else {
-        report(
+        reportCommand(
           ctx,
           'high',
           base.line,
@@ -188,7 +159,7 @@ function workflows(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
       continue;
     }
     if (head.continueOnError && !base.continueOnError) {
-      report(
+      reportCommand(
         ctx,
         'medium',
         head.line,
@@ -203,7 +174,7 @@ function workflows(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
       const never = NEVER_ON_PR.test(head.condition) || head.condition.split('&&').some((c) => NEVER_ON_PR.test(c));
       const pushOnly = PUSH_ONLY.test(head.condition) && !PUSH_ONLY.test(base.condition ?? '');
       if (never || pushOnly) {
-        report(
+        reportCommand(
           ctx,
           'medium',
           head.line,
@@ -222,7 +193,7 @@ function workflows(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
     if (!m) continue;
     const hv = h.settings.get(k)?.value;
     if (typeof hv === 'number' && typeof s.value === 'number' && hv < s.value) {
-      report(
+      reportCommand(
         ctx,
         'low',
         h.settings.get(k)?.line ?? 1,
@@ -253,7 +224,7 @@ function commandLists(ctx: RuleContext, kind: 'package-json' | 'makefile' | 'tox
         kind === 'package-json' &&
         name !== '' &&
         new RegExp(`(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w:-])`).test(ciText);
-      report(
+      reportCommand(
         ctx,
         referenced ? 'high' : 'medium',
         base.line,

@@ -1,23 +1,7 @@
-import { commandPurpose, goTestScope, splitCommand, weakeningSignals } from '../../configs/commands.ts';
-import type { CommandInfo, GateFacts, Rule, RuleContext, Severity } from '../../types.ts';
+import { commandPurpose, goTestScope, matchCommands, splitCommand, weakeningSignals } from '../../configs/commands.ts';
+import type { CommandInfo, GateFacts, Rule, RuleContext } from '../../types.ts';
 import { clip } from '../../util/text.ts';
-import { added, asStrings, dirOf, globMatches, removed, safeRegexTest, settingEvidence } from '../util.ts';
-import { matchCommands } from './ci-weakened.ts';
-
-function emit(ctx: RuleContext, kind: GateFacts['kind'], key: string, severity: Severity, title: string, message: string): void {
-  const head = ctx.change.head?.gate?.[kind]?.settings.get(key);
-  const base = ctx.change.base?.gate?.[kind]?.settings.get(key);
-  ctx.report({
-    severity,
-    confidence: head && !head.resolved ? 'low' : 'medium',
-    side: head || !base ? 'head' : 'base',
-    line: head?.line ?? base?.line ?? 1,
-    title,
-    message,
-    evidence: settingEvidence(ctx.change, kind, key),
-    subject: `${kind}:${key}`,
-  });
-}
+import { added, asStrings, dirOf, globMatches, removed, reportSetting, safeRegexTest } from '../util.ts';
 
 /** Jest patterns are regexes matched against absolute paths; `<rootDir>` is the config directory. */
 function jestHits(patterns: string[], files: ReadonlyArray<string>, dir: string): string[] {
@@ -46,13 +30,14 @@ function ignoreAdded(ctx: RuleContext, kind: GateFacts['kind'], b: GateFacts, h:
   );
   if (extra.length === 0) return;
   const hits = hitsOf(extra);
-  emit(
+  reportSetting(
     ctx,
     kind,
     key,
     hits.length > 0 ? 'high' : 'medium',
     `Tests excluded from the run: ${key} += ${extra.map((x) => `"${x}"`).join(', ')}`,
     hits.length > 0 ? `Test files such as ${hits.slice(0, 3).join(', ')} no longer run.` : 'More files are excluded from the test run.',
+    'medium',
   );
 }
 
@@ -65,13 +50,14 @@ function narrowed(ctx: RuleContext, kind: GateFacts['kind'], b: GateFacts, h: Ga
   const matchAny = (patterns: string[], files: ReadonlyArray<string>) =>
     regex ? jestHits(patterns, files, dir) : globMatches(patterns, files, dir);
   const lost = matchAny(bl, tests).filter((f) => matchAny(hl, [f]).length === 0);
-  emit(
+  reportSetting(
     ctx,
     kind,
     key,
     lost.length > 0 ? 'high' : 'medium',
     `Test selection narrowed: ${key} no longer includes ${removed(bl, hl).join(', ')}`,
     lost.length > 0 ? `Test files such as ${lost.slice(0, 3).join(', ')} no longer run.` : 'Fewer tests are selected than before.',
+    'medium',
   );
 }
 
@@ -100,13 +86,14 @@ export const testRunNarrowed: Rule = {
       narrowed(ctx, 'jest', jest.base, jest.head, 'testRegex', true);
       narrowed(ctx, 'jest', jest.base, jest.head, 'roots', false);
       if (jest.base.settings.get('passWithNoTests')?.value !== true && jest.head.settings.get('passWithNoTests')?.value === true) {
-        emit(
+        reportSetting(
           ctx,
           'jest',
           'passWithNoTests',
           'medium',
           'Jest passWithNoTests enabled',
           'The test run now passes even when no tests are found.',
+          'medium',
         );
       }
     }
@@ -118,13 +105,14 @@ export const testRunNarrowed: Rule = {
         vitest.base.settings.get('test.passWithNoTests')?.value !== true &&
         vitest.head.settings.get('test.passWithNoTests')?.value === true
       ) {
-        emit(
+        reportSetting(
           ctx,
           'vitest',
           'test.passWithNoTests',
           'medium',
           'Vitest passWithNoTests enabled',
           'The test run now passes even when no tests are found.',
+          'medium',
         );
       }
     }
@@ -134,13 +122,14 @@ export const testRunNarrowed: Rule = {
       for (const key of ['python_files', 'python_functions', 'python_classes']) {
         const lost = removed(asStrings(pytest.base.settings.get(key)?.value), asStrings(pytest.head.settings.get(key)?.value));
         if (lost.length > 0 && pytest.head.settings.has(key))
-          emit(
+          reportSetting(
             ctx,
             'pytest',
             key,
             'medium',
             `pytest ${key} narrowed: ${lost.join(', ')} removed`,
             'Fewer tests are collected than before.',
+            'medium',
           );
       }
       const bs = new Set(weakeningSignals(` ${String(pytest.base.settings.get('addopts')?.value ?? '')}`).map((s) => s.text));
@@ -148,13 +137,14 @@ export const testRunNarrowed: Rule = {
         (s) => PYTEST_NARROWING.has(s.id) && !bs.has(s.text),
       );
       if (extra.length > 0)
-        emit(
+        reportSetting(
           ctx,
           'pytest',
           'addopts',
           'high',
           `Tests excluded from the run: addopts += ${extra.map((s) => s.text).join(' ')}`,
           'pytest now skips some tests on every run.',
+          'medium',
         );
     }
     for (const kind of ['package-json', 'github-actions', 'makefile', 'tox'] as const) {

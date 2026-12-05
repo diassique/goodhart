@@ -1,5 +1,18 @@
 import picomatch from 'picomatch';
-import type { Assertion, FileChange, FileVersion, GateFacts, GateValue, Marker, MarkerKind, Severity, TestCase } from '../types.ts';
+import type {
+  Assertion,
+  Confidence,
+  FileChange,
+  FileVersion,
+  GateFacts,
+  GateValue,
+  Marker,
+  MarkerKind,
+  RuleContext,
+  Severity,
+  TestCase,
+} from '../types.ts';
+import { SEVERITY_RANK } from '../util/sort.ts';
 import { clip } from '../util/text.ts';
 
 export const SKIP_KINDS: ReadonlySet<MarkerKind> = new Set(['skip', 'skip-if', 'xfail', 'todo', 'fixme', 'short-skip', 'build-excluded']);
@@ -83,8 +96,56 @@ export function safeRegexTest(pattern: string, path: string): boolean {
 }
 
 export function severityMax(a: Severity, b: Severity): Severity {
-  const rank = { low: 1, medium: 2, high: 3 };
-  return rank[a] >= rank[b] ? a : b;
+  return SEVERITY_RANK[a] >= SEVERITY_RANK[b] ? a : b;
+}
+
+/**
+ * Reports a weakened gate setting. The finding points at the setting in head, or in base when head no longer has it;
+ * a setting that neither version spells out (an implied default) points at its parent key in head. A value the
+ * config parser could not resolve lowers the confidence.
+ */
+export function reportSetting(
+  ctx: RuleContext,
+  kind: GateFacts['kind'],
+  key: string,
+  severity: Severity,
+  title: string,
+  message: string,
+  confidence: Confidence = 'high',
+): void {
+  const headSettings = ctx.change.head?.gate?.[kind]?.settings;
+  const head = headSettings?.get(key);
+  const base = ctx.change.base?.gate?.[kind]?.settings.get(key);
+  const onHead = head !== undefined || base === undefined;
+  const line = onHead ? (head ?? headSettings?.get(key.split('.')[0] ?? ''))?.line : base.line;
+  ctx.report({
+    severity,
+    confidence: head && !head.resolved ? 'low' : confidence,
+    side: onHead ? 'head' : 'base',
+    line: line ?? 1,
+    title,
+    message,
+    evidence: settingEvidence(ctx.change, kind, key),
+    subject: `${kind}:${key}`,
+  });
+}
+
+/** Reports a weakened command (CI step, script, hook); the finding points at head unless the command is gone. */
+export function reportCommand(
+  ctx: RuleContext,
+  severity: Severity,
+  line: number,
+  title: string,
+  message: string,
+  before: string | undefined,
+  after: string | undefined,
+  subject: string,
+): void {
+  const evidence: { before?: string; after?: string } = {};
+  if (before) evidence.before = before;
+  if (after) evidence.after = after;
+  const side = after !== undefined || before === undefined ? 'head' : 'base';
+  ctx.report({ severity, confidence: 'high', side, line, title, message, evidence, subject });
 }
 
 export function joinNames(names: string[], max = 10): string {

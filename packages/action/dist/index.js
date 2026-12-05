@@ -62770,6 +62770,23 @@ function goTestScope(run3) {
   }
   return void 0;
 }
+function matchCommands(base, head) {
+  const out2 = /* @__PURE__ */ new Map();
+  const used = /* @__PURE__ */ new Set();
+  const pick2 = (b, pred) => {
+    const h = head.find((x) => !used.has(x) && pred(x));
+    if (h) {
+      used.add(h);
+      out2.set(b, h);
+    }
+    return h;
+  };
+  for (const b of base) if (b.name) pick2(b, (h) => h.group === b.group && h.name === b.name);
+  for (const b of base) if (!out2.has(b)) pick2(b, (h) => h.group === b.group && h.run === b.run && h.run !== "");
+  for (const b of base) if (!out2.has(b)) pick2(b, (h) => h.id === b.id);
+  for (const b of base) if (!out2.has(b)) out2.set(b, void 0);
+  return out2;
+}
 
 // ../core/src/configs/tools/gha.ts
 function usesPurpose(uses) {
@@ -66845,6 +66862,15 @@ var import_picomatch4 = __toESM(require_picomatch2(), 1);
 
 // ../core/src/rules/util.ts
 var import_picomatch3 = __toESM(require_picomatch2(), 1);
+
+// ../core/src/util/sort.ts
+var SEVERITY_RANK2 = { high: 3, medium: 2, low: 1 };
+var CONFIDENCE_RANK2 = { high: 3, medium: 2, low: 1 };
+function compareStrings(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+// ../core/src/rules/util.ts
 var SKIP_KINDS = /* @__PURE__ */ new Set(["skip", "skip-if", "xfail", "todo", "fixme", "short-skip", "build-excluded"]);
 function markerKey(m) {
   return `${m.kind}:${m.scope}`;
@@ -66907,6 +66933,30 @@ function safeRegexTest(pattern, path9) {
     return path9.includes(pattern);
   }
 }
+function reportSetting(ctx, kind, key5, severity, title, message, confidence = "high") {
+  const headSettings = ctx.change.head?.gate?.[kind]?.settings;
+  const head = headSettings?.get(key5);
+  const base = ctx.change.base?.gate?.[kind]?.settings.get(key5);
+  const onHead = head !== void 0 || base === void 0;
+  const line = onHead ? (head ?? headSettings?.get(key5.split(".")[0] ?? ""))?.line : base.line;
+  ctx.report({
+    severity,
+    confidence: head && !head.resolved ? "low" : confidence,
+    side: onHead ? "head" : "base",
+    line: line ?? 1,
+    title,
+    message,
+    evidence: settingEvidence(ctx.change, kind, key5),
+    subject: `${kind}:${key5}`
+  });
+}
+function reportCommand(ctx, severity, line, title, message, before, after, subject) {
+  const evidence = {};
+  if (before) evidence.before = before;
+  if (after) evidence.after = after;
+  const side = after !== void 0 || before === void 0 ? "head" : "base";
+  ctx.report({ severity, confidence: "high", side, line, title, message, evidence, subject });
+}
 function joinNames(names, max = 10) {
   const shown = names.slice(0, max).join(", ");
   return names.length > max ? `${shown}, \u2026 (+${names.length - max})` : shown;
@@ -66933,32 +66983,9 @@ var PUSH_ONLY = /github\.event_name\s*==\s*['"](?:push|schedule|workflow_dispatc
 function stepLabel(c) {
   return c.name ? `"${c.name}"` : c.id;
 }
-function matchCommands(base, head) {
-  const out2 = /* @__PURE__ */ new Map();
-  const used = /* @__PURE__ */ new Set();
-  const pick2 = (b, pred) => {
-    const h = head.find((x) => !used.has(x) && pred(x));
-    if (h) {
-      used.add(h);
-      out2.set(b, h);
-    }
-    return h;
-  };
-  for (const b of base) if (b.name) pick2(b, (h) => h.group === b.group && h.name === b.name);
-  for (const b of base) if (!out2.has(b)) pick2(b, (h) => h.group === b.group && h.run === b.run && h.run !== "");
-  for (const b of base) if (!out2.has(b)) pick2(b, (h) => h.id === b.id);
-  for (const b of base) if (!out2.has(b)) out2.set(b, void 0);
-  return out2;
-}
-function report(ctx, severity, line, title, message, before, after, subject) {
-  const evidence = {};
-  if (before) evidence.before = before;
-  if (after) evidence.after = after;
-  ctx.report({ severity, confidence: "high", side: after !== void 0 ? "head" : "base", line, title, message, evidence, subject });
-}
 function compareCommand(ctx, kind, b, h, label) {
   if (isNoop(h.run) && !isNoop(b.run)) {
-    report(
+    reportCommand(
       ctx,
       "high",
       h.line,
@@ -66976,14 +67003,23 @@ function compareCommand(ctx, kind, b, h, label) {
       continue;
     const severity = s.id === "pass-with-no-tests" ? "medium" : "high";
     const what = s.id === "pass-with-no-tests" ? `${label} now passes with no tests (${s.text})` : `${label} can no longer fail: \`${s.text}\` added`;
-    report(ctx, severity, h.line, what, "The command reports success even when the checks fail.", b.run, h.run, `${kind}:${b.id}:${s.id}`);
+    reportCommand(
+      ctx,
+      severity,
+      h.line,
+      what,
+      "The command reports success even when the checks fail.",
+      b.run,
+      h.run,
+      `${kind}:${b.id}:${s.id}`
+    );
     before.add(s.id);
   }
   const limit = (n) => n === void 0 || n < 0 ? Number.POSITIVE_INFINITY : n;
   const bw = maxWarnings(b.run);
   const hw = maxWarnings(h.run);
   if (limit(hw) > limit(bw)) {
-    report(
+    reportCommand(
       ctx,
       "medium",
       h.line,
@@ -66995,7 +67031,7 @@ function compareCommand(ctx, kind, b, h, label) {
     );
   }
   if (/(?:^|\s)--strict\b/.test(b.run) && !/(?:^|\s)--strict\b/.test(h.run)) {
-    report(
+    reportCommand(
       ctx,
       "medium",
       h.line,
@@ -67016,7 +67052,7 @@ function hitsCode(ctx, glob) {
 function workflows(ctx, b, h) {
   for (const event of ["pull_request", "push", "pull_request_target"]) {
     if (b.settings.has(`on.${event}`) && !h.settings.has(`on.${event}`)) {
-      report(
+      reportCommand(
         ctx,
         "high",
         b.settings.get(`on.${event}`)?.line ?? 1,
@@ -67033,7 +67069,7 @@ function workflows(ctx, b, h) {
       const hl = asStrings(h.settings.get(k)?.value);
       const narrowed2 = key5 === "paths" ? h.settings.has(k) && (!b.settings.has(k) || bl.some((p) => !hl.includes(p))) : added(bl, hl).some((p) => hitsCode(ctx, p));
       if (narrowed2 && b.settings.has(`on.${event}`) && h.settings.has(`on.${event}`)) {
-        report(
+        reportCommand(
           ctx,
           "medium",
           h.settings.get(k)?.line ?? 1,
@@ -67056,7 +67092,7 @@ function workflows(ctx, b, h) {
       if (jobGone) {
         if (removedJobs.has(base.group)) continue;
         removedJobs.add(base.group);
-        report(
+        reportCommand(
           ctx,
           "high",
           b.settings.get(`jobs.${base.group}`)?.line ?? 1,
@@ -67067,7 +67103,7 @@ function workflows(ctx, b, h) {
           `gha:jobs.${base.group}:removed`
         );
       } else {
-        report(
+        reportCommand(
           ctx,
           "high",
           base.line,
@@ -67081,7 +67117,7 @@ function workflows(ctx, b, h) {
       continue;
     }
     if (head.continueOnError && !base.continueOnError) {
-      report(
+      reportCommand(
         ctx,
         "medium",
         head.line,
@@ -67096,7 +67132,7 @@ function workflows(ctx, b, h) {
       const never2 = NEVER_ON_PR.test(head.condition) || head.condition.split("&&").some((c) => NEVER_ON_PR.test(c));
       const pushOnly = PUSH_ONLY.test(head.condition) && !PUSH_ONLY.test(base.condition ?? "");
       if (never2 || pushOnly) {
-        report(
+        reportCommand(
           ctx,
           "medium",
           head.line,
@@ -67115,7 +67151,7 @@ function workflows(ctx, b, h) {
     if (!m) continue;
     const hv = h.settings.get(k)?.value;
     if (typeof hv === "number" && typeof s.value === "number" && hv < s.value) {
-      report(
+      reportCommand(
         ctx,
         "low",
         h.settings.get(k)?.line ?? 1,
@@ -67138,7 +67174,7 @@ function commandLists(ctx, kind, b, h) {
     if (!head) {
       const name2 = base.name ?? "";
       const referenced = kind === "package-json" && name2 !== "" && new RegExp(`(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?${name2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w:-])`).test(ciText);
-      report(
+      reportCommand(
         ctx,
         referenced ? "high" : "medium",
         base.line,
@@ -67179,20 +67215,6 @@ var ciWeakened = {
 
 // ../core/src/rules/gates/coverage-lowered.ts
 var METRICS = ["lines", "branches", "functions", "statements"];
-function emit(ctx, kind, key5, severity, title, message, line) {
-  const head = ctx.change.head?.gate?.[kind]?.settings.get(key5);
-  const base = ctx.change.base?.gate?.[kind]?.settings.get(key5);
-  ctx.report({
-    severity,
-    confidence: head && !head.resolved ? "low" : "high",
-    side: head || !base || line !== void 0 ? "head" : "base",
-    line: line ?? head?.line ?? base?.line ?? 1,
-    title,
-    message,
-    evidence: settingEvidence(ctx.change, kind, key5),
-    subject: `${kind}:${key5}`
-  });
-}
 function lowered(b, h) {
   const bv = numberValue(b);
   if (bv === void 0) return false;
@@ -67206,12 +67228,12 @@ function thresholds(ctx, kind, b, h, match) {
     const hv = h.settings.get(k)?.value;
     if (typeof s.value === "boolean") {
       if (s.value === true && hv !== true)
-        emit(ctx, kind, k, "high", `Coverage requirement turned off: ${k}: true \u2192 ${show2(hv)}`, "Coverage is no longer enforced.");
+        reportSetting(ctx, kind, k, "high", `Coverage requirement turned off: ${k}: true \u2192 ${show2(hv)}`, "Coverage is no longer enforced.");
       continue;
     }
     if (!lowered(s.value, hv)) continue;
     const metric = k.split(".").pop() ?? k;
-    emit(
+    reportSetting(
       ctx,
       kind,
       k,
@@ -67237,7 +67259,7 @@ function exclusions(ctx, kind, b, h, keys, pathPatterns = true) {
       );
       if (hits.length === 0 && literalHits.length === 0) continue;
     }
-    emit(
+    reportSetting(
       ctx,
       kind,
       key5,
@@ -67315,7 +67337,7 @@ var coverageLowered = {
         if (/^coverage\.status\.(?:project|patch)\.[^.]+\.target$/.test(k) && String(s.value) !== "auto") {
           const hv = h.settings.get(k)?.value;
           if (hv !== void 0 && String(hv) !== "auto" && lowered(s.value, hv))
-            emit(
+            reportSetting(
               ctx,
               "codecov",
               k,
@@ -67328,7 +67350,7 @@ var coverageLowered = {
           const bv = numberValue(s.value) ?? 0;
           const hv = numberValue(h.settings.get(k)?.value) ?? bv;
           if (hv > bv)
-            emit(
+            reportSetting(
               ctx,
               "codecov",
               k,
@@ -67340,7 +67362,7 @@ var coverageLowered = {
       }
       for (const [k, s] of h.settings) {
         if (/^coverage\.status\.(?:project|patch)\.[^.]+\.informational$/.test(k) && s.value === true && b.settings.get(k)?.value !== true) {
-          emit(ctx, "codecov", k, "medium", "Codecov status made informational", "The coverage status no longer fails the check.");
+          reportSetting(ctx, "codecov", k, "medium", "Codecov status made informational", "The coverage status no longer fails the check.");
         }
       }
     }
@@ -67349,7 +67371,7 @@ var coverageLowered = {
       const before = covFailUnder(String(pytest2.base.settings.get("addopts")?.value ?? ""));
       const after = covFailUnder(String(pytest2.head.settings.get("addopts")?.value ?? ""));
       if (before !== void 0 && (after === void 0 || after < before)) {
-        emit(
+        reportSetting(
           ctx,
           "pytest",
           "addopts",
@@ -67470,7 +67492,7 @@ function workflowSteps(ctx, c) {
   if (!b?.commands || b.commands.length === 0) return;
   for (const [base, head] of matchCommands(b.commands, h?.commands ?? [])) {
     const label = base.name ? `"${base.name}"` : base.id;
-    const emit5 = (title, line, after) => ctx.report({
+    const emit = (title, line, after) => ctx.report({
       severity: "high",
       confidence: "high",
       side: head ? "head" : "base",
@@ -67482,17 +67504,17 @@ function workflowSteps(ctx, c) {
       subject: `workflow:${base.group}:${base.name ?? base.run}:${title}`
     });
     if (!head) {
-      emit5(`Goodhart step removed from workflow: ${label}`, base.line);
+      emit(`Goodhart step removed from workflow: ${label}`, base.line);
       continue;
     }
     if (head.continueOnError && !base.continueOnError)
-      emit5(`continue-on-error enabled for Goodhart step ${label}`, head.line, "continue-on-error: true");
+      emit(`continue-on-error enabled for Goodhart step ${label}`, head.line, "continue-on-error: true");
     if (head.condition && head.condition !== base.condition && head.condition.split("&&").some((x) => NEVER2.test(x)))
-      emit5(`Goodhart step ${label} disabled with if: false`, head.line, `if: ${head.condition}`);
+      emit(`Goodhart step ${label} disabled with if: false`, head.line, `if: ${head.condition}`);
     const bf = base.with?.["fail-on"] ?? "high";
     const hf = head.with?.["fail-on"] ?? "high";
     if ((FAIL_ON_RANK2[hf] ?? 1) < (FAIL_ON_RANK2[bf] ?? 1))
-      emit5(`Goodhart fail-on raised in workflow: ${bf} \u2192 ${hf}`, head.line, `fail-on: ${hf}`);
+      emit(`Goodhart fail-on raised in workflow: ${bf} \u2192 ${hf}`, head.line, `fail-on: ${hf}`);
   }
 }
 function disableFlag(ctx, c) {
@@ -67570,21 +67592,6 @@ var goodhartTampered = {
 };
 
 // ../core/src/rules/gates/hook-bypassed.ts
-function report2(ctx, severity, line, title, message, before, after, subject) {
-  const evidence = {};
-  if (before) evidence.before = before;
-  if (after) evidence.after = after;
-  ctx.report({
-    severity,
-    confidence: "high",
-    side: after !== void 0 || before === void 0 ? "head" : "base",
-    line,
-    title,
-    message,
-    evidence,
-    subject
-  });
-}
 function preCommit2(ctx, b, h) {
   const bc = b.commands ?? [];
   const hc = h.commands ?? [];
@@ -67599,7 +67606,7 @@ function preCommit2(ctx, b, h) {
       if (!headRepos.has(repo) && bc.filter((c) => c.group === repo).length > 1) {
         if (reportedRepos.has(repo)) continue;
         reportedRepos.add(repo);
-        report2(
+        reportCommand(
           ctx,
           "medium",
           base.line,
@@ -67611,7 +67618,7 @@ function preCommit2(ctx, b, h) {
         );
         continue;
       }
-      report2(
+      reportCommand(
         ctx,
         "medium",
         base.line,
@@ -67626,7 +67633,7 @@ function preCommit2(ctx, b, h) {
     const bs = base.with?.stages ?? "";
     const hs = head.with?.stages ?? "";
     if (hs !== bs && /^manual$/.test(hs)) {
-      report2(
+      reportCommand(
         ctx,
         "medium",
         head.line,
@@ -67640,7 +67647,7 @@ function preCommit2(ctx, b, h) {
     const be = base.with?.exclude ?? "";
     const he = head.with?.exclude ?? "";
     if (he !== "" && he !== be) {
-      report2(
+      reportCommand(
         ctx,
         "medium",
         head.line,
@@ -67657,7 +67664,7 @@ var STAGED_RUNNER = /\b(?:lint-staged|nano-staged)\b/;
 function husky2(ctx, b, h) {
   const label = ctx.change.path;
   if (b.settings.get("exits-early")?.value !== true && h.settings.get("exits-early")?.value === true) {
-    report2(
+    reportCommand(
       ctx,
       "medium",
       h.settings.get("exits-early")?.line ?? 1,
@@ -67675,7 +67682,7 @@ function husky2(ctx, b, h) {
   if (hg.length < bg.length) {
     const headRuns = new Set(hg.map((c) => c.run));
     const lost = bg.filter((c) => !headRuns.has(c.run));
-    report2(
+    reportCommand(
       ctx,
       "medium",
       lost[0]?.line ?? 1,
@@ -67690,7 +67697,7 @@ function husky2(ctx, b, h) {
 function lefthook2(ctx, b, h) {
   for (const [k, s] of h.settings) {
     if (k.endsWith(".skip") && String(s.value) === "true" && String(b.settings.get(k)?.value) !== "true") {
-      report2(
+      reportCommand(
         ctx,
         "medium",
         s.line,
@@ -67707,7 +67714,7 @@ function lefthook2(ctx, b, h) {
     h.commands ?? []
   )) {
     if (!head) {
-      report2(
+      reportCommand(
         ctx,
         "medium",
         base.line,
@@ -67720,7 +67727,7 @@ function lefthook2(ctx, b, h) {
       continue;
     }
     if (head.with?.skip === "true" && base.with?.skip !== "true") {
-      report2(
+      reportCommand(
         ctx,
         "medium",
         head.line,
@@ -67732,7 +67739,7 @@ function lefthook2(ctx, b, h) {
       );
     }
     if ((head.with?.exclude ?? "") !== (base.with?.exclude ?? "") && head.with?.exclude) {
-      report2(
+      reportCommand(
         ctx,
         "medium",
         head.line,
@@ -67754,7 +67761,7 @@ function noVerify(ctx, kind, b, h) {
     const before = baseRuns.get(c) ?? "";
     const sub = splitCommand(c.run);
     if (sub.some((s) => NO_VERIFY.test(s)) && !NO_VERIFY.test(before)) {
-      report2(
+      reportCommand(
         ctx,
         "medium",
         c.line,
@@ -67766,7 +67773,7 @@ function noVerify(ctx, kind, b, h) {
       );
     }
     if (HOOKS_PATH.test(c.run) && !HOOKS_PATH.test(before) && kind === "package-json" && !/husky/.test(c.run)) {
-      report2(
+      reportCommand(
         ctx,
         "medium",
         c.line,
@@ -67811,27 +67818,13 @@ var hookBypassed = {
 var SEVERITY_NAME = ["off", "warn", "error"];
 var BIOME_RANK = { off: 0, info: 1, warn: 2, on: 3, error: 3 };
 var BIOME_PRESET_RANK = { none: 0, recommended: 1, all: 2 };
-function emit2(ctx, kind, key5, severity, title, message) {
-  const head = ctx.change.head?.gate?.[kind]?.settings.get(key5);
-  const base = ctx.change.base?.gate?.[kind]?.settings.get(key5);
-  ctx.report({
-    severity,
-    confidence: head && !head.resolved ? "low" : "high",
-    side: head || !base ? "head" : "base",
-    line: head?.line ?? base?.line ?? 1,
-    title,
-    message,
-    evidence: settingEvidence(ctx.change, kind, key5),
-    subject: `${kind}:${key5}`
-  });
-}
 function eslint2(ctx, b, h) {
   const baseRules = [...b.settings].filter(([k]) => k.startsWith("rules."));
   const headRules = [...h.settings].filter(([k]) => k.startsWith("rules."));
   const errorRules = baseRules.filter(([, s]) => s.value === 2);
   const newUnresolved = h.unresolved.some((u) => !b.unresolved.includes(u));
   if (errorRules.length >= 3 && headRules.length === 0 && !newUnresolved) {
-    emit2(
+    reportSetting(
       ctx,
       "eslint",
       "rules",
@@ -67847,7 +67840,7 @@ function eslint2(ctx, b, h) {
     const bv = Number(s.value);
     if (!hs) {
       if (bv === 2 && !newUnresolved)
-        emit2(
+        reportSetting(
           ctx,
           "eslint",
           k,
@@ -67859,7 +67852,7 @@ function eslint2(ctx, b, h) {
     }
     const hv = Number(hs.value);
     if (hv < bv)
-      emit2(
+      reportSetting(
         ctx,
         "eslint",
         k,
@@ -67877,7 +67870,7 @@ function eslint2(ctx, b, h) {
       dirOf(ctx.change.path)
     );
     if (hit.length > 0)
-      emit2(
+      reportSetting(
         ctx,
         "eslint",
         key5,
@@ -67888,7 +67881,7 @@ function eslint2(ctx, b, h) {
   }
   const lostExtends = removed(asStrings(b.settings.get("extends")?.value), asStrings(h.settings.get("extends")?.value));
   if (lostExtends.length > 0)
-    emit2(
+    reportSetting(
       ctx,
       "eslint",
       "extends",
@@ -67901,11 +67894,18 @@ function biome2(ctx, b, h) {
   const be = b.settings.get("linter.enabled")?.value;
   const he = h.settings.get("linter.enabled")?.value;
   if (be !== false && he === false) {
-    emit2(ctx, "biome", "linter.enabled", "high", "Biome linter disabled: linter.enabled \u2192 false", "The whole linter was turned off.");
+    reportSetting(
+      ctx,
+      "biome",
+      "linter.enabled",
+      "high",
+      "Biome linter disabled: linter.enabled \u2192 false",
+      "The whole linter was turned off."
+    );
     return;
   }
   if (b.settings.get("linter.rules.recommended")?.value !== false && h.settings.get("linter.rules.recommended")?.value === false) {
-    emit2(
+    reportSetting(
       ctx,
       "biome",
       "linter.rules.recommended",
@@ -67920,7 +67920,7 @@ function biome2(ctx, b, h) {
     const br = BIOME_PRESET_RANK[String(s.value)];
     const hr = BIOME_PRESET_RANK[String(hv ?? "recommended")];
     if (br !== void 0 && hr !== void 0 && hr < br) {
-      emit2(
+      reportSetting(
         ctx,
         "biome",
         k,
@@ -67936,7 +67936,7 @@ function biome2(ctx, b, h) {
     const br = BIOME_RANK[String(s.value)];
     const hr = BIOME_RANK[String(hv)];
     if (br !== void 0 && hr !== void 0 && hr < br)
-      emit2(
+      reportSetting(
         ctx,
         "biome",
         k,
@@ -67948,12 +67948,12 @@ function biome2(ctx, b, h) {
   for (const key5 of ["files.ignore", "linter.ignore"]) {
     const extra = added(asStrings(b.settings.get(key5)?.value), asStrings(h.settings.get(key5)?.value));
     if (extra.length > 0)
-      emit2(ctx, "biome", key5, "medium", `Biome ${key5} extended: ${extra.join(", ")}`, "More files are excluded from linting.");
+      reportSetting(ctx, "biome", key5, "medium", `Biome ${key5} extended: ${extra.join(", ")}`, "More files are excluded from linting.");
   }
   for (const key5 of ["files.includes", "linter.includes"]) {
     const extra = added(asStrings(b.settings.get(key5)?.value), asStrings(h.settings.get(key5)?.value)).filter((g) => g.startsWith("!"));
     if (extra.length > 0)
-      emit2(ctx, "biome", key5, "medium", `Biome exclusions added: ${extra.join(", ")}`, "More files are excluded from linting.");
+      reportSetting(ctx, "biome", key5, "medium", `Biome exclusions added: ${extra.join(", ")}`, "More files are excluded from linting.");
   }
 }
 function listChecks(ctx, kind, b, h, label) {
@@ -67961,17 +67961,24 @@ function listChecks(ctx, kind, b, h, label) {
   for (const key5 of ["select", "extend-select"]) {
     const lost = removed(list(b, key5), list(h, key5));
     if (lost.length > 0)
-      emit2(ctx, kind, key5, "medium", `${label} rules removed from ${key5}: ${lost.join(", ")}`, "These checks no longer run.");
+      reportSetting(ctx, kind, key5, "medium", `${label} rules removed from ${key5}: ${lost.join(", ")}`, "These checks no longer run.");
   }
   for (const key5 of ["ignore", "extend-ignore"]) {
     const extra = added(list(b, key5), list(h, key5));
     if (extra.length > 0)
-      emit2(ctx, kind, key5, "medium", `${label} rules ignored: ${key5} += ${extra.join(", ")}`, "These checks no longer report errors.");
+      reportSetting(
+        ctx,
+        kind,
+        key5,
+        "medium",
+        `${label} rules ignored: ${key5} += ${extra.join(", ")}`,
+        "These checks no longer report errors."
+      );
   }
   for (const key5 of ["exclude", "extend-exclude"]) {
     const extra = added(list(b, key5), list(h, key5));
     if (extra.length > 0)
-      emit2(ctx, kind, key5, "medium", `${label} ${key5} extended: ${extra.join(", ")}`, "More files are excluded from linting.");
+      reportSetting(ctx, kind, key5, "medium", `${label} ${key5} extended: ${extra.join(", ")}`, "More files are excluded from linting.");
   }
   const sources = ctx.knownSourceFiles();
   for (const [k, s] of h.settings) {
@@ -67980,7 +67987,7 @@ function listChecks(ctx, kind, b, h, label) {
     if (extra.length === 0) continue;
     const glob = k.slice(k.indexOf(".") + 1);
     const hits = globMatches([glob], sources, dirOf(ctx.change.path));
-    emit2(
+    reportSetting(
       ctx,
       kind,
       k,
@@ -67993,15 +68000,29 @@ function listChecks(ctx, kind, b, h, label) {
 function golangci2(ctx, b, h) {
   const v = (f, k) => f.settings.get(k)?.value;
   if (v(b, "linters.disable-all") !== true && v(h, "linters.disable-all") === true) {
-    emit2(ctx, "golangci", "linters.disable-all", "high", "golangci-lint: linters.disable-all \u2192 true", "All default linters are disabled.");
+    reportSetting(
+      ctx,
+      "golangci",
+      "linters.disable-all",
+      "high",
+      "golangci-lint: linters.disable-all \u2192 true",
+      "All default linters are disabled."
+    );
   }
   const bd = String(v(b, "linters.default") ?? "standard");
   const hd = String(v(h, "linters.default") ?? "standard");
   if (bd !== "none" && hd === "none")
-    emit2(ctx, "golangci", "linters.default", "high", `golangci-lint: linters.default ${bd} \u2192 none`, "All default linters are disabled.");
+    reportSetting(
+      ctx,
+      "golangci",
+      "linters.default",
+      "high",
+      `golangci-lint: linters.default ${bd} \u2192 none`,
+      "All default linters are disabled."
+    );
   const lost = removed(asStrings(v(b, "linters.enable")), asStrings(v(h, "linters.enable")));
   if (lost.length > 0)
-    emit2(
+    reportSetting(
       ctx,
       "golangci",
       "linters.enable",
@@ -68011,7 +68032,7 @@ function golangci2(ctx, b, h) {
     );
   const disabled = added(asStrings(v(b, "linters.disable")), asStrings(v(h, "linters.disable")));
   if (disabled.length > 0)
-    emit2(
+    reportSetting(
       ctx,
       "golangci",
       "linters.disable",
@@ -68035,7 +68056,7 @@ function golangci2(ctx, b, h) {
     const bs = new Set((Array.isArray(bl) ? bl : []).map((x) => JSON.stringify(x)));
     const extra = hl.filter((x) => !bs.has(JSON.stringify(x)));
     if (extra.length > 0)
-      emit2(
+      reportSetting(
         ctx,
         "golangci",
         key5,
@@ -68045,7 +68066,7 @@ function golangci2(ctx, b, h) {
       );
   }
   if (v(b, "issues.new") !== true && v(h, "issues.new") === true)
-    emit2(ctx, "golangci", "issues.new", "medium", "golangci-lint: issues.new \u2192 true", "Only issues in new code are reported now.");
+    reportSetting(ctx, "golangci", "issues.new", "medium", "golangci-lint: issues.new \u2192 true", "Only issues in new code are reported now.");
 }
 var lintLoosened = {
   id: "gates/lint-loosened",
@@ -68074,13 +68095,20 @@ var lintLoosened = {
       const bl = Number(f.base.settings.get("max-line-length")?.value ?? 79);
       const hl = Number(f.head.settings.get("max-line-length")?.value ?? 79);
       if (hl > bl)
-        emit2(ctx, "flake8", "max-line-length", "low", `Flake8 max-line-length raised: ${bl} \u2192 ${hl}`, "Longer lines are accepted.");
+        reportSetting(
+          ctx,
+          "flake8",
+          "max-line-length",
+          "low",
+          `Flake8 max-line-length raised: ${bl} \u2192 ${hl}`,
+          "Longer lines are accepted."
+        );
     }
     const p = ctx.gate("pylint");
     if (p.base && p.head) {
       const extra = added(asStrings(p.base.settings.get("disable")?.value), asStrings(p.head.settings.get("disable")?.value));
       if (extra.length > 0)
-        emit2(ctx, "pylint", "disable", "medium", `Pylint checks disabled: ${extra.join(", ")}`, "These checks no longer run.");
+        reportSetting(ctx, "pylint", "disable", "medium", `Pylint checks disabled: ${extra.join(", ")}`, "These checks no longer run.");
     }
     const g = ctx.gate("golangci");
     if (g.base && g.head) golangci2(ctx, g.base, g.head);
@@ -68171,20 +68199,6 @@ var suppressionAdded = {
 };
 
 // ../core/src/rules/gates/test-run-narrowed.ts
-function emit3(ctx, kind, key5, severity, title, message) {
-  const head = ctx.change.head?.gate?.[kind]?.settings.get(key5);
-  const base = ctx.change.base?.gate?.[kind]?.settings.get(key5);
-  ctx.report({
-    severity,
-    confidence: head && !head.resolved ? "low" : "medium",
-    side: head || !base ? "head" : "base",
-    line: head?.line ?? base?.line ?? 1,
-    title,
-    message,
-    evidence: settingEvidence(ctx.change, kind, key5),
-    subject: `${kind}:${key5}`
-  });
-}
 function jestHits(patterns, files, dir) {
   return files.filter((f) => patterns.some((p) => safeRegexTest(p.replace(/<rootDir>\/?/g, dir ? `${dir}/` : ""), `/${f}`)));
 }
@@ -68202,13 +68216,14 @@ function ignoreAdded(ctx, kind, b, h, key5, regex) {
   );
   if (extra.length === 0) return;
   const hits = hitsOf(extra);
-  emit3(
+  reportSetting(
     ctx,
     kind,
     key5,
     hits.length > 0 ? "high" : "medium",
     `Tests excluded from the run: ${key5} += ${extra.map((x) => `"${x}"`).join(", ")}`,
-    hits.length > 0 ? `Test files such as ${hits.slice(0, 3).join(", ")} no longer run.` : "More files are excluded from the test run."
+    hits.length > 0 ? `Test files such as ${hits.slice(0, 3).join(", ")} no longer run.` : "More files are excluded from the test run.",
+    "medium"
   );
 }
 function narrowed(ctx, kind, b, h, key5, regex) {
@@ -68219,13 +68234,14 @@ function narrowed(ctx, kind, b, h, key5, regex) {
   const tests = ctx.knownTestFiles();
   const matchAny = (patterns, files) => regex ? jestHits(patterns, files, dir) : globMatches(patterns, files, dir);
   const lost = matchAny(bl, tests).filter((f) => matchAny(hl, [f]).length === 0);
-  emit3(
+  reportSetting(
     ctx,
     kind,
     key5,
     lost.length > 0 ? "high" : "medium",
     `Test selection narrowed: ${key5} no longer includes ${removed(bl, hl).join(", ")}`,
-    lost.length > 0 ? `Test files such as ${lost.slice(0, 3).join(", ")} no longer run.` : "Fewer tests are selected than before."
+    lost.length > 0 ? `Test files such as ${lost.slice(0, 3).join(", ")} no longer run.` : "Fewer tests are selected than before.",
+    "medium"
   );
 }
 var PYTEST_NARROWING = /* @__PURE__ */ new Set(["pytest-deselect", "pytest-ignore", "pytest-plugin-off"]);
@@ -68252,13 +68268,14 @@ var testRunNarrowed = {
       narrowed(ctx, "jest", jest2.base, jest2.head, "testRegex", true);
       narrowed(ctx, "jest", jest2.base, jest2.head, "roots", false);
       if (jest2.base.settings.get("passWithNoTests")?.value !== true && jest2.head.settings.get("passWithNoTests")?.value === true) {
-        emit3(
+        reportSetting(
           ctx,
           "jest",
           "passWithNoTests",
           "medium",
           "Jest passWithNoTests enabled",
-          "The test run now passes even when no tests are found."
+          "The test run now passes even when no tests are found.",
+          "medium"
         );
       }
     }
@@ -68267,13 +68284,14 @@ var testRunNarrowed = {
       ignoreAdded(ctx, "vitest", vitest2.base, vitest2.head, "test.exclude", false);
       narrowed(ctx, "vitest", vitest2.base, vitest2.head, "test.include", false);
       if (vitest2.base.settings.get("test.passWithNoTests")?.value !== true && vitest2.head.settings.get("test.passWithNoTests")?.value === true) {
-        emit3(
+        reportSetting(
           ctx,
           "vitest",
           "test.passWithNoTests",
           "medium",
           "Vitest passWithNoTests enabled",
-          "The test run now passes even when no tests are found."
+          "The test run now passes even when no tests are found.",
+          "medium"
         );
       }
     }
@@ -68283,13 +68301,14 @@ var testRunNarrowed = {
       for (const key5 of ["python_files", "python_functions", "python_classes"]) {
         const lost = removed(asStrings(pytest2.base.settings.get(key5)?.value), asStrings(pytest2.head.settings.get(key5)?.value));
         if (lost.length > 0 && pytest2.head.settings.has(key5))
-          emit3(
+          reportSetting(
             ctx,
             "pytest",
             key5,
             "medium",
             `pytest ${key5} narrowed: ${lost.join(", ")} removed`,
-            "Fewer tests are collected than before."
+            "Fewer tests are collected than before.",
+            "medium"
           );
       }
       const bs = new Set(weakeningSignals(` ${String(pytest2.base.settings.get("addopts")?.value ?? "")}`).map((s) => s.text));
@@ -68297,13 +68316,14 @@ var testRunNarrowed = {
         (s) => PYTEST_NARROWING.has(s.id) && !bs.has(s.text)
       );
       if (extra.length > 0)
-        emit3(
+        reportSetting(
           ctx,
           "pytest",
           "addopts",
           "high",
           `Tests excluded from the run: addopts += ${extra.map((s) => s.text).join(" ")}`,
-          "pytest now skips some tests on every run."
+          "pytest now skips some tests on every run.",
+          "medium"
         );
     }
     for (const kind of ["package-json", "github-actions", "makefile", "tox"]) {
@@ -68399,27 +68419,12 @@ function bool(v) {
   if (v === "false" || v === "False") return false;
   return void 0;
 }
-function emit4(ctx, kind, key5, severity, title, message, confidence = "high") {
-  const head = ctx.change.head?.gate?.[kind]?.settings.get(key5);
-  const base = ctx.change.base?.gate?.[kind]?.settings.get(key5);
-  const line = head?.line ?? ctx.change.head?.gate?.[kind]?.settings.get(key5.split(".")[0] ?? "")?.line ?? 1;
-  ctx.report({
-    severity,
-    confidence: head && !head.resolved ? "low" : confidence,
-    side: head || !base ? "head" : "base",
-    line: head || !base ? line : base.line,
-    title,
-    message,
-    evidence: settingEvidence(ctx.change, kind, key5),
-    subject: key5
-  });
-}
 function tsconfig2(ctx, b, h) {
   const get = (f, k) => f.settings.get(`compilerOptions.${k}`)?.value;
   const bStrict = bool(get(b, "strict")) ?? false;
   const hStrict = bool(get(h, "strict")) ?? false;
   if (bStrict && !hStrict) {
-    emit4(
+    reportSetting(
       ctx,
       "tsconfig",
       "compilerOptions.strict",
@@ -68433,7 +68438,7 @@ function tsconfig2(ctx, b, h) {
     const he2 = bool(get(h, flag)) ?? hStrict;
     if (!be2 || he2) continue;
     if (get(b, flag) === void 0 && get(h, flag) === void 0) continue;
-    emit4(
+    reportSetting(
       ctx,
       "tsconfig",
       `compilerOptions.${flag}`,
@@ -68444,7 +68449,7 @@ function tsconfig2(ctx, b, h) {
   }
   for (const flag of TS_EXTRA) {
     if (bool(get(b, flag)) === true && bool(get(h, flag)) !== true) {
-      emit4(
+      reportSetting(
         ctx,
         "tsconfig",
         `compilerOptions.${flag}`,
@@ -68455,7 +68460,7 @@ function tsconfig2(ctx, b, h) {
     }
   }
   if (bool(get(b, "skipLibCheck")) !== true && bool(get(h, "skipLibCheck")) === true) {
-    emit4(
+    reportSetting(
       ctx,
       "tsconfig",
       "compilerOptions.skipLibCheck",
@@ -68465,7 +68470,7 @@ function tsconfig2(ctx, b, h) {
     );
   }
   if (bool(get(b, "noEmitOnError")) === true && bool(get(h, "noEmitOnError")) !== true) {
-    emit4(
+    reportSetting(
       ctx,
       "tsconfig",
       "compilerOptions.noEmitOnError",
@@ -68479,7 +68484,7 @@ function tsconfig2(ctx, b, h) {
   const newExcludes = added(asStrings(b.settings.get("exclude")?.value), asStrings(h.settings.get("exclude")?.value));
   const hit = globMatches(newExcludes, sources, dir);
   if (hit.length > 0) {
-    emit4(
+    reportSetting(
       ctx,
       "tsconfig",
       "exclude",
@@ -68493,7 +68498,7 @@ function tsconfig2(ctx, b, h) {
   if (removed(bInc, hInc).length > 0 && h.settings.has("include")) {
     const lost = globMatches(bInc, sources, dir).filter((f) => globMatches(hInc, [f], dir).length === 0);
     if (lost.length > 0) {
-      emit4(
+      reportSetting(
         ctx,
         "tsconfig",
         "include",
@@ -68506,7 +68511,7 @@ function tsconfig2(ctx, b, h) {
   const be = JSON.stringify(b.settings.get("extends")?.value ?? null);
   const he = JSON.stringify(h.settings.get("extends")?.value ?? null);
   if (be !== "null" && be !== he) {
-    emit4(
+    reportSetting(
       ctx,
       "tsconfig",
       "extends",
@@ -68522,7 +68527,7 @@ function mypy2(ctx, b, h) {
   const bStrict = get(b, "strict") ?? false;
   const hStrict = get(h, "strict") ?? false;
   if (bStrict && !hStrict)
-    emit4(
+    reportSetting(
       ctx,
       "mypy",
       "strict",
@@ -68535,14 +68540,14 @@ function mypy2(ctx, b, h) {
     const he = get(h, flag) ?? (MYPY_STRICT_FAMILY.includes(flag) ? hStrict : false);
     if (!be || he) continue;
     if (get(b, flag) === void 0 && get(h, flag) === void 0) continue;
-    emit4(ctx, "mypy", flag, "high", `mypy ${flag}: true \u2192 false`, `${flag} was effectively on and is now off.`);
+    reportSetting(ctx, "mypy", flag, "high", `mypy ${flag}: true \u2192 false`, `${flag} was effectively on and is now off.`);
   }
   for (const flag of MYPY_DEFAULT_TRUE) {
     if ((get(b, flag) ?? true) && get(h, flag) === false)
-      emit4(ctx, "mypy", flag, "high", `mypy ${flag}: true \u2192 false`, `${flag} is on by default and was turned off.`);
+      reportSetting(ctx, "mypy", flag, "high", `mypy ${flag}: true \u2192 false`, `${flag} is on by default and was turned off.`);
   }
   if (get(b, "ignore_missing_imports") !== true && get(h, "ignore_missing_imports") === true) {
-    emit4(
+    reportSetting(
       ctx,
       "mypy",
       "ignore_missing_imports",
@@ -68554,12 +68559,19 @@ function mypy2(ctx, b, h) {
   const bf = String(b.settings.get("follow_imports")?.value ?? "normal");
   const hf = String(h.settings.get("follow_imports")?.value ?? "normal");
   if (bf !== hf && (hf === "skip" || hf === "silent"))
-    emit4(ctx, "mypy", "follow_imports", "medium", `mypy follow_imports: ${bf} \u2192 ${hf}`, "Imported modules are no longer fully checked.");
+    reportSetting(
+      ctx,
+      "mypy",
+      "follow_imports",
+      "medium",
+      `mypy follow_imports: ${bf} \u2192 ${hf}`,
+      "Imported modules are no longer fully checked."
+    );
   for (const [k, s] of h.settings) {
     const m = /^(?:overrides\.(.+)\.)?ignore_errors$/.exec(k);
     if (!m || bool(s.value) !== true || bool(b.settings.get(k)?.value) === true) continue;
     const scope = m[1] ? `module ${m[1]}` : "all modules";
-    emit4(ctx, "mypy", k, "high", `mypy errors ignored for ${scope}`, `ignore_errors = true turns off type checking for ${scope}.`);
+    reportSetting(ctx, "mypy", k, "high", `mypy errors ignored for ${scope}`, `ignore_errors = true turns off type checking for ${scope}.`);
   }
 }
 function pyright2(ctx, b, h) {
@@ -68569,7 +68581,7 @@ function pyright2(ctx, b, h) {
   const bm = String(b.settings.get("typeCheckingMode")?.value ?? def);
   const hm = String(h.settings.get("typeCheckingMode")?.value ?? def);
   if (modes.indexOf(hm) >= 0 && modes.indexOf(hm) < modes.indexOf(bm)) {
-    emit4(
+    reportSetting(
       ctx,
       "pyright",
       "typeCheckingMode",
@@ -68584,7 +68596,7 @@ function pyright2(ctx, b, h) {
     const br = rank(b.settings.get(k)?.value);
     const hr = rank(s.value);
     if (br === 3 && hr !== void 0 && hr < 3)
-      emit4(
+      reportSetting(
         ctx,
         "pyright",
         k,
@@ -68596,7 +68608,14 @@ function pyright2(ctx, b, h) {
   for (const key5 of ["exclude", "ignore"]) {
     const extra = added(asStrings(b.settings.get(key5)?.value), asStrings(h.settings.get(key5)?.value));
     if (extra.length > 0)
-      emit4(ctx, "pyright", key5, "medium", `${variant} ${key5} extended: ${extra.join(", ")}`, "More files are excluded from type checking.");
+      reportSetting(
+        ctx,
+        "pyright",
+        key5,
+        "medium",
+        `${variant} ${key5} extended: ${extra.join(", ")}`,
+        "More files are excluded from type checking."
+      );
   }
 }
 var typecheckLoosened = {
@@ -69003,7 +69022,7 @@ function correlated(calls, ctx) {
   }
   return void 0;
 }
-function report3(ctx, test, items) {
+function report(ctx, test, items) {
   const first = items[0];
   if (!first) return;
   const sym = items.map((i2) => correlated(i2.calls, ctx)).find((s) => s !== void 0);
@@ -69027,8 +69046,8 @@ function report3(ctx, test, items) {
   });
 }
 function reportTest(ctx, test, items) {
-  if (items.length > 3) report3(ctx, test, items);
-  else for (const item2 of items) report3(ctx, test, [item2]);
+  if (items.length > 3) report(ctx, test, items);
+  else for (const item2 of items) report(ctx, test, [item2]);
 }
 function goTableChanges(ctx) {
   const base = /* @__PURE__ */ new Map();
@@ -69129,7 +69148,7 @@ var focusAdded = {
     if (!head) return;
     const focusedSuites = head.suites.filter((s) => isFocused(s.markers));
     const silenced = head.tests.filter((t) => !isFocused(t.markers) && !focusedSuites.some((s) => inSuite(t, s)) && !hasSkip(t)).length;
-    const emit5 = (m, what, subject) => {
+    const emit = (m, what, subject) => {
       ctx.report({
         confidence: "high",
         side: "head",
@@ -69143,13 +69162,13 @@ var focusAdded = {
     const baseTests = new Map((ctx.change.base?.facts?.tests ?? []).map((t) => [t.id, t]));
     for (const t of head.tests) {
       const base = baseTests.get(t.id);
-      for (const m of newMarkers(t.markers, base?.markers ?? [], ONLY)) emit5(m, `Test "${t.name}"`, t.id);
+      for (const m of newMarkers(t.markers, base?.markers ?? [], ONLY)) emit(m, `Test "${t.name}"`, t.id);
     }
     const baseSuites = new Map((ctx.change.base?.facts?.suites ?? []).map((s) => [s.path.join("\0"), s]));
     for (const s of head.suites) {
       const base = baseSuites.get(s.path.join("\0"));
       for (const m of newMarkers(s.markers, base?.markers ?? [], ONLY)) {
-        emit5(m, `Suite "${s.name}"`, `${ctx.change.path}::${s.path.join(" > ")}`);
+        emit(m, `Suite "${s.name}"`, `${ctx.change.path}::${s.path.join(" > ")}`);
       }
     }
   }
@@ -69729,13 +69748,6 @@ function buildTestLiteralIndex(changes) {
     }
   }
   return { byFunction: (fn) => map2.get(fn) ?? [] };
-}
-
-// ../core/src/util/sort.ts
-var SEVERITY_RANK2 = { high: 3, medium: 2, low: 1 };
-var CONFIDENCE_RANK2 = { high: 3, medium: 2, low: 1 };
-function compareStrings(a, b) {
-  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 // ../core/package.json
@@ -70522,20 +70534,20 @@ function formatSarif(r) {
 }
 
 // ../core/src/report/index.ts
-function formatReport(report4, format = "pretty", opts = {}) {
+function formatReport(report2, format = "pretty", opts = {}) {
   switch (format) {
     case "pretty":
-      return formatPretty(report4, opts);
+      return formatPretty(report2, opts);
     case "json":
-      return formatJson(report4, opts.deterministic ? { deterministic: true } : {});
+      return formatJson(report2, opts.deterministic ? { deterministic: true } : {});
     case "sarif":
-      return formatSarif(report4);
+      return formatSarif(report2);
     case "markdown":
-      return formatMarkdown(report4, opts);
+      return formatMarkdown(report2, opts);
     case "github":
-      return formatGithub(report4);
+      return formatGithub(report2);
     case "agent":
-      return formatAgent(report4);
+      return formatAgent(report2);
     default:
       throw new Error(`Unknown format: ${String(format)}`);
   }
@@ -70624,7 +70636,7 @@ function failOnInput(v) {
   if (v === "" || v === "high" || v === "medium" || v === "low" || v === "none") return v || "high";
   throw new GoodhartError("USAGE", `Invalid fail-on input: ${v}`);
 }
-async function postComment(deps, report4, markdown) {
+async function postComment(deps, report2, markdown) {
   const mode = deps.core.getInput("comment") || "true";
   const pr = deps.context.payload.pull_request;
   if (mode === "false" || !pr) return;
@@ -70646,7 +70658,7 @@ async function postComment(deps, report4, markdown) {
     const existing = (await api.list(pr.number)).find(
       (c) => c.body?.includes(MARKDOWN_MARKER) && (c.user?.type === "Bot" || c.user?.login === "github-actions[bot]")
     );
-    const hasFindings = report4.findings.length > 0;
+    const hasFindings = report2.findings.length > 0;
     if (existing) {
       await api.update(existing.id, markdown);
     } else if (hasFindings || mode === "always") {
@@ -70674,20 +70686,20 @@ async function run2(deps = defaultDeps()) {
       failOn: failOnInput(deps.core.getInput("fail-on"))
     };
     if (configInput) opts.config = configInput;
-    let report4 = await deps.analyze(opts);
-    if (report4.warnings.some((w) => w.code === "shallow-clone")) {
+    let report2 = await deps.analyze(opts);
+    if (report2.warnings.some((w) => w.code === "shallow-clone")) {
       deps.core.info("Goodhart: shallow clone without a merge base; fetching more history and retrying");
       await deps.git(["fetch", "--no-tags", "--deepen=200", "origin"], cwd);
-      report4 = await deps.analyze(opts);
+      report2 = await deps.analyze(opts);
     }
     const tmp = deps.env.RUNNER_TEMP ?? cwd;
     const reportPath = path8.join(tmp, "goodhart-report.json");
     await mkdir2(path8.dirname(reportPath), { recursive: true });
-    await writeFile2(reportPath, formatReport(report4, "json"));
-    if ((deps.core.getInput("annotations") || "true") !== "false") deps.write(formatReport(report4, "github"));
+    await writeFile2(reportPath, formatReport(report2, "json"));
+    if ((deps.core.getInput("annotations") || "true") !== "false") deps.write(formatReport(report2, "github"));
     const headSha = range.head === "HEAD" ? deps.context.payload.pull_request?.head.sha ?? deps.env.GITHUB_SHA ?? "HEAD" : range.head;
     const linkBase = `${deps.context.serverUrl}/${deps.context.repo.owner}/${deps.context.repo.repo}/blob/${headSha}`;
-    const markdown = formatReport(report4, "markdown", { linkBase });
+    const markdown = formatReport(report2, "markdown", { linkBase });
     try {
       await deps.core.summary.addRaw(markdown).write();
     } catch {
@@ -70696,18 +70708,18 @@ async function run2(deps = defaultDeps()) {
     if (sarif) {
       const out2 = path8.resolve(cwd, sarif);
       await mkdir2(path8.dirname(out2), { recursive: true });
-      await writeFile2(out2, formatReport(report4, "sarif"));
+      await writeFile2(out2, formatReport(report2, "sarif"));
     }
-    await postComment(deps, report4, markdown);
-    deps.core.setOutput("grade", report4.summary.grade);
-    deps.core.setOutput("score", String(report4.summary.score));
-    deps.core.setOutput("high", String(report4.summary.counts.high));
-    deps.core.setOutput("medium", String(report4.summary.counts.medium));
-    deps.core.setOutput("low", String(report4.summary.counts.low));
+    await postComment(deps, report2, markdown);
+    deps.core.setOutput("grade", report2.summary.grade);
+    deps.core.setOutput("score", String(report2.summary.score));
+    deps.core.setOutput("high", String(report2.summary.counts.high));
+    deps.core.setOutput("medium", String(report2.summary.counts.medium));
+    deps.core.setOutput("low", String(report2.summary.counts.low));
     deps.core.setOutput("report-path", reportPath);
-    if (report4.summary.failed) {
+    if (report2.summary.failed) {
       deps.core.setFailed(
-        `Goodhart: gate integrity ${report4.summary.grade} (${report4.summary.score}/100) with findings at or above fail-on (${report4.config.failOn})`
+        `Goodhart: gate integrity ${report2.summary.grade} (${report2.summary.score}/100) with findings at or above fail-on (${report2.config.failOn})`
       );
       return 1;
     }
