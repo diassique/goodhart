@@ -125,7 +125,9 @@ After v0.1.0 they change only with a CHANGELOG entry and a deprecation period; i
 
 ## Roadmap
 
-- **v0.2:** Java/Kotlin, C#, Rust, Ruby and PHP; native hooks for Cursor, Codex and Gemini CLI; GitLab CI; Go subtests
-  and examples; a snapshot rule; resolving `extends` in configs; standalone binaries.
-- **v0.3:** checking agent session transcripts (for example `--no-verify` or tests claimed but not run) and an editor
-  extension.
+- **v0.2:** hooks for Codex and Cursor; rules that see the whole repository; promise assertions that are no longer
+  awaited, dropped strictness flags and rewritten snapshots; expected values followed through local variables; a
+  benchmark on published reward-hacking data.
+- **Next:** early feedback after each edit (PostToolUse hooks); checking agent session transcripts (tests that failed
+  and were then edited instead of the code, `--no-verify`); resolving `extends` in configs; GitLab CI; Go subtests;
+  standalone binaries; then Java/Kotlin and Rust.

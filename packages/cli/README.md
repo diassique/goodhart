@@ -17,7 +17,8 @@ The command exits with code `1` when a finding at or above `--fail-on` (default 
 ## Use it with
 
 ```bash
-npx goodhart hook install claude   # Claude Code: the agent cannot finish while a check is weakened
+npx goodhart hook install claude   # Claude Code (Cursor runs it too): the agent cannot finish while a check is weakened
+npx goodhart hook install codex    # OpenAI Codex CLI; trust the hook once in /hooks
 npx goodhart hook install git      # pre-commit hook for any editor or agent
 ```
 
