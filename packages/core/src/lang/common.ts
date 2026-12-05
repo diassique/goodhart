@@ -1,7 +1,7 @@
 import { normalizedTokens } from '../facts/normalize.ts';
 import { rangeOf, walk } from '../parse/ast.ts';
 import type { Node } from '../parse/treesitter.ts';
-import type { Assertion, CodeFacts, CommentInfo, FileRole, Language, Range, TestCase } from '../types.ts';
+import type { Assertion, CodeFacts, CommentInfo, FileRole, Language, Range, TestCase, Tolerance, TryBlock } from '../types.ts';
 import { shortHash } from '../util/hash.ts';
 
 export interface ExtractOptions {
@@ -84,6 +84,23 @@ export function firstCodeLine(root: Node): number {
 export function isGenerated(text: string): boolean {
   const first = text.split('\n', 3).slice(0, 2).join('\n');
   return /@generated|DO NOT EDIT/.test(first);
+}
+
+/** Facts found while classifying a call or statement, attached to the test once its whole body is walked. */
+export interface TestExtras {
+  /** Tolerances of an assertion; `assertionIndex` is set by finishTest(). */
+  tolerances: Map<Assertion, Tolerance[]>;
+  /** Last line of the body of a try block; its handlers start after it. */
+  tryBodyEnds: Map<TryBlock, number>;
+}
+
+/** Indexes a test's tolerances by assertion position and marks the try blocks whose body holds an assertion. */
+export function finishTest(test: TestCase, extras: TestExtras): void {
+  test.tolerances = test.assertions.flatMap((a, i) => (extras.tolerances.get(a) ?? []).map((t) => ({ ...t, assertionIndex: i })));
+  for (const tb of test.tryBlocks) {
+    const bodyEnd = extras.tryBodyEnds.get(tb) ?? tb.range.endLine;
+    tb.wrapsAssertions = test.assertions.some((a) => a.range.startLine >= tb.range.startLine && a.range.startLine <= bodyEnd);
+  }
 }
 
 export function makeTest(init: {

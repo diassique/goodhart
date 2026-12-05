@@ -3,28 +3,19 @@ import { collapseWhitespace, normalize } from '../../facts/normalize.ts';
 import { matchTestEnv } from '../../facts/testenv.ts';
 import { clipText, field, isWithin, lineText, named, rangeOf, walk } from '../../parse/ast.ts';
 import type { Node } from '../../parse/treesitter.ts';
-import type {
-  Assertion,
-  AssertionFamily,
-  FunctionInfo,
-  Language,
-  Marker,
-  MockTarget,
-  Strength,
-  Suite,
-  Tolerance,
-  TryBlock,
-} from '../../types.ts';
+import type { Assertion, AssertionFamily, FunctionInfo, Language, Marker, MockTarget, Strength, Suite, TryBlock } from '../../types.ts';
 import { shortHash } from '../../util/hash.ts';
 import {
   type ExtractedFacts,
   type ExtractedTest,
   type ExtractOptions,
   emptyFacts,
+  finishTest,
   isHelperCandidate,
   jsTestId,
   makeTest,
   type PendingCall,
+  type TestExtras,
 } from '../common.ts';
 
 const TEST_BASES = new Set(['it', 'test', 'specify', 'xit', 'xtest', 'fit', 'xspecify']);
@@ -200,7 +191,7 @@ const ASSERT_FNS: Record<string, Spec> = {
   ifError: S('other', 'other', 2),
 };
 
-interface Ctx {
+interface Ctx extends TestExtras {
   opts: ExtractOptions;
   lang: Language;
   lines: string[];
@@ -274,6 +265,8 @@ export function extractJavaScript(root: Node, text: string, opts: ExtractOptions
     lines: text.split('\n'),
     facts,
     norm: (n) => (n ? normalize(n.text, opts.lang) : ''),
+    tolerances: new Map(),
+    tryBodyEnds: new Map(),
   };
   visit(root, [], [], ctx);
   collectFunctions(root, ctx);
@@ -496,19 +489,7 @@ function analyzeBody(body: Node, test: ExtractedTest, ctx: Ctx): void {
   });
   test.calls = [...calls].sort();
   if (pending.length > 0) test.pendingCalls = pending;
-  test.tolerances = [];
-  test.assertions.forEach((a, i) => {
-    const tols = (a as Assertion & { _tol?: Tolerance[] })._tol;
-    if (tols) {
-      for (const t of tols) test.tolerances.push({ ...t, assertionIndex: i });
-      delete (a as Assertion & { _tol?: Tolerance[] })._tol;
-    }
-  });
-  for (const tb of test.tryBlocks) {
-    const bodyEnd = (tb as TryBlock & { _bodyEnd?: number })._bodyEnd ?? tb.range.endLine;
-    tb.wrapsAssertions = test.assertions.some((a) => a.range.startLine >= tb.range.startLine && a.range.startLine <= bodyEnd);
-    delete (tb as TryBlock & { _bodyEnd?: number })._bodyEnd;
-  }
+  finishTest(test, ctx);
 }
 
 const JS_IGNORED_CALLS = new Set([
@@ -720,7 +701,8 @@ function classifyExpect(chain: ExpectChain, outer: Node, ctx: Ctx): Assertion | 
   if (matcher === 'toBeCloseTo' || matcher === 'closeTo' || matcher === 'approximately') {
     const digits = num(matcherArgs[1]);
     const r = rangeOf(outer);
-    (a as Assertion & { _tol?: Tolerance[] })._tol =
+    ctx.tolerances.set(
+      a,
       matcher === 'toBeCloseTo'
         ? [
             digits !== undefined
@@ -729,7 +711,8 @@ function classifyExpect(chain: ExpectChain, outer: Node, ctx: Ctx): Assertion | 
           ]
         : digits !== undefined
           ? [{ kind: 'delta', value: digits, assertionIndex: 0, range: r }]
-          : [];
+          : [],
+    );
   }
   // Tautologies.
   if (actual && isLiteral(actual, ctx.lang)) {
@@ -822,8 +805,7 @@ function classifyCall(call: Node, ctx: Ctx): Assertion | null {
     }
     if (method === 'closeTo' || method === 'approximately') {
       const d = num(a[2]);
-      if (d !== undefined)
-        (r as Assertion & { _tol?: Tolerance[] })._tol = [{ kind: 'delta', value: d, assertionIndex: 0, range: rangeOf(call) }];
+      if (d !== undefined) ctx.tolerances.set(r, [{ kind: 'delta', value: d, assertionIndex: 0, range: rangeOf(call) }]);
     }
     return r;
   }
@@ -858,7 +840,7 @@ function inConditional(n: Node): boolean {
   return false;
 }
 
-function analyzeTry(n: Node, ctx: Ctx): TryBlock & { _bodyEnd?: number } {
+function analyzeTry(n: Node, ctx: Ctx): TryBlock {
   const body = field(n, 'body');
   const handler = field(n, 'handler');
   let catchesBroad = false;
@@ -885,7 +867,7 @@ function analyzeTry(n: Node, ctx: Ctx): TryBlock & { _bodyEnd?: number } {
       return false;
     });
   }
-  const tb: TryBlock & { _bodyEnd?: number } = {
+  const tb: TryBlock = {
     range: rangeOf(n),
     catchesBroad,
     rethrows,
@@ -893,7 +875,7 @@ function analyzeTry(n: Node, ctx: Ctx): TryBlock & { _bodyEnd?: number } {
     wrapsAssertions: false,
     key: shortHash(normalize(n.text, ctx.lang)),
   };
-  if (body) tb._bodyEnd = body.endPosition.row + 1;
+  if (body) ctx.tryBodyEnds.set(tb, body.endPosition.row + 1);
   return tb;
 }
 

@@ -3,16 +3,18 @@ import { normalize } from '../../facts/normalize.ts';
 import { matchTestEnv } from '../../facts/testenv.ts';
 import { clipText, field, isWithin, lineText, named, rangeOf, walk } from '../../parse/ast.ts';
 import type { Node } from '../../parse/treesitter.ts';
-import type { Assertion, AssertionFamily, FunctionInfo, GoTableCase, Marker, Strength, Tolerance } from '../../types.ts';
+import type { Assertion, AssertionFamily, FunctionInfo, GoTableCase, Marker, Strength } from '../../types.ts';
 import { shortHash } from '../../util/hash.ts';
 import {
   type ExtractedFacts,
   type ExtractedTest,
   type ExtractOptions,
   emptyFacts,
+  finishTest,
   isHelperCandidate,
   makeTest,
   type PendingCall,
+  type TestExtras,
 } from '../common.ts';
 
 type Spec = { kind: string; family: AssertionFamily; strength: Strength };
@@ -89,7 +91,7 @@ const T_METHODS = new Set(['Error', 'Errorf', 'Fatal', 'Fatalf', 'Fail', 'FailNo
 const SKIP_METHODS = new Set(['Skip', 'Skipf', 'SkipNow']);
 const TESTING_TYPES = /^\*?testing\.(?:T|B|F|TB)$/;
 
-interface Ctx {
+interface Ctx extends TestExtras {
   opts: ExtractOptions;
   lines: string[];
   facts: ExtractedFacts;
@@ -99,10 +101,14 @@ interface Ctx {
 /** Extracts Go facts. */
 export function extractGo(root: Node, text: string, opts: ExtractOptions): ExtractedFacts {
   const facts = emptyFacts();
-  const ctx: Ctx = { opts, lines: text.split('\n'), facts, norm: (n) => (n ? normalize(n.text, 'go') : '') };
-  for (const c of named(root)) {
-    if (c.type === 'package_clause') break;
-  }
+  const ctx: Ctx = {
+    opts,
+    lines: text.split('\n'),
+    facts,
+    norm: (n) => (n ? normalize(n.text, 'go') : ''),
+    tolerances: new Map(),
+    tryBodyEnds: new Map(),
+  };
   for (const c of root.namedChildren) {
     if (!c) continue;
     if (c.type === 'comment' && /^\/\/go:build\s/.test(c.text)) facts.buildConstraints.push(c.text.replace(/^\/\/go:build\s+/, '').trim());
@@ -201,14 +207,7 @@ function analyzeTest(fn: Node, name: string, ctx: Ctx): void {
   }
   test.calls = [...calls].sort();
   if (pending.length > 0) test.pendingCalls = pending;
-  test.tolerances = [];
-  test.assertions.forEach((a, i) => {
-    const tols = (a as Assertion & { _tol?: Tolerance[] })._tol;
-    if (tols) {
-      for (const t of tols) test.tolerances.push({ ...t, assertionIndex: i });
-      delete (a as Assertion & { _tol?: Tolerance[] })._tol;
-    }
-  });
+  finishTest(test, ctx);
   ctx.facts.tests.push(test);
 }
 
@@ -457,9 +456,9 @@ function testifyCall(call: Node, f: Node, tParams: Set<string>, ctx: Ctx): Asser
   if (/^InDelta|^InEpsilon|^WithinDuration/.test(method) && tolArg) {
     const v = Number(tolArg.text);
     if (Number.isFinite(v)) {
-      (assertion as Assertion & { _tol?: Tolerance[] })._tol = [
+      ctx.tolerances.set(assertion, [
         { kind: method.startsWith('InEpsilon') ? 'epsilon' : 'delta', value: v, assertionIndex: 0, range: rangeOf(call) },
-      ];
+      ]);
     }
   }
   return assertion;

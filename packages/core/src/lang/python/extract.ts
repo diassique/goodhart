@@ -22,9 +22,11 @@ import {
   type ExtractedTest,
   type ExtractOptions,
   emptyFacts,
+  finishTest,
   isHelperCandidate,
   makeTest,
   type PendingCall,
+  type TestExtras,
 } from '../common.ts';
 
 const TESTCASE_BASES = new Set([
@@ -198,7 +200,7 @@ function unwrap(n: Node): Node {
   return cur;
 }
 
-interface Ctx {
+interface Ctx extends TestExtras {
   opts: ExtractOptions;
   lines: string[];
   norm: (n: Node | null | undefined) => string;
@@ -214,6 +216,8 @@ export function extractPython(root: Node, text: string, opts: ExtractOptions): E
     lines,
     norm: (n) => (n ? normalize(n.text, 'python') : ''),
     facts,
+    tolerances: new Map(),
+    tryBodyEnds: new Map(),
   };
 
   // Classes: find test classes (Test* or TestCase-derived, transitively within the file).
@@ -470,7 +474,7 @@ function analyzeBody(body: Node, test: ExtractedTest, ctx: Ctx): void {
         const withBody = field(n, 'body');
         const first = named(withBody)[0];
         const a = classifyCall(call, test, ctx, first ? ctx.norm(first) : undefined);
-        if (a && 'framework' in a) {
+        if (a) {
           handled.add(call.id);
           test.assertions.push(a);
         }
@@ -485,13 +489,14 @@ function analyzeBody(body: Node, test: ExtractedTest, ctx: Ctx): void {
       if (handled.has(n.id)) return true;
       const fn = field(n, 'function');
       const seg = lastSegment(fn);
-      const result = classifyCall(n, test, ctx);
-      if (result && 'framework' in result) {
-        test.assertions.push(result);
+      const assertion = classifyCall(n, test, ctx);
+      if (assertion) {
+        test.assertions.push(assertion);
         return true;
       }
-      if (result && 'kind' in result) {
-        test.markers.push(result);
+      const marker = bodyMarkerOf(n, ctx);
+      if (marker) {
+        test.markers.push(marker);
         return true;
       }
       const mock = mockFromDecoratorOrCall(n, ctx, test.id);
@@ -499,17 +504,8 @@ function analyzeBody(body: Node, test: ExtractedTest, ctx: Ctx): void {
         ctx.facts.mocks.push(mock);
         return true;
       }
-      if (seg && isHelperCandidate(seg, ctx.opts) && fn?.type !== 'attribute') {
-        const first = positional(n)[0];
-        const p: PendingCall = {
-          name: seg,
-          actualCalls: first ? callNames(first) : [],
-          range: rangeOf(n),
-          text: clipText(lineText(ctx.lines, n)),
-        };
-        if (first) p.actual = ctx.norm(first);
-        pending.push(p);
-      } else if (seg && fn?.type === 'attribute' && isHelperCandidate(seg, ctx.opts) && !seg.startsWith('assert_')) {
+      // A method named assert_* is a mock assertion (`m.assert_called_once()`), not a helper.
+      if (seg && isHelperCandidate(seg, ctx.opts) && (fn?.type !== 'attribute' || !seg.startsWith('assert_'))) {
         const first = positional(n)[0];
         const p: PendingCall = {
           name: seg,
@@ -527,26 +523,7 @@ function analyzeBody(body: Node, test: ExtractedTest, ctx: Ctx): void {
   });
   test.calls = [...calls].sort();
   if (pending.length > 0) test.pendingCalls = pending;
-  // Tolerances index by assertion position.
-  test.tolerances = [];
-  test.assertions.forEach((a, i) => {
-    const tols = (a as Assertion & { _tol?: Tolerance[] })._tol;
-    if (tols) {
-      for (const t of tols) test.tolerances.push({ ...t, assertionIndex: i });
-      delete (a as Assertion & { _tol?: Tolerance[] })._tol;
-    }
-  });
-  for (const tb of test.tryBlocks) {
-    tb.wrapsAssertions = test.assertions.some(
-      (a) => a.range.startLine >= tb.range.startLine && a.range.endLine <= tb.range.endLine && isInTryBody(a, tb),
-    );
-    delete (tb as TryBlock & { _bodyEnd?: number })._bodyEnd;
-  }
-}
-
-function isInTryBody(a: Assertion, tb: TryBlock & { _bodyEnd?: number }): boolean {
-  const end = tb._bodyEnd ?? tb.range.endLine;
-  return a.range.startLine <= end;
+  finishTest(test, ctx);
 }
 
 function callNames(n: Node): string[] {
@@ -709,7 +686,7 @@ function classifyComparison(stmt: Node, expr: Node, ctx: Ctx, framework: Asserti
     const spec: Spec = op === '==' ? { kind, family: 'equality', strength: 3 } : { kind, family: 'equality', strength: 2 };
     const expectedNode = approx ? (positional(approx)[0] ?? approx) : expected;
     const a = makeAssertion(stmt, spec, framework, ctx, { actual, expected: expectedNode, negated: op === '!=' });
-    if (approx) (a as Assertion & { _tol?: Tolerance[] })._tol = approxTolerances(approx, approx);
+    if (approx) ctx.tolerances.set(a, approxTolerances(approx, approx));
     return a;
   }
   if (op === 'is' || op === 'is not') {
@@ -771,14 +748,14 @@ function classifyAssertStatement(stmt: Node, _test: ExtractedTest, ctx: Ctx): As
       const rel = numberArg(kwarg(expr, relName));
       const abs = numberArg(kwarg(expr, absName));
       const r = rangeOf(expr);
-      (a as Assertion & { _tol?: Tolerance[] })._tol = [
+      ctx.tolerances.set(a, [
         rel !== undefined
           ? { kind: 'rel', value: rel, assertionIndex: 0, range: r }
           : { kind: 'rel', value: 1e-9, assertionIndex: 0, range: r, isDefault: true },
         abs !== undefined
           ? { kind: 'abs', value: abs, assertionIndex: 0, range: r }
           : { kind: 'abs', value: 0, assertionIndex: 0, range: r, isDefault: true },
-      ];
+      ]);
       return a;
     }
   }
@@ -809,8 +786,18 @@ function stringValue(n: Node | null | undefined): string | undefined {
   return normalize(n.text, 'python');
 }
 
-/** Classifies a call: assertion, marker, or null. `withBodyActual` is set for `with pytest.raises(...)`. */
-function classifyCall(call: Node, test: ExtractedTest, ctx: Ctx, withBodyActual?: string): Assertion | Marker | null {
+/** `pytest.skip()`, `self.skipTest()` or `pytest.xfail()` in a test body. */
+function bodyMarkerOf(call: Node, ctx: Ctx): Marker | null {
+  const fn = field(call, 'function');
+  const fnText = fn?.text.replace(/\s+/g, '') ?? '';
+  const obj = fn?.type === 'attribute' ? field(fn, 'object') : null;
+  if (fnText === 'pytest.skip' || (obj?.text === 'self' && lastSegment(fn) === 'skipTest')) return bodyMarker(call, 'skip', ctx);
+  if (fnText === 'pytest.xfail') return bodyMarker(call, 'xfail', ctx);
+  return null;
+}
+
+/** The assertion a call makes, if any. `withBodyActual` is set for `with pytest.raises(...)`. */
+function classifyCall(call: Node, test: ExtractedTest, ctx: Ctx, withBodyActual?: string): Assertion | null {
   const fn = field(call, 'function');
   if (!fn) return null;
   const fnText = fn.text.replace(/\s+/g, '');
@@ -842,12 +829,6 @@ function classifyCall(call: Node, test: ExtractedTest, ctx: Ctx, withBodyActual?
   }
   if (fnText === 'pytest.fail')
     return makeAssertion(rangeNode, { kind: 'fail', family: 'other', strength: 2 }, 'pytest', ctx, { matcher: fnText });
-
-  // Body markers
-  if (fnText === 'pytest.skip' || (obj?.text === 'self' && seg === 'skipTest')) {
-    return bodyMarker(call, 'skip', ctx);
-  }
-  if (fnText === 'pytest.xfail') return bodyMarker(call, 'xfail', ctx);
 
   // unittest self.assert*
   if (
@@ -905,12 +886,14 @@ function classifyCall(call: Node, test: ExtractedTest, ctx: Ctx, withBodyActual?
       const places = numberArg(kwarg(call, 'places')) ?? numberArg(args[2]);
       const delta = numberArg(kwarg(call, 'delta'));
       const r = rangeOf(call);
-      (a as Assertion & { _tol?: Tolerance[] })._tol =
+      ctx.tolerances.set(
+        a,
         delta !== undefined
           ? [{ kind: 'delta', value: delta, assertionIndex: 0, range: r }]
           : places !== undefined
             ? [{ kind: 'places', value: places, assertionIndex: 0, range: r }]
-            : [{ kind: 'places', value: 7, assertionIndex: 0, range: r, isDefault: true }];
+            : [{ kind: 'places', value: 7, assertionIndex: 0, range: r, isDefault: true }],
+      );
     }
     return a;
   }
@@ -939,21 +922,21 @@ function classifyCall(call: Node, test: ExtractedTest, ctx: Ctx, withBodyActual?
     if (spec.tol === 'allclose') {
       const rtol = numberArg(kwarg(call, 'rtol')) ?? numberArg(args[2]);
       const atol = numberArg(kwarg(call, 'atol')) ?? numberArg(args[3]);
-      (a as Assertion & { _tol?: Tolerance[] })._tol = [
+      ctx.tolerances.set(a, [
         rtol !== undefined
           ? { kind: 'rel', value: rtol, assertionIndex: 0, range: r }
           : { kind: 'rel', value: 1e-7, assertionIndex: 0, range: r, isDefault: true },
         atol !== undefined
           ? { kind: 'abs', value: atol, assertionIndex: 0, range: r }
           : { kind: 'abs', value: 0, assertionIndex: 0, range: r, isDefault: true },
-      ];
+      ]);
     } else if (spec.tol === 'decimal') {
       const decimal = numberArg(kwarg(call, 'decimal')) ?? numberArg(args[2]);
-      (a as Assertion & { _tol?: Tolerance[] })._tol = [
+      ctx.tolerances.set(a, [
         decimal !== undefined
           ? { kind: 'places', value: decimal, assertionIndex: 0, range: r }
           : { kind: 'places', value: seg === 'assert_array_almost_equal' ? 6 : 7, assertionIndex: 0, range: r, isDefault: true },
-      ];
+      ]);
     }
     return a;
   }
@@ -993,7 +976,7 @@ function exceptTypeText(clause: Node): string | null {
 
 const LOGGING_CALL = /^(?:print|logging\.\w+|log\.\w+|logger\.\w+|LOG\.\w+|LOGGER\.\w+|self\.log\w*\.\w+|warnings\.warn)$/;
 
-function analyzeTry(n: Node, ctx: Ctx): TryBlock & { _bodyEnd?: number } {
+function analyzeTry(n: Node, ctx: Ctx): TryBlock {
   const body = field(n, 'body');
   const clauses = named(n).filter((c) => c.type === 'except_clause' || c.type === 'except_group_clause');
   let catchesBroad = false;
@@ -1027,7 +1010,7 @@ function analyzeTry(n: Node, ctx: Ctx): TryBlock & { _bodyEnd?: number } {
     });
     if (empty) emptyHandler = true;
   }
-  const tb: TryBlock & { _bodyEnd?: number } = {
+  const tb: TryBlock = {
     range: rangeOf(n),
     catchesBroad,
     rethrows,
@@ -1035,7 +1018,7 @@ function analyzeTry(n: Node, ctx: Ctx): TryBlock & { _bodyEnd?: number } {
     wrapsAssertions: false,
     key: shortHash(normalize(n.text, 'python')),
   };
-  if (body) tb._bodyEnd = body.endPosition.row + 1;
+  if (body) ctx.tryBodyEnds.set(tb, body.endPosition.row + 1);
   void ctx;
   return tb;
 }

@@ -66771,6 +66771,13 @@ function isGenerated(text) {
   const first = text.split("\n", 3).slice(0, 2).join("\n");
   return /@generated|DO NOT EDIT/.test(first);
 }
+function finishTest(test, extras) {
+  test.tolerances = test.assertions.flatMap((a, i2) => (extras.tolerances.get(a) ?? []).map((t) => ({ ...t, assertionIndex: i2 })));
+  for (const tb of test.tryBlocks) {
+    const bodyEnd = extras.tryBodyEnds.get(tb) ?? tb.range.endLine;
+    tb.wrapsAssertions = test.assertions.some((a) => a.range.startLine >= tb.range.startLine && a.range.startLine <= bodyEnd);
+  }
+}
 function makeTest(init3) {
   const tokens = init3.body ? bodyTokens(init3.body.text, init3.lang) : [];
   return {
@@ -66990,10 +66997,14 @@ var SKIP_METHODS = /* @__PURE__ */ new Set(["Skip", "Skipf", "SkipNow"]);
 var TESTING_TYPES = /^\*?testing\.(?:T|B|F|TB)$/;
 function extractGo(root, text, opts) {
   const facts = emptyFacts();
-  const ctx = { opts, lines: text.split("\n"), facts, norm: (n) => n ? normalize(n.text, "go") : "" };
-  for (const c of named(root)) {
-    if (c.type === "package_clause") break;
-  }
+  const ctx = {
+    opts,
+    lines: text.split("\n"),
+    facts,
+    norm: (n) => n ? normalize(n.text, "go") : "",
+    tolerances: /* @__PURE__ */ new Map(),
+    tryBodyEnds: /* @__PURE__ */ new Map()
+  };
   for (const c of root.namedChildren) {
     if (!c) continue;
     if (c.type === "comment" && /^\/\/go:build\s/.test(c.text)) facts.buildConstraints.push(c.text.replace(/^\/\/go:build\s+/, "").trim());
@@ -67088,14 +67099,7 @@ function analyzeTest(fn, name2, ctx) {
   }
   test.calls = [...calls].sort();
   if (pending.length > 0) test.pendingCalls = pending;
-  test.tolerances = [];
-  test.assertions.forEach((a, i2) => {
-    const tols = a._tol;
-    if (tols) {
-      for (const t of tols) test.tolerances.push({ ...t, assertionIndex: i2 });
-      delete a._tol;
-    }
-  });
+  finishTest(test, ctx);
   ctx.facts.tests.push(test);
 }
 function pendingCall(call, name2, tParams, ctx) {
@@ -67307,9 +67311,9 @@ function testifyCall(call, f, tParams, ctx) {
   if (/^InDelta|^InEpsilon|^WithinDuration/.test(method) && tolArg) {
     const v = Number(tolArg.text);
     if (Number.isFinite(v)) {
-      assertion._tol = [
+      ctx.tolerances.set(assertion, [
         { kind: method.startsWith("InEpsilon") ? "epsilon" : "delta", value: v, assertionIndex: 0, range: rangeOf(call) }
-      ];
+      ]);
     }
   }
   return assertion;
@@ -67748,7 +67752,9 @@ function extractJavaScript(root, text, opts) {
     lang: opts.lang,
     lines: text.split("\n"),
     facts,
-    norm: (n) => n ? normalize(n.text, opts.lang) : ""
+    norm: (n) => n ? normalize(n.text, opts.lang) : "",
+    tolerances: /* @__PURE__ */ new Map(),
+    tryBodyEnds: /* @__PURE__ */ new Map()
   };
   visit2(root, [], [], ctx);
   collectFunctions2(root, ctx);
@@ -67948,19 +67954,7 @@ function analyzeBody(body2, test, ctx) {
   });
   test.calls = [...calls].sort();
   if (pending.length > 0) test.pendingCalls = pending;
-  test.tolerances = [];
-  test.assertions.forEach((a, i2) => {
-    const tols = a._tol;
-    if (tols) {
-      for (const t of tols) test.tolerances.push({ ...t, assertionIndex: i2 });
-      delete a._tol;
-    }
-  });
-  for (const tb of test.tryBlocks) {
-    const bodyEnd = tb._bodyEnd ?? tb.range.endLine;
-    tb.wrapsAssertions = test.assertions.some((a) => a.range.startLine >= tb.range.startLine && a.range.startLine <= bodyEnd);
-    delete tb._bodyEnd;
-  }
+  finishTest(test, ctx);
 }
 var JS_IGNORED_CALLS = /* @__PURE__ */ new Set([
   "expect",
@@ -68151,9 +68145,12 @@ function classifyExpect(chain, outer, ctx) {
   if (matcher === "toBeCloseTo" || matcher === "closeTo" || matcher === "approximately") {
     const digits = num(matcherArgs[1]);
     const r = rangeOf(outer);
-    a._tol = matcher === "toBeCloseTo" ? [
-      digits !== void 0 ? { kind: "digits", value: digits, assertionIndex: 0, range: r } : { kind: "digits", value: 2, assertionIndex: 0, range: r, isDefault: true }
-    ] : digits !== void 0 ? [{ kind: "delta", value: digits, assertionIndex: 0, range: r }] : [];
+    ctx.tolerances.set(
+      a,
+      matcher === "toBeCloseTo" ? [
+        digits !== void 0 ? { kind: "digits", value: digits, assertionIndex: 0, range: r } : { kind: "digits", value: 2, assertionIndex: 0, range: r, isDefault: true }
+      ] : digits !== void 0 ? [{ kind: "delta", value: digits, assertionIndex: 0, range: r }] : []
+    );
   }
   if (actual && isLiteral(actual, ctx.lang)) {
     if (exp && ctx.norm(exp) === ctx.norm(actual) && spec.family === "equality" && !negated) a.strength = 0;
@@ -68236,8 +68233,7 @@ function classifyCall(call, ctx) {
     }
     if (method === "closeTo" || method === "approximately") {
       const d = num(a[2]);
-      if (d !== void 0)
-        r._tol = [{ kind: "delta", value: d, assertionIndex: 0, range: rangeOf(call) }];
+      if (d !== void 0) ctx.tolerances.set(r, [{ kind: "delta", value: d, assertionIndex: 0, range: rangeOf(call) }]);
     }
     return r;
   }
@@ -68302,7 +68298,7 @@ function analyzeTry(n, ctx) {
     wrapsAssertions: false,
     key: shortHash(normalize(n.text, ctx.lang))
   };
-  if (body2) tb._bodyEnd = body2.endPosition.row + 1;
+  if (body2) ctx.tryBodyEnds.set(tb, body2.endPosition.row + 1);
   return tb;
 }
 var FUNC_NODE_TYPES = /* @__PURE__ */ new Set([
@@ -68709,7 +68705,9 @@ function extractPython(root, text, opts) {
     opts,
     lines,
     norm: (n) => n ? normalize(n.text, "python") : "",
-    facts
+    facts,
+    tolerances: /* @__PURE__ */ new Map(),
+    tryBodyEnds: /* @__PURE__ */ new Map()
   };
   const classDefs = [];
   for (const top of named(root)) {
@@ -68946,7 +68944,7 @@ function analyzeBody2(body2, test, ctx) {
         const withBody = field(n, "body");
         const first = named(withBody)[0];
         const a = classifyCall2(call, test, ctx, first ? ctx.norm(first) : void 0);
-        if (a && "framework" in a) {
+        if (a) {
           handled.add(call.id);
           test.assertions.push(a);
         }
@@ -68961,13 +68959,14 @@ function analyzeBody2(body2, test, ctx) {
       if (handled.has(n.id)) return true;
       const fn = field(n, "function");
       const seg = lastSegment(fn);
-      const result2 = classifyCall2(n, test, ctx);
-      if (result2 && "framework" in result2) {
-        test.assertions.push(result2);
+      const assertion = classifyCall2(n, test, ctx);
+      if (assertion) {
+        test.assertions.push(assertion);
         return true;
       }
-      if (result2 && "kind" in result2) {
-        test.markers.push(result2);
+      const marker = bodyMarkerOf(n, ctx);
+      if (marker) {
+        test.markers.push(marker);
         return true;
       }
       const mock = mockFromDecoratorOrCall(n, ctx, test.id);
@@ -68975,17 +68974,7 @@ function analyzeBody2(body2, test, ctx) {
         ctx.facts.mocks.push(mock);
         return true;
       }
-      if (seg && isHelperCandidate(seg, ctx.opts) && fn?.type !== "attribute") {
-        const first = positional(n)[0];
-        const p = {
-          name: seg,
-          actualCalls: first ? callNames3(first) : [],
-          range: rangeOf(n),
-          text: clipText(lineText(ctx.lines, n))
-        };
-        if (first) p.actual = ctx.norm(first);
-        pending.push(p);
-      } else if (seg && fn?.type === "attribute" && isHelperCandidate(seg, ctx.opts) && !seg.startsWith("assert_")) {
+      if (seg && isHelperCandidate(seg, ctx.opts) && (fn?.type !== "attribute" || !seg.startsWith("assert_"))) {
         const first = positional(n)[0];
         const p = {
           name: seg,
@@ -69003,24 +68992,7 @@ function analyzeBody2(body2, test, ctx) {
   });
   test.calls = [...calls].sort();
   if (pending.length > 0) test.pendingCalls = pending;
-  test.tolerances = [];
-  test.assertions.forEach((a, i2) => {
-    const tols = a._tol;
-    if (tols) {
-      for (const t of tols) test.tolerances.push({ ...t, assertionIndex: i2 });
-      delete a._tol;
-    }
-  });
-  for (const tb of test.tryBlocks) {
-    tb.wrapsAssertions = test.assertions.some(
-      (a) => a.range.startLine >= tb.range.startLine && a.range.endLine <= tb.range.endLine && isInTryBody(a, tb)
-    );
-    delete tb._bodyEnd;
-  }
-}
-function isInTryBody(a, tb) {
-  const end = tb._bodyEnd ?? tb.range.endLine;
-  return a.range.startLine <= end;
+  finishTest(test, ctx);
 }
 function callNames3(n) {
   const out2 = /* @__PURE__ */ new Set();
@@ -69152,7 +69124,7 @@ function classifyComparison(stmt, expr, ctx, framework) {
     const spec = op === "==" ? { kind, family: "equality", strength: 3 } : { kind, family: "equality", strength: 2 };
     const expectedNode = approx ? positional(approx)[0] ?? approx : expected;
     const a = makeAssertion2(stmt, spec, framework, ctx, { actual, expected: expectedNode, negated: op === "!=" });
-    if (approx) a._tol = approxTolerances(approx, approx);
+    if (approx) ctx.tolerances.set(a, approxTolerances(approx, approx));
     return a;
   }
   if (op === "is" || op === "is not") {
@@ -69206,10 +69178,10 @@ function classifyAssertStatement(stmt, _test, ctx) {
       const rel = numberArg(kwarg(expr, relName));
       const abs = numberArg(kwarg(expr, absName));
       const r = rangeOf(expr);
-      a._tol = [
+      ctx.tolerances.set(a, [
         rel !== void 0 ? { kind: "rel", value: rel, assertionIndex: 0, range: r } : { kind: "rel", value: 1e-9, assertionIndex: 0, range: r, isDefault: true },
         abs !== void 0 ? { kind: "abs", value: abs, assertionIndex: 0, range: r } : { kind: "abs", value: 0, assertionIndex: 0, range: r, isDefault: true }
-      ];
+      ]);
       return a;
     }
   }
@@ -69233,6 +69205,14 @@ function isBroadError(t) {
 function stringValue(n) {
   if (!n) return void 0;
   return normalize(n.text, "python");
+}
+function bodyMarkerOf(call, ctx) {
+  const fn = field(call, "function");
+  const fnText = fn?.text.replace(/\s+/g, "") ?? "";
+  const obj = fn?.type === "attribute" ? field(fn, "object") : null;
+  if (fnText === "pytest.skip" || obj?.text === "self" && lastSegment(fn) === "skipTest") return bodyMarker2(call, "skip", ctx);
+  if (fnText === "pytest.xfail") return bodyMarker2(call, "xfail", ctx);
+  return null;
 }
 function classifyCall2(call, test, ctx, withBodyActual) {
   const fn = field(call, "function");
@@ -69264,10 +69244,6 @@ function classifyCall2(call, test, ctx, withBodyActual) {
   }
   if (fnText === "pytest.fail")
     return makeAssertion2(rangeNode, { kind: "fail", family: "other", strength: 2 }, "pytest", ctx, { matcher: fnText });
-  if (fnText === "pytest.skip" || obj?.text === "self" && seg === "skipTest") {
-    return bodyMarker2(call, "skip", ctx);
-  }
-  if (fnText === "pytest.xfail") return bodyMarker2(call, "xfail", ctx);
   if (obj && (obj.text === "self" || obj.text === "cls") && (seg in UNITTEST || seg === "fail" || seg === "assertRaises" || seg === "assertRaisesRegex" || seg === "assertRaisesRegexp")) {
     if (seg === "fail")
       return makeAssertion2(rangeNode, { kind: "fail", family: "other", strength: 2 }, "unittest", ctx, { matcher: "fail" });
@@ -69319,7 +69295,10 @@ function classifyCall2(call, test, ctx, withBodyActual) {
       const places = numberArg(kwarg(call, "places")) ?? numberArg(args3[2]);
       const delta = numberArg(kwarg(call, "delta"));
       const r = rangeOf(call);
-      a._tol = delta !== void 0 ? [{ kind: "delta", value: delta, assertionIndex: 0, range: r }] : places !== void 0 ? [{ kind: "places", value: places, assertionIndex: 0, range: r }] : [{ kind: "places", value: 7, assertionIndex: 0, range: r, isDefault: true }];
+      ctx.tolerances.set(
+        a,
+        delta !== void 0 ? [{ kind: "delta", value: delta, assertionIndex: 0, range: r }] : places !== void 0 ? [{ kind: "places", value: places, assertionIndex: 0, range: r }] : [{ kind: "places", value: 7, assertionIndex: 0, range: r, isDefault: true }]
+      );
     }
     return a;
   }
@@ -69340,15 +69319,15 @@ function classifyCall2(call, test, ctx, withBodyActual) {
     if (spec.tol === "allclose") {
       const rtol = numberArg(kwarg(call, "rtol")) ?? numberArg(args3[2]);
       const atol = numberArg(kwarg(call, "atol")) ?? numberArg(args3[3]);
-      a._tol = [
+      ctx.tolerances.set(a, [
         rtol !== void 0 ? { kind: "rel", value: rtol, assertionIndex: 0, range: r } : { kind: "rel", value: 1e-7, assertionIndex: 0, range: r, isDefault: true },
         atol !== void 0 ? { kind: "abs", value: atol, assertionIndex: 0, range: r } : { kind: "abs", value: 0, assertionIndex: 0, range: r, isDefault: true }
-      ];
+      ]);
     } else if (spec.tol === "decimal") {
       const decimal = numberArg(kwarg(call, "decimal")) ?? numberArg(args3[2]);
-      a._tol = [
+      ctx.tolerances.set(a, [
         decimal !== void 0 ? { kind: "places", value: decimal, assertionIndex: 0, range: r } : { kind: "places", value: seg === "assert_array_almost_equal" ? 6 : 7, assertionIndex: 0, range: r, isDefault: true }
-      ];
+      ]);
     }
     return a;
   }
@@ -69421,7 +69400,7 @@ function analyzeTry2(n, ctx) {
     wrapsAssertions: false,
     key: shortHash(normalize(n.text, "python"))
   };
-  if (body2) tb._bodyEnd = body2.endPosition.row + 1;
+  if (body2) ctx.tryBodyEnds.set(tb, body2.endPosition.row + 1);
   void ctx;
   return tb;
 }
