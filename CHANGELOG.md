@@ -19,6 +19,10 @@ All notable changes to the `goodhart` package are documented here. The format fo
   published reward-hacking dataset ([results](docs/external-benchmark.md)).
 
 ### Changed
+- `tests/expected-value-changed` follows an expected value kept in a local variable that the test assigns once
+  (`expected = {...}`, then `assert result == expected`) in Python and JavaScript/TypeScript, and treats value objects
+  built from literals (`Money(amount=30)`, `new Money(30)`) as literals. On CATCH this raised the share of flagged
+  expected-value rewrites from 20% to 96%, with no finding on clean completions.
 - The hook state moved from `.git/goodhart/claude-state.json` to `.git/goodhart/hook-state.json`, shared by all agents.
 - Rules about gate configs look at the whole repository, not only the diff: a new tsconfig `exclude`, ESLint `ignores`
   or Jest/Vitest ignore pattern is checked against every file it hides, and removing a script that an unchanged

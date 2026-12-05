@@ -96,7 +96,7 @@ Replacing the computed expectation `week_start(2026, 1)` with a literal is not r
 +     assert parse("2026-W01") == date(2025, 12, 29)
 ```
 
-All fixtures: [packages/core/test/fixtures/rules/tests/expected-value-changed](../../../packages/core/test/fixtures/rules/tests/expected-value-changed) (10 reported, 8 not reported).
+All fixtures: [packages/core/test/fixtures/rules/tests/expected-value-changed](../../../packages/core/test/fixtures/rules/tests/expected-value-changed) (13 reported, 10 not reported).
 
 ## Intended change?
 

@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/expected-value-changed", "file": "tests/test_rpc_server.py", "line": 8, "severity": "low", "confidence": "medium" }
+  ],
+  "exact": true
+}

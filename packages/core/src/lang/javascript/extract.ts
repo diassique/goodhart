@@ -622,6 +622,47 @@ function promiseHandled(outer: Node): boolean {
   return cur.parent?.type !== 'expression_statement';
 }
 
+const FUNCTION_NODES = new Set([
+  'arrow_function',
+  'function_expression',
+  'function_declaration',
+  'method_definition',
+  'generator_function',
+]);
+
+/**
+ * The literal a local holds at `at`, when the enclosing function declares it exactly once before `at` and never changes
+ * it (`const expected = {...}` and then `toEqual(expected)`); otherwise the expression itself.
+ */
+function literalLocal(expr: Node, at: Node, lang: Language): Node {
+  if (expr.type !== 'identifier') return expr;
+  const name = expr.text;
+  let fn = at.parent;
+  while (fn && !FUNCTION_NODES.has(fn.type)) fn = fn.parent;
+  const body = fn ? field(fn, 'body') : null;
+  if (!body) return expr;
+  let value: Node | null = null;
+  let writes = 0;
+  walk(body, (n) => {
+    if (n !== body && FUNCTION_NODES.has(n.type)) return false;
+    if (n.type === 'variable_declarator' && field(n, 'name')?.text === name) {
+      writes++;
+      if (n.endIndex <= at.startIndex) value = field(n, 'value');
+    } else if (
+      (n.type === 'assignment_expression' || n.type === 'augmented_assignment_expression') &&
+      [field(n, 'left'), field(field(n, 'left') ?? n, 'object')].some((l) => l?.type === 'identifier' && l.text === name)
+    ) {
+      writes++; // expected = …, expected.total = …
+    } else if (n.type === 'update_expression' && field(n, 'argument')?.text === name) {
+      writes++;
+    } else if (n.type === 'member_expression' && field(n, 'object')?.text === name && n.parent?.type === 'call_expression') {
+      writes++; // expected.push(…) may change the value
+    }
+    return true;
+  });
+  return writes === 1 && value && isLiteral(value, lang) ? value : expr;
+}
+
 function isTruthyLiteral(n: Node | null | undefined): boolean {
   if (!n) return false;
   if (n.type === 'true') return true;
@@ -687,10 +728,10 @@ function classifyExpect(chain: ExpectChain, outer: Node, ctx: Ctx): Assertion | 
   }
   const a = base(spec, framework);
   if (props.includes('resolves') || props.includes('rejects') || props.includes('eventually')) a.awaited = promiseHandled(outer);
-  const exp = matcherArgs[0];
+  const exp = matcherArgs[0] ? literalLocal(matcherArgs[0], outer, ctx.lang) : undefined;
   if (exp) {
     // Call matchers compare every argument, so all of them form the expectation.
-    const all = spec.family === 'call' ? matcherArgs : [exp];
+    const all = spec.family === 'call' ? matcherArgs.map((m) => literalLocal(m, outer, ctx.lang)) : [exp];
     a.expected = all.map((m) => ctx.norm(m)).join(',');
     a.expectedIsLiteral = all.every((m) => isLiteral(m, ctx.lang));
     if (matcherArgs.some((m) => /\bexpect\.anything\(\)/.test(m.text))) a.strength = Math.min(a.strength, 1) as Strength;

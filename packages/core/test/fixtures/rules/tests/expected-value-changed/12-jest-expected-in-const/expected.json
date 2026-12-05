@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/expected-value-changed", "file": "src/cart.test.ts", "line": 5, "severity": "low", "confidence": "medium" }
+  ],
+  "exact": true
+}

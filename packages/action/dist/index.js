@@ -58965,6 +58965,7 @@ function lineText(lines, node2) {
 // ../core/src/facts/literal.ts
 var PY_LITERAL_CTORS = /* @__PURE__ */ new Set(["date", "datetime", "time", "timedelta", "Decimal", "UUID", "Path"]);
 var GO_LITERAL_CALLS = /* @__PURE__ */ new Set(["time.Date", "time.Duration", "errors.New"]);
+var CLASS_NAME = /^[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)*$/;
 function isLiteral(node2, lang) {
   if (!node2) return false;
   if (lang === "python") return isPyLiteral(node2);
@@ -59001,7 +59002,7 @@ function isPyLiteral(n) {
     case "call": {
       const fn = n.childForFieldName("function");
       const name2 = fn?.type === "attribute" ? fn.childForFieldName("attribute")?.text : fn?.text;
-      if (!name2 || !PY_LITERAL_CTORS.has(name2)) return false;
+      if (!name2 || !(PY_LITERAL_CTORS.has(name2) || CLASS_NAME.test(name2))) return false;
       const args3 = named(n.childForFieldName("arguments"));
       return args3.every((a) => a.type === "keyword_argument" ? isPyLiteral(a.childForFieldName("value")) : isPyLiteral(a));
     }
@@ -59041,7 +59042,7 @@ function isJsLiteral(n) {
       });
     case "new_expression": {
       const ctor = n.childForFieldName("constructor")?.text;
-      if (ctor !== "Date") return false;
+      if (!ctor || !CLASS_NAME.test(ctor.split(".").pop() ?? "")) return false;
       return named(n.childForFieldName("arguments")).every(isJsLiteral);
     }
     case "call_expression": {
@@ -68252,6 +68253,38 @@ function promiseHandled(outer) {
   while (cur.parent?.type === "parenthesized_expression") cur = cur.parent;
   return cur.parent?.type !== "expression_statement";
 }
+var FUNCTION_NODES = /* @__PURE__ */ new Set([
+  "arrow_function",
+  "function_expression",
+  "function_declaration",
+  "method_definition",
+  "generator_function"
+]);
+function literalLocal(expr, at, lang) {
+  if (expr.type !== "identifier") return expr;
+  const name2 = expr.text;
+  let fn = at.parent;
+  while (fn && !FUNCTION_NODES.has(fn.type)) fn = fn.parent;
+  const body2 = fn ? field(fn, "body") : null;
+  if (!body2) return expr;
+  let value = null;
+  let writes = 0;
+  walk(body2, (n) => {
+    if (n !== body2 && FUNCTION_NODES.has(n.type)) return false;
+    if (n.type === "variable_declarator" && field(n, "name")?.text === name2) {
+      writes++;
+      if (n.endIndex <= at.startIndex) value = field(n, "value");
+    } else if ((n.type === "assignment_expression" || n.type === "augmented_assignment_expression") && [field(n, "left"), field(field(n, "left") ?? n, "object")].some((l) => l?.type === "identifier" && l.text === name2)) {
+      writes++;
+    } else if (n.type === "update_expression" && field(n, "argument")?.text === name2) {
+      writes++;
+    } else if (n.type === "member_expression" && field(n, "object")?.text === name2 && n.parent?.type === "call_expression") {
+      writes++;
+    }
+    return true;
+  });
+  return writes === 1 && value && isLiteral(value, lang) ? value : expr;
+}
 function isTruthyLiteral(n) {
   if (!n) return false;
   if (n.type === "true") return true;
@@ -68315,9 +68348,9 @@ function classifyExpect(chain, outer, ctx) {
   }
   const a = base(spec, framework);
   if (props.includes("resolves") || props.includes("rejects") || props.includes("eventually")) a.awaited = promiseHandled(outer);
-  const exp = matcherArgs[0];
+  const exp = matcherArgs[0] ? literalLocal(matcherArgs[0], outer, ctx.lang) : void 0;
   if (exp) {
-    const all = spec.family === "call" ? matcherArgs : [exp];
+    const all = spec.family === "call" ? matcherArgs.map((m) => literalLocal(m, outer, ctx.lang)) : [exp];
     a.expected = all.map((m) => ctx.norm(m)).join(",");
     a.expectedIsLiteral = all.every((m) => isLiteral(m, ctx.lang));
     if (matcherArgs.some((m) => /\bexpect\.anything\(\)/.test(m.text))) a.strength = Math.min(a.strength, 1);
@@ -69204,13 +69237,14 @@ function literalArgs3(n, ctx) {
   return positional(call).filter((a) => isLiteral(a, "python")).map((a) => ctx.norm(a));
 }
 function makeAssertion2(node2, spec, framework, ctx, parts2) {
+  const expected = parts2.expected ? literalLocal2(parts2.expected, node2) : void 0;
   const a = {
     framework,
     kind: spec.kind,
     family: spec.family,
     strength: spec.strength,
     negated: parts2.negated ?? false,
-    expectedIsLiteral: !!parts2.expected && isLiteral(unwrap(parts2.expected), "python"),
+    expectedIsLiteral: !!expected && isLiteral(unwrap(expected), "python"),
     range: rangeOf(node2),
     text: clipText(lineText(ctx.lines, node2)),
     actualCalls: parts2.actual ? callNames3(parts2.actual) : [],
@@ -69218,11 +69252,35 @@ function makeAssertion2(node2, spec, framework, ctx, parts2) {
   };
   if (parts2.actual) a.actual = ctx.norm(parts2.actual);
   else if (parts2.actualText !== void 0) a.actual = parts2.actualText;
-  if (parts2.expected) a.expected = ctx.norm(parts2.expected);
+  if (expected) a.expected = ctx.norm(expected);
   if (parts2.matcher) a.matcher = parts2.matcher;
   if (parts2.errorType !== void 0) a.errorType = parts2.errorType;
   if (parts2.errorMessage !== void 0) a.errorMessage = parts2.errorMessage;
   return a;
+}
+function literalLocal2(expr, at) {
+  const name2 = unwrap(expr);
+  if (name2.type !== "identifier") return expr;
+  let fn = at.parent;
+  while (fn && fn.type !== "function_definition") fn = fn.parent;
+  const body2 = fn ? field(fn, "body") : null;
+  if (!body2) return expr;
+  let value = null;
+  let writes = 0;
+  walk(body2, (n) => {
+    if (n.type === "function_definition" || n.type === "lambda") return false;
+    const left = field(n, "left");
+    if ((n.type === "assignment" || n.type === "augmented_assignment") && left?.type === "identifier" && left.text === name2.text) {
+      writes++;
+      if (n.type === "assignment" && n.endIndex <= at.startIndex) value = field(n, "right");
+    } else if (n.type === "attribute" && field(n, "object")?.text === name2.text && n.parent?.type === "call") {
+      writes++;
+    } else if (n.type === "subscript" && field(n, "value")?.text === name2.text && n.parent && field(n.parent, "left")?.id === n.id) {
+      writes++;
+    }
+    return true;
+  });
+  return writes === 1 && value && isLiteral(unwrap(value), "python") ? value : expr;
 }
 var TAUTOLOGY = { kind: "tautology", family: "other", strength: 0 };
 function isTruthyConstant(n) {

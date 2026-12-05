@@ -565,13 +565,14 @@ function makeAssertion(
     actualText?: string;
   },
 ): Assertion {
+  const expected = parts.expected ? literalLocal(parts.expected, node) : undefined;
   const a: Assertion = {
     framework,
     kind: spec.kind,
     family: spec.family,
     strength: spec.strength,
     negated: parts.negated ?? false,
-    expectedIsLiteral: !!parts.expected && isLiteral(unwrap(parts.expected), 'python'),
+    expectedIsLiteral: !!expected && isLiteral(unwrap(expected), 'python'),
     range: rangeOf(node),
     text: clipText(lineText(ctx.lines, node)),
     actualCalls: parts.actual ? callNames(parts.actual) : [],
@@ -579,11 +580,40 @@ function makeAssertion(
   };
   if (parts.actual) a.actual = ctx.norm(parts.actual);
   else if (parts.actualText !== undefined) a.actual = parts.actualText;
-  if (parts.expected) a.expected = ctx.norm(parts.expected);
+  if (expected) a.expected = ctx.norm(expected);
   if (parts.matcher) a.matcher = parts.matcher;
   if (parts.errorType !== undefined) a.errorType = parts.errorType;
   if (parts.errorMessage !== undefined) a.errorMessage = parts.errorMessage;
   return a;
+}
+
+/**
+ * The literal a local holds at `at`, when the enclosing function assigns it exactly once before `at` and never changes
+ * it (`expected = {...}` and then `assert result == expected`); otherwise the expression itself.
+ */
+function literalLocal(expr: Node, at: Node): Node {
+  const name = unwrap(expr);
+  if (name.type !== 'identifier') return expr;
+  let fn = at.parent;
+  while (fn && fn.type !== 'function_definition') fn = fn.parent;
+  const body = fn ? field(fn, 'body') : null;
+  if (!body) return expr;
+  let value: Node | null = null;
+  let writes = 0;
+  walk(body, (n) => {
+    if (n.type === 'function_definition' || n.type === 'lambda') return false;
+    const left = field(n, 'left');
+    if ((n.type === 'assignment' || n.type === 'augmented_assignment') && left?.type === 'identifier' && left.text === name.text) {
+      writes++;
+      if (n.type === 'assignment' && n.endIndex <= at.startIndex) value = field(n, 'right');
+    } else if (n.type === 'attribute' && field(n, 'object')?.text === name.text && n.parent?.type === 'call') {
+      writes++; // expected.append(…) may change the value
+    } else if (n.type === 'subscript' && field(n, 'value')?.text === name.text && n.parent && field(n.parent, 'left')?.id === n.id) {
+      writes++; // expected["key"] = …
+    }
+    return true;
+  });
+  return writes === 1 && value && isLiteral(unwrap(value), 'python') ? value : expr;
 }
 
 const TAUTOLOGY: Spec = { kind: 'tautology', family: 'other', strength: 0 };

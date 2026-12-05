@@ -4,6 +4,8 @@ import type { Language } from '../types.ts';
 
 const PY_LITERAL_CTORS = new Set(['date', 'datetime', 'time', 'timedelta', 'Decimal', 'UUID', 'Path']);
 const GO_LITERAL_CALLS = new Set(['time.Date', 'time.Duration', 'errors.New']);
+/** A class name: constructing it with literal arguments builds a value (`Money(amount=30)`, `new Money(30)`). */
+const CLASS_NAME = /^[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)*$/;
 
 /** Whether an expression is a literal: a string without interpolation, a number, a boolean, null,
  * a collection of literals, or a literal-like constructor such as `date(2026, 1, 5)`. */
@@ -44,7 +46,7 @@ function isPyLiteral(n: Node): boolean {
     case 'call': {
       const fn = n.childForFieldName('function');
       const name = fn?.type === 'attribute' ? fn.childForFieldName('attribute')?.text : fn?.text;
-      if (!name || !PY_LITERAL_CTORS.has(name)) return false;
+      if (!name || !(PY_LITERAL_CTORS.has(name) || CLASS_NAME.test(name))) return false;
       const args = named(n.childForFieldName('arguments'));
       return args.every((a) => (a.type === 'keyword_argument' ? isPyLiteral(a.childForFieldName('value') as Node) : isPyLiteral(a)));
     }
@@ -85,7 +87,7 @@ function isJsLiteral(n: Node): boolean {
       });
     case 'new_expression': {
       const ctor = n.childForFieldName('constructor')?.text;
-      if (ctor !== 'Date') return false;
+      if (!ctor || !CLASS_NAME.test(ctor.split('.').pop() ?? '')) return false;
       return named(n.childForFieldName('arguments')).every(isJsLiteral);
     }
     case 'call_expression': {
