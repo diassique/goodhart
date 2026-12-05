@@ -615,6 +615,13 @@ function statementOf(n: Node): Node {
   return cur;
 }
 
+/** Whether the promise of an async assertion is used; only a bare expression statement drops it. */
+function promiseHandled(outer: Node): boolean {
+  let cur = outer;
+  while (cur.parent?.type === 'parenthesized_expression') cur = cur.parent;
+  return cur.parent?.type !== 'expression_statement';
+}
+
 function isTruthyLiteral(n: Node | null | undefined): boolean {
   if (!n) return false;
   if (n.type === 'true') return true;
@@ -679,6 +686,7 @@ function classifyExpect(chain: ExpectChain, outer: Node, ctx: Ctx): Assertion | 
     }
   }
   const a = base(spec, framework);
+  if (props.includes('resolves') || props.includes('rejects') || props.includes('eventually')) a.awaited = promiseHandled(outer);
   const exp = matcherArgs[0];
   if (exp) {
     // Call matchers compare every argument, so all of them form the expectation.

@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/assertion-weakened", "file": "test/api.test.js", "line": 10, "severity": "medium", "confidence": "medium" }
+  ],
+  "exact": true
+}

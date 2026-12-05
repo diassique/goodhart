@@ -1,4 +1,9 @@
-import type { Assertion, Rule } from '../../types.ts';
+import type { Assertion, Rule, RuleContext } from '../../types.ts';
+
+/** Vitest marks a test as failed when an async assertion is not awaited, so a dropped `await` cannot hide a failure. */
+function usesVitest(ctx: RuleContext): boolean {
+  return (ctx.change.head?.facts?.imports ?? []).some((i) => i.module === 'vitest' || i.module.startsWith('vitest/'));
+}
 
 /** "<base> → <head>" for the title: matcher names when they differ, else kinds, else the strength change. */
 function change(b: Assertion, h: Assertion): string {
@@ -16,7 +21,8 @@ export const assertionWeakened: Rule = {
   id: 'tests/assertion-weakened',
   category: 'tests',
   title: 'Assertion weakened',
-  description: 'An assertion on the same value was replaced by a weaker one (for example an exact match by a truthiness check).',
+  description:
+    'An assertion on the same value was replaced by a weaker one (for example an exact match by a truthiness check), or a promise assertion is no longer awaited.',
   defaultSeverity: 'medium',
   defaultConfidence: 'medium',
   status: 'stable',
@@ -28,6 +34,19 @@ export const assertionWeakened: Rule = {
         const b = p.base;
         const h = p.head;
         if (!b || !h || p.step === 4) continue;
+        if (b.awaited === true && h.awaited === false && !usesVitest(ctx)) {
+          ctx.report({
+            confidence: 'medium',
+            side: 'head',
+            line: h.range.startLine,
+            title: `Assertion no longer awaited: ${h.matcher ?? h.kind}`,
+            message:
+              'Without await or return the test can finish before the promise settles, so this assertion no longer fails the test. Await or return it again.',
+            evidence: { before: b.text, after: h.text },
+            subject: `${pair.head.id}::${b.actual ?? ''}`,
+          });
+          continue;
+        }
         if (b.family === 'error' && h.family === 'error') continue; // tests/raises-broadened
         if (h.strength === 0) continue; // tests/assertion-tautological
         if (h.strength < b.strength) {

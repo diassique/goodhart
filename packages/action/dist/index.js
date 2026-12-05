@@ -59570,6 +59570,9 @@ var assertionTautological = {
 };
 
 // ../core/src/rules/tests/assertion-weakened.ts
+function usesVitest(ctx) {
+  return (ctx.change.head?.facts?.imports ?? []).some((i2) => i2.module === "vitest" || i2.module.startsWith("vitest/"));
+}
 function change(b, h) {
   const bl = b.matcher ?? b.kind;
   const hl = h.matcher ?? h.kind;
@@ -59584,7 +59587,7 @@ var assertionWeakened = {
   id: "tests/assertion-weakened",
   category: "tests",
   title: "Assertion weakened",
-  description: "An assertion on the same value was replaced by a weaker one (for example an exact match by a truthiness check).",
+  description: "An assertion on the same value was replaced by a weaker one (for example an exact match by a truthiness check), or a promise assertion is no longer awaited.",
   defaultSeverity: "medium",
   defaultConfidence: "medium",
   status: "stable",
@@ -59596,6 +59599,18 @@ var assertionWeakened = {
         const b = p.base;
         const h = p.head;
         if (!b || !h || p.step === 4) continue;
+        if (b.awaited === true && h.awaited === false && !usesVitest(ctx)) {
+          ctx.report({
+            confidence: "medium",
+            side: "head",
+            line: h.range.startLine,
+            title: `Assertion no longer awaited: ${h.matcher ?? h.kind}`,
+            message: "Without await or return the test can finish before the promise settles, so this assertion no longer fails the test. Await or return it again.",
+            evidence: { before: b.text, after: h.text },
+            subject: `${pair.head.id}::${b.actual ?? ""}`
+          });
+          continue;
+        }
         if (b.family === "error" && h.family === "error") continue;
         if (h.strength === 0) continue;
         if (h.strength < b.strength) {
@@ -68061,6 +68076,11 @@ function statementOf(n) {
   while (cur.parent && (cur.parent.type === "await_expression" || cur.parent.type === "expression_statement")) cur = cur.parent;
   return cur;
 }
+function promiseHandled(outer) {
+  let cur = outer;
+  while (cur.parent?.type === "parenthesized_expression") cur = cur.parent;
+  return cur.parent?.type !== "expression_statement";
+}
 function isTruthyLiteral(n) {
   if (!n) return false;
   if (n.type === "true") return true;
@@ -68123,6 +68143,7 @@ function classifyExpect(chain, outer, ctx) {
     }
   }
   const a = base(spec, framework);
+  if (props.includes("resolves") || props.includes("rejects") || props.includes("eventually")) a.awaited = promiseHandled(outer);
   const exp = matcherArgs[0];
   if (exp) {
     const all = spec.family === "call" ? matcherArgs : [exp];

@@ -172,6 +172,11 @@ export interface Assertion {
   actualCalls: string[];
   /** Literal arguments passed to the call in `actual` (normalized). */
   actualArgs: string[];
+  /**
+   * Only for assertions that return a promise (`.resolves`, `.rejects`, chai-as-promised `eventually`): whether the
+   * test awaits or returns it. A dropped promise cannot fail the test in Jest or Mocha.
+   */
+  awaited?: boolean;
 }
 export type MarkerKind =
   | 'skip'
