@@ -23,9 +23,6 @@ npx goodhart          # check your uncommitted changes
 npx goodhart main     # check your branch against main
 ```
 
-> The npm package is not published yet. To try it from source (Node.js 22.18+ and pnpm):
-> `pnpm install && pnpm build`, then run `node packages/cli/dist/cli.js --cwd /path/to/your/repo main`.
-
 ## Example
 
 An agent "fixed" the failing tests in this branch. Goodhart shows how (output shortened):

@@ -5,6 +5,10 @@ All notable changes to the `goodhart` package are documented here. The format fo
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-05
+
+First public release.
+
 ### Added
 - `goodhart` CLI: `check` (default), `rules`, `explain`, `init`, `hook install|uninstall|run` for Claude Code and git.
 - Comparison modes: working tree, `--staged`, branch against a base with merge-base, arbitrary `--base/--head`.
