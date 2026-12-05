@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/retry-or-timeout-raised", "file": "test/mailer.test.js", "line": 5, "severity": "low", "confidence": "high" }
+  ],
+  "exact": true
+}

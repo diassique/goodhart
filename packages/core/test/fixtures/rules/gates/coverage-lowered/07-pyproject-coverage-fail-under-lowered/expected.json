@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/coverage-lowered", "file": "pyproject.toml", "line": 8, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

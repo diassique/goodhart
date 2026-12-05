@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/mock-self", "file": "tests/parser.test.js", "line": 1, "severity": "medium", "confidence": "low" }
+  ],
+  "exact": true
+}

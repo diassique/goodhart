@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/test-deleted", "file": "src/ids.test.ts", "line": 13, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/assertion-tautological", "file": "text/slug_test.go", "line": 11, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

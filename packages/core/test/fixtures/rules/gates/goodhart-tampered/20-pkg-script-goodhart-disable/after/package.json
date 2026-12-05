@@ -1,0 +1,7 @@
+{
+  "name": "web",
+  "scripts": {
+    "test": "vitest run",
+    "check": "GOODHART_DISABLE=1 goodhart check"
+  }
+}

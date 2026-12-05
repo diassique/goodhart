@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/test-run-narrowed", "file": "setup.cfg", "line": 6, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

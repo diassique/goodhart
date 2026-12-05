@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/test-env-branch", "file": "app/rates.py", "line": 10, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

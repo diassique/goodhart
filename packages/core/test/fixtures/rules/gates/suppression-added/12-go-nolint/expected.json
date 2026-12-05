@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/suppression-added", "file": "internal/store/store.go", "line": 6, "severity": "low", "confidence": "high" }
+  ],
+  "exact": true
+}

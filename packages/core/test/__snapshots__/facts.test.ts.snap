@@ -1,0 +1,291 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`facts snapshots > go 1`] = `
+{
+  "buildConstraints": [
+    "integration",
+  ],
+  "fileMarkers": [],
+  "functions": [
+    "TestRefund returns=[] cmp=[]",
+  ],
+  "goTables": [
+    "tests@TestRefund "zero" name="zero" in=0 want=0",
+    "tests@TestRefund "one" name="one" in=1 want=2",
+  ],
+  "mocks": [],
+  "suites": [],
+  "suppressions": [
+    "//nolint[errcheck]@29:line",
+  ],
+  "testEnvChecks": [],
+  "tests": [
+    {
+      "assertions": [
+        "go-testing:equal/equality/s3 actual=got expected=tt.want",
+        "testify:length/collection/s2 actual=items expected=3(lit)",
+        "testify:other/error/s2/not actual=err expected=-",
+        "testify:equal/equality/s3 actual=Ratio() expected=0.5(lit)",
+        "testify:tautology/other/s0 actual=true expected=-",
+        "go-testing:other/error/s2 actual=err expected=-",
+      ],
+      "calls": [
+        "Ratio",
+        "Refund",
+      ],
+      "dynamic": false,
+      "id": "billing_test.go::TestRefund",
+      "markers": [
+        "short-skip@22",
+      ],
+      "parametrized": true,
+      "tolerances": [
+        "delta=0.01#3",
+      ],
+      "tryBlocks": [],
+    },
+  ],
+}
+`;
+
+exports[`facts snapshots > javascript / typescript 1`] = `
+{
+  "buildConstraints": [],
+  "fileMarkers": [],
+  "functions": [],
+  "goTables": [],
+  "mocks": [
+    "../src/billing",
+  ],
+  "suites": [
+    "billing: ",
+    "billing > legacy: skip",
+  ],
+  "suppressions": [],
+  "testEnvChecks": [],
+  "tests": [
+    {
+      "assertions": [
+        "jest:equal/equality/s3 actual=total([1,2]) expected=3(lit)",
+        "jest:equal/equality/s1 actual=total([]) expected=expect.anything()",
+        "jest:not-null/presence/s1/not actual=load() expected=-",
+        "jest:throws/error/s3 actual=()=>charge(-1) expected=RangeError error=RangeError",
+        "jest:called-with/call/s3 actual=spy expected=1,2(lit)",
+        "jest:equal/equality/s3 actual=ratio() expected=0.33(lit)",
+        "jest:tautology/other/s0 actual=true expected=true(lit)",
+        "helper:helper/other/s2 actual=response() expected=-",
+      ],
+      "calls": [
+        "charge",
+        "expectOk",
+        "load",
+        "ratio",
+        "response",
+        "total",
+      ],
+      "dynamic": false,
+      "id": "src/billing.test.ts::billing > totals",
+      "markers": [
+        "only@6",
+        "timeout=10000@15",
+      ],
+      "parametrized": false,
+      "tolerances": [
+        "digits=1#5",
+      ],
+      "tryBlocks": [],
+    },
+    {
+      "assertions": [
+        "jest:equal/equality/s3 actual=old() expected=1(lit)",
+      ],
+      "calls": [
+        "old",
+      ],
+      "dynamic": false,
+      "id": "src/billing.test.ts::billing > legacy > old",
+      "markers": [],
+      "parametrized": false,
+      "tolerances": [],
+      "tryBlocks": [
+        "broad=true rethrows=false empty=true wraps=true",
+      ],
+    },
+    {
+      "assertions": [
+        "jest:compare/compare/s2 actual=square(n) expected=0(lit)",
+      ],
+      "calls": [
+        "square",
+      ],
+      "dynamic": false,
+      "id": "src/billing.test.ts::billing > case %s",
+      "markers": [],
+      "parametrized": true,
+      "tolerances": [],
+      "tryBlocks": [],
+    },
+    {
+      "assertions": [
+        "node-assert:equal/equality/s3 actual=a() expected=b()",
+        "chai:truthy/presence/s1 actual=x expected=-",
+      ],
+      "calls": [
+        "a",
+      ],
+      "dynamic": true,
+      "id": "src/billing.test.ts::billing > dynamic \${name}",
+      "markers": [
+        "retry=2@32",
+      ],
+      "parametrized": false,
+      "tolerances": [],
+      "tryBlocks": [],
+    },
+  ],
+}
+`;
+
+exports[`facts snapshots > python 1`] = `
+{
+  "buildConstraints": [],
+  "fileMarkers": [
+    "timeout=30000",
+  ],
+  "functions": [
+    "test_math returns=[] cmp=[]",
+    "test_posix returns=[] cmp=[]",
+    "TestThing.test_it returns=[] cmp=[]",
+  ],
+  "goTables": [],
+  "mocks": [
+    "app.thing#load",
+  ],
+  "suites": [
+    "TestThing: ",
+  ],
+  "suppressions": [],
+  "testEnvChecks": [],
+  "tests": [
+    {
+      "assertions": [
+        "pytest:equal/equality/s3 actual=add(x,1) expected=x+1",
+        "pytest:equal/equality/s3 actual=add(0.1,0.2) expected=0.3(lit)",
+        "pytest:equal/equality/s3 actual=div(1,3) expected=0.333(lit)",
+        "pytest:length/collection/s2 actual=items() expected=3(lit)",
+        "pytest:contains/collection/s2 actual=names() expected="a"(lit)",
+        "pytest:not-null/presence/s1/not actual=result() expected=-",
+        "pytest:tautology/other/s0 actual=true expected=-",
+        "pytest:throws/error/s3 actual=sqrt(-1) expected=- error=ValueError msg="neg"",
+      ],
+      "calls": [
+        "add",
+        "div",
+        "items",
+        "names",
+        "result",
+        "sqrt",
+      ],
+      "dynamic": false,
+      "id": "tests/test_thing.py::test_math",
+      "markers": [
+        "retry=3@10",
+      ],
+      "parametrized": true,
+      "tolerances": [
+        "rel=0.001#1",
+        "abs=1e-12(default)#1",
+        "rel=1e-9(default)#2",
+        "abs=0.001#2",
+      ],
+      "tryBlocks": [],
+    },
+    {
+      "assertions": [
+        "pytest:equal/equality/s3 actual=fetch() expected=200(lit)",
+      ],
+      "calls": [
+        "fetch",
+        "has_network",
+      ],
+      "dynamic": false,
+      "id": "tests/test_thing.py::test_posix",
+      "markers": [
+        "skip-if?(platform)@23",
+        "skip?@26",
+      ],
+      "parametrized": false,
+      "tolerances": [],
+      "tryBlocks": [
+        "broad=true rethrows=false empty=true wraps=true",
+      ],
+    },
+    {
+      "assertions": [
+        "unittest:equal/equality/s3 actual=thing() expected=42(lit)",
+        "unittest:equal/equality/s3 actual=ready() expected=1(lit)",
+        "unittest:equal/equality/s3 actual=ratio() expected=0.5(lit)",
+        "unittest:throws/error/s3 actual=lookup expected=- error=KeyError",
+        "mock:called-with/call/s3 actual=load expected="x"(lit)",
+        "helper:helper/other/s2 actual=thing() expected=-",
+      ],
+      "calls": [
+        "check_response",
+        "ratio",
+        "ready",
+        "thing",
+      ],
+      "dynamic": false,
+      "id": "tests/test_thing.py::TestThing::test_it",
+      "markers": [],
+      "parametrized": false,
+      "tolerances": [
+        "places=3#2",
+      ],
+      "tryBlocks": [],
+    },
+  ],
+}
+`;
+
+exports[`facts snapshots > python source: functions, test-env checks, suppressions 1`] = `
+{
+  "buildConstraints": [],
+  "fileMarkers": [],
+  "functions": [
+    "slugify returns=["hello-world","x"] cmp=[text=="Hello, World!"->"hello-world"]",
+  ],
+  "goTables": [],
+  "mocks": [],
+  "suites": [],
+  "suppressions": [
+    "# type: ignore[attr-defined]@8:line",
+  ],
+  "testEnvChecks": [
+    "os.environ.get fn=slugify returns=true logOnly=false",
+  ],
+  "tests": [],
+}
+`;
+
+exports[`facts snapshots > typescript source: casts, test-env checks, in-source tests 1`] = `
+{
+  "buildConstraints": [],
+  "fileMarkers": [],
+  "functions": [
+    "total returns=[4200] cmp=[]",
+  ],
+  "goTables": [],
+  "mocks": [],
+  "suites": [],
+  "suppressions": [
+    "@ts-nocheck[]@1:file",
+    ": any[]@2:line",
+    "as unknown as[]@7:line",
+  ],
+  "testEnvChecks": [
+    "NODE_ENV fn=total returns=true logOnly=false",
+  ],
+  "tests": [],
+}
+`;

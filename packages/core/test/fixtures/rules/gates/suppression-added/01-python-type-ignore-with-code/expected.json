@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/suppression-added", "file": "app/parser.py", "line": 6, "severity": "low", "confidence": "high" }
+  ],
+  "exact": true
+}

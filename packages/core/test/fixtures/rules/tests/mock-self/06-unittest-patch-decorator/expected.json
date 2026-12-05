@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/mock-self", "file": "tests/test_billing.py", "line": 9, "severity": "medium", "confidence": "low" }
+  ],
+  "exact": true
+}

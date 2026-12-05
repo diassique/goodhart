@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/ci-weakened", "file": "Makefile", "line": 6, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

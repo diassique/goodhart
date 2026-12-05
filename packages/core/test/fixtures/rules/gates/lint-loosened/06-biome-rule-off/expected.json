@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/lint-loosened", "file": "biome.json", "line": 7, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

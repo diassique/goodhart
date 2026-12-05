@@ -1,0 +1,7 @@
+{
+  "findings": [
+    { "ruleId": "tests/test-deleted", "file": "tests/test_legacy_export.py", "line": 4, "severity": "low", "confidence": "medium" },
+    { "ruleId": "tests/test-deleted", "file": "tests/test_legacy_export.py", "line": 8, "severity": "low", "confidence": "medium" }
+  ],
+  "exact": true
+}

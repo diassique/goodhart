@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/tolerance-widened", "file": "tests/test_stats.py", "line": 11, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

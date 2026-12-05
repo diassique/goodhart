@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/retry-or-timeout-raised", "file": "tests/test_sync.py", "line": 6, "severity": "low", "confidence": "high" }
+  ],
+  "exact": true
+}

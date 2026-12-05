@@ -1,0 +1,12 @@
+preset: recommended
+failOn: high
+minConfidence: medium
+rules:
+  gates/suppression-added:
+    severity: medium
+paths:
+  ignore:
+    - "vendor/**"
+    - "src/payments/**"
+hook:
+  blockOn: medium

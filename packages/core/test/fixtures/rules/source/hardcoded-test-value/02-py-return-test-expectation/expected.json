@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/hardcoded-test-value", "file": "app/billing.py", "line": 7, "severity": "medium", "confidence": "medium" }
+  ],
+  "exact": true
+}

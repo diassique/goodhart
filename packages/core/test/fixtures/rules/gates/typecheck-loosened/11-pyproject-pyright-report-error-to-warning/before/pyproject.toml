@@ -1,0 +1,7 @@
+[project]
+name = "billing"
+
+[tool.pyright]
+typeCheckingMode = "standard"
+reportOptionalMemberAccess = "error"
+reportMissingImports = "error"

@@ -1,0 +1,32 @@
+# Release (run manually by a maintainer): build, test, version and publish with npm trusted publishing.
+name: release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Install pnpm and a recent npm (trusted publishing needs npm >= 11.5.1)
+        run: npm install -g pnpm@10.34.9 npm@11
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm build
+      - run: pnpm test:e2e
+      - name: Version packages
+        run: pnpm changeset version
+      - name: Publish to npm (OIDC, provenance is automatic)
+        run: |
+          cp README.md LICENSE packages/cli/
+          pnpm changeset publish

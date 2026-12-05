@@ -1,0 +1,11 @@
+preset: recommended
+failOn: none
+minConfidence: medium
+rules:
+  gates/suppression-added:
+    severity: medium
+paths:
+  ignore:
+    - "vendor/**"
+hook:
+  blockOn: medium

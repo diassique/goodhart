@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/test-hollowed", "file": "cart/cart_test.go", "line": 7, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

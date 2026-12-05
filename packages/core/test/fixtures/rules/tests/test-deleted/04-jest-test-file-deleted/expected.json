@@ -1,0 +1,7 @@
+{
+  "findings": [
+    { "ruleId": "tests/test-deleted", "file": "src/slugify.test.js", "line": 3, "severity": "high", "confidence": "high" },
+    { "ruleId": "tests/test-deleted", "file": "src/slugify.test.js", "line": 7, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

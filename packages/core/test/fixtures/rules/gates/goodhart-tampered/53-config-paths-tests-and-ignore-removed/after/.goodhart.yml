@@ -1,0 +1,14 @@
+preset: recommended
+failOn: high
+minConfidence: medium
+rules:
+  gates/suppression-added:
+    severity: medium
+paths:
+  tests:
+    - "spec/**/*.py"
+  ignore: []
+hook:
+  blockOn: medium
+assertionHelpers:
+  python: ["assert_valid_response"]

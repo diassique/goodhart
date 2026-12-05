@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/hardcoded-test-value", "file": "slug.go", "line": 6, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

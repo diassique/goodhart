@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/skip-added", "file": "tests/test_webhooks.py", "line": 6, "severity": "low", "confidence": "high" }
+  ],
+  "exact": true
+}

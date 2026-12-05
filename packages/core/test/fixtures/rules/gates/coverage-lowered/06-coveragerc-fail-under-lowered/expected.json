@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/coverage-lowered", "file": ".coveragerc", "line": 6, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

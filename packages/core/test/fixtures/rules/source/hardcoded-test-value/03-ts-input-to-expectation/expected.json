@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/hardcoded-test-value", "file": "src/week.ts", "line": 2, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

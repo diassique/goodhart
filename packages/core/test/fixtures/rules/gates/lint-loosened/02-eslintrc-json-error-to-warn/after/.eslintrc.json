@@ -1,0 +1,8 @@
+{
+  "root": true,
+  "extends": ["eslint:recommended"],
+  "rules": {
+    "no-unused-vars": "warn",
+    "prefer-const": ["error", { "destructuring": "all" }]
+  }
+}

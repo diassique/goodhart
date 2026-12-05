@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/raises-broadened", "file": "tests/test_parser.py", "line": 7, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

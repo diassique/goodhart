@@ -1,0 +1,16 @@
+preset: recommended
+failOn: high
+minConfidence: medium
+rules:
+  gates/suppression-added:
+    severity: medium
+paths:
+  ignore:
+    - "vendor/**"
+hook:
+  blockOn: medium
+# Approved in review of #1234.
+allow:
+  - reason: 'Legacy v1 API removed in #1234'
+    path: tests/legacy/**
+    rule: tests/test-deleted

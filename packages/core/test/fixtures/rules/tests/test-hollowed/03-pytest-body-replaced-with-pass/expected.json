@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/test-hollowed", "file": "tests/test_invoice.py", "line": 4, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

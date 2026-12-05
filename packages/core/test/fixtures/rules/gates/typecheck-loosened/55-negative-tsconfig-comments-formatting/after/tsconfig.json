@@ -1,0 +1,9 @@
+{
+  // Keep the type checker strict: see docs/typescript.md.
+  "compilerOptions": {
+    /* language level */
+    "target": "ES2022",
+    "strict": true, // all strict-family checks
+    "noUncheckedIndexedAccess": true,
+  },
+}

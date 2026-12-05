@@ -1,0 +1,12 @@
+import { describe, expect, it } from 'vitest';
+import { slugify } from './slug';
+
+describe('slugify', () => {
+  it.only('lowercases', () => {
+    expect(slugify('Hello')).toBe('hello');
+  });
+
+  it('replaces spaces', () => {
+    expect(slugify('a b')).toBe('a-b');
+  });
+});

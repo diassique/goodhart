@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/retry-or-timeout-raised", "file": "src/api.test.js", "line": 3, "severity": "low", "confidence": "high" }
+  ],
+  "exact": true
+}

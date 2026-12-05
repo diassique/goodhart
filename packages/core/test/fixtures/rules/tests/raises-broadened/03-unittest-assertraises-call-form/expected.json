@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/raises-broadened", "file": "tests/test_registry.py", "line": 11, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

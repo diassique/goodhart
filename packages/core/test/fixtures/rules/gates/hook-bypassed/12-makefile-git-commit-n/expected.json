@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/hook-bypassed", "file": "Makefile", "line": 3, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/test-run-narrowed", "file": "pytest.ini", "line": 3, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

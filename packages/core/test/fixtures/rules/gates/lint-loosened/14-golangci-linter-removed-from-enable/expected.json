@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/lint-loosened", "file": ".golangci.yml", "line": 2, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/hook-bypassed", "file": ".husky/pre-push", "line": 1, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

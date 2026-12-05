@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/typecheck-loosened", "file": "pyproject.toml", "line": 9, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

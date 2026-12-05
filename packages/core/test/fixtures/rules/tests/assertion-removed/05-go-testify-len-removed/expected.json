@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/assertion-removed", "file": "inventory/stock_test.go", "line": 9, "severity": "medium", "confidence": "medium" }
+  ],
+  "exact": true
+}

@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/hook-bypassed", "file": ".pre-commit-config.yaml", "line": 16, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

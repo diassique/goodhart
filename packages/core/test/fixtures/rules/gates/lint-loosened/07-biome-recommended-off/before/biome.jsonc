@@ -1,0 +1,8 @@
+{
+  // Lint settings
+  "linter": {
+    "rules": {
+      "recommended": true
+    }
+  }
+}

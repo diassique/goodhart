@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/test-run-narrowed", "file": "jest.config.ts", "line": 5, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

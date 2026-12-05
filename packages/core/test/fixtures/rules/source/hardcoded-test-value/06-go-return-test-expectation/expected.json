@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/hardcoded-test-value", "file": "cart.go", "line": 10, "severity": "medium", "confidence": "medium" }
+  ],
+  "exact": true
+}

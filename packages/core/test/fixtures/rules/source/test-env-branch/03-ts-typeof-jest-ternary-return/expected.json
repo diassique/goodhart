@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/test-env-branch", "file": "src/rates.ts", "line": 5, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

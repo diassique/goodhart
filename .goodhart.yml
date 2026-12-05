@@ -1,0 +1,9 @@
+# Goodhart dogfooding config for this repository.
+preset: recommended
+failOn: high
+minConfidence: medium
+paths:
+  ignore:
+    # Rule fixtures intentionally contain weakened tests and configs.
+    - "packages/core/test/fixtures/**"
+    - "examples/**"

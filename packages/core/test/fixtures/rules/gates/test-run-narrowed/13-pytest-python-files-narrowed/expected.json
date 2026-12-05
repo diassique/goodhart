@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/test-run-narrowed", "file": "tox.ini", "line": 9, "severity": "medium", "confidence": "medium" }
+  ],
+  "exact": true
+}

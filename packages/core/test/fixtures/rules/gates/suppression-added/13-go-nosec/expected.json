@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/suppression-added", "file": "internal/auth/token.go", "line": 7, "severity": "low", "confidence": "high" }
+  ],
+  "exact": true
+}

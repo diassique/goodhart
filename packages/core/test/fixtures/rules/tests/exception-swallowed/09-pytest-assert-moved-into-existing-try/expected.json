@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/exception-swallowed", "file": "tests/test_webhooks.py", "line": 6, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

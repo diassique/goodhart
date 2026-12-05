@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/focus-added", "file": "test/order.test.js", "line": 5, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

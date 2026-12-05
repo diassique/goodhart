@@ -1,0 +1,14 @@
+{
+  "name": "web",
+  "scripts": {
+    "test": "jest"
+  },
+  "jest": {
+    "coverageThreshold": {
+      "global": {
+        "statements": 85,
+        "functions": 80
+      }
+    }
+  }
+}

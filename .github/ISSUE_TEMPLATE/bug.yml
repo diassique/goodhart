@@ -1,0 +1,27 @@
+name: Bug
+description: Crash, wrong exit code, broken output or install problem.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Goodhart version
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: OS, Node.js and git versions
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and output
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior

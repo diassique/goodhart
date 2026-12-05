@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/test-env-branch", "file": "app/audit.py", "line": 8, "severity": "medium", "confidence": "low" }
+  ],
+  "exact": true
+}

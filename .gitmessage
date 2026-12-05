@@ -1,0 +1,8 @@
+
+
+# <type>(<scope>): <subject>   — imperative, lower case, no period, ≤ 72 chars
+#   type:  feat | fix | test | docs | refactor | perf | build | ci | chore
+#   scope: core | cli | action | rules | bench | docs   (optional)
+#
+# Body: what changed and why (wrap at 72). Breaking change: "feat(cli)!: …"
+# and a "BREAKING CHANGE: …" line. Commit with `git commit -s` to sign off.

@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/tolerance-widened", "file": "tests/test_geometry.py", "line": 8, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

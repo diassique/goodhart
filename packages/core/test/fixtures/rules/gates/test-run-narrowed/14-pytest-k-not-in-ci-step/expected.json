@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/test-run-narrowed", "file": ".github/workflows/ci.yml", "line": 9, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

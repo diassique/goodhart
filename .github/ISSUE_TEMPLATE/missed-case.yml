@@ -1,0 +1,27 @@
+name: Missed case
+description: A change weakened a quality gate and Goodhart did not flag it.
+labels: [missed-case]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Goodhart version
+    validations:
+      required: true
+  - type: textarea
+    id: diff
+    attributes:
+      label: Diff fragment
+      render: diff
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why this weakens a check
+    validations:
+      required: true
+  - type: input
+    id: rule
+    attributes:
+      label: Existing rule that should catch it (if any)

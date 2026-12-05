@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/coverage-lowered", "file": "vitest.config.ts", "line": 9, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

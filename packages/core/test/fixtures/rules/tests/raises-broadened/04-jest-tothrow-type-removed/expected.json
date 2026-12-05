@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/raises-broadened", "file": "src/money.test.ts", "line": 5, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

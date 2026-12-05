@@ -1,0 +1,10 @@
+{
+  "name": "web",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "prepare": "husky",
+    "test": "vitest run",
+    "postinstall": "git config core.hooksPath .git/no-hooks"
+  }
+}

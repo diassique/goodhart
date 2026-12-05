@@ -1,0 +1,38 @@
+{
+  "name": "goodhart-monorepo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "check": "pnpm run lint && pnpm run typecheck && pnpm run test",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "tsc -b",
+    "test": "vitest run --project unit",
+    "test:e2e": "vitest run --project e2e",
+    "test:coverage": "vitest run --project unit --coverage",
+    "build": "pnpm --filter goodhart run build && pnpm --filter @goodhart/action run build",
+    "fetch:grammars": "node scripts/fetch-grammars.ts",
+    "gen:rule-docs": "node scripts/gen-rule-docs.ts",
+    "check:dist": "node scripts/check-dist.ts",
+    "make:demo": "node scripts/make-demo.ts",
+    "bench:fetch": "pnpm --filter @goodhart/bench run fetch",
+    "bench:run": "pnpm --filter @goodhart/bench run run",
+    "bench:sample": "pnpm --filter @goodhart/bench run sample",
+    "bench:label": "pnpm --filter @goodhart/bench run label",
+    "bench:metrics": "pnpm --filter @goodhart/bench run metrics",
+    "bench:site": "pnpm --filter @goodhart/bench run site",
+    "bench:all": "pnpm --filter @goodhart/bench run all"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@goodhart/core": "workspace:*",
+    "@types/node": "22.20.7",
+    "@vitest/coverage-v8": "5.1.2",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

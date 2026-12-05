@@ -1,0 +1,22 @@
+// Public programmatic API of the `goodhart` package.
+export {
+  type AnalyzeOptions,
+  analyze,
+  type ChangeSource,
+  type Finding,
+  type FormatOptions,
+  formatReport,
+  GoodhartError,
+  type GoodhartErrorCode,
+  MemoryChangeSource,
+  type MemoryChangeSourceInit,
+  type RawChange,
+  type Report,
+  type ReportFormat,
+  type Revision,
+  RULES,
+  type Rule,
+  type Severity,
+  type UserConfig,
+  VERSION,
+} from '@goodhart/core';

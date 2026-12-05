@@ -1,0 +1,10 @@
+# Goodhart for the pre-commit framework. See docs/pre-commit.md and docs/decisions/003-pre-commit.md:
+# the hook runs the published npm package through npx, so it needs Node.js >= 22 on PATH.
+- id: goodhart
+  name: goodhart
+  description: Block commits that weaken tests, types, lint, coverage or CI.
+  entry: npx --yes goodhart@0 --staged
+  language: system
+  pass_filenames: false
+  always_run: true
+  stages: [pre-commit]

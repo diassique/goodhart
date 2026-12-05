@@ -1,0 +1,38 @@
+name: False positive
+description: Goodhart flagged a change that does not weaken a quality gate.
+labels: [false-positive]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Goodhart version
+      description: Output of `npx goodhart --version`
+    validations:
+      required: true
+  - type: input
+    id: rule
+    attributes:
+      label: Rule
+      placeholder: tests/expected-value-changed
+    validations:
+      required: true
+  - type: textarea
+    id: diff
+    attributes:
+      label: Diff fragment
+      description: The smallest before/after snippet that reproduces the finding (no secrets or private code).
+      render: diff
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why this is not a weakening
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true

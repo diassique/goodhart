@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/typecheck-loosened", "file": "setup.cfg", "line": 8, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

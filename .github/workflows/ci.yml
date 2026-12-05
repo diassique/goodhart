@@ -1,0 +1,46 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    name: check (${{ matrix.os }}, node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install pnpm
+        run: npm install -g pnpm@10.34.9
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Lint, typecheck and unit tests
+        run: pnpm check
+      - name: Build
+        run: pnpm build
+      - name: End-to-end tests
+        run: pnpm test:e2e
+      - name: Rule docs are up to date
+        run: node scripts/gen-rule-docs.ts --check
+      - name: Action bundle is up to date
+        run: node scripts/check-dist.ts
+      - name: Pack and run from the tarball
+        if: matrix.os != 'macos-latest'
+        shell: bash
+        run: |
+          cd packages/cli
+          cp ../../README.md ../../LICENSE .
+          npm pack --pack-destination ../../.pack
+          cd ../../.pack
+          npm init -y > /dev/null
+          npm install ./goodhart-*.tgz
+          npx goodhart --version

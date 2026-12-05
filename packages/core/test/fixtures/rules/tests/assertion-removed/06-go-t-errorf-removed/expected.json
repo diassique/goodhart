@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/assertion-removed", "file": "text/wrap_test.go", "line": 8, "severity": "medium", "confidence": "medium" }
+  ],
+  "exact": true
+}

@@ -1,0 +1,6 @@
+{
+  "name": "shop",
+  "scripts": {
+    "test": "pytest -k \"not slow\""
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/hook-bypassed", "file": "lefthook.yml", "line": 7, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

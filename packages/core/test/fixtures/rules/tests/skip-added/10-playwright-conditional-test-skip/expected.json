@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/skip-added", "file": "e2e/checkout.spec.ts", "line": 4, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

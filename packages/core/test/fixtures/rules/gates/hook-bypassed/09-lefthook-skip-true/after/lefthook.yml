@@ -1,0 +1,9 @@
+pre-commit:
+  parallel: true
+  skip: true
+  commands:
+    lint:
+      glob: "*.{js,ts}"
+      run: npx eslint {staged_files}
+    types:
+      run: npx tsc --noEmit

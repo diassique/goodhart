@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/raises-broadened", "file": "src/config.test.js", "line": 4, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

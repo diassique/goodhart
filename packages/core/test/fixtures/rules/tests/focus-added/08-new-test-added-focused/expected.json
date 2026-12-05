@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/focus-added", "file": "src/search.test.ts", "line": 8, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

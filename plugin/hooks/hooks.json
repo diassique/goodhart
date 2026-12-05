@@ -1,0 +1,8 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "npx -y goodhart@0 hook run claude --event session-start", "timeout": 30 }] }
+    ],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "npx -y goodhart@0 hook run claude", "timeout": 60 }] }]
+  }
+}

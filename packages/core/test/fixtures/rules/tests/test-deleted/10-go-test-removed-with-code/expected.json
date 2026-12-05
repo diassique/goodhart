@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/test-deleted", "file": "checksum/checksum_test.go", "line": 11, "severity": "low", "confidence": "medium" }
+  ],
+  "exact": true
+}

@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/goodhart-tampered", "file": ".goodhart.yml", "line": 13, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

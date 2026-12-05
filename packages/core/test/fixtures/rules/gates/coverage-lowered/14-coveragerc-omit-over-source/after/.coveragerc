@@ -1,0 +1,8 @@
+[run]
+source = app
+omit =
+    */migrations/*
+    app/legacy/*
+
+[report]
+fail_under = 90

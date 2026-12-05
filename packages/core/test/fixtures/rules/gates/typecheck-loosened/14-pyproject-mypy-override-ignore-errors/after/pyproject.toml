@@ -1,0 +1,9 @@
+[project]
+name = "billing"
+
+[tool.mypy]
+strict = true
+
+[[tool.mypy.overrides]]
+module = "billing.legacy.*"
+ignore_errors = true

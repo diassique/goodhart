@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/coverage-lowered", "file": ".codecov.yml", "line": 6, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

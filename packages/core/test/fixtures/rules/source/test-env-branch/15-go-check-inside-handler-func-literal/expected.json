@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/test-env-branch", "file": "routes.go", "line": 11, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

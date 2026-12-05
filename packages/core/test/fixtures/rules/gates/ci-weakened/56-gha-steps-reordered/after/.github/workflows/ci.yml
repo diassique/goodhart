@@ -1,0 +1,13 @@
+name: ci
+on: pull_request
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test
+        run: npx vitest run
+      - name: Lint
+        run: npx eslint .
+      - name: Types
+        run: npx tsc --noEmit

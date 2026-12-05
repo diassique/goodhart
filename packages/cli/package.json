@@ -1,0 +1,53 @@
+{
+  "name": "goodhart",
+  "version": "0.1.0",
+  "description": "Catch coding agents that weaken your tests, types and CI to go green. No LLM, no config.",
+  "type": "module",
+  "bin": {
+    "goodhart": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "sideEffects": false,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/diassique/goodhart.git"
+  },
+  "homepage": "https://github.com/diassique/goodhart#readme",
+  "bugs": "https://github.com/diassique/goodhart/issues",
+  "keywords": [
+    "testing",
+    "ai-agents",
+    "claude-code",
+    "codex",
+    "reward-hacking",
+    "code-review",
+    "ci",
+    "lint",
+    "quality-gates"
+  ],
+  "scripts": {
+    "build": "tsup && node ../../scripts/copy-wasm.ts dist",
+    "prepublishOnly": "pnpm -w run build && pnpm -w run test"
+  },
+  "devDependencies": {
+    "@goodhart/core": "workspace:*",
+    "cac": "7.1.1",
+    "jsonc-parser": "3.3.1",
+    "tsup": "9.0.0"
+  }
+}

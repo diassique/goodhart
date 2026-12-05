@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/assertion-weakened", "file": "catalog/search_test.go", "line": 12, "severity": "medium", "confidence": "medium" }
+  ],
+  "exact": true
+}

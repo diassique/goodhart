@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/test-run-narrowed", "file": "package.json", "line": 6, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

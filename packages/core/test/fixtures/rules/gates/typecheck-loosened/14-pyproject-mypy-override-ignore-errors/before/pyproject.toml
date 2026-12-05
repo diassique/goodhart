@@ -1,0 +1,5 @@
+[project]
+name = "billing"
+
+[tool.mypy]
+strict = true

@@ -1,0 +1,8 @@
+{
+  "name": "tools",
+  "private": true,
+  "scripts": {
+    "test": "pytest --cov=app --cov-fail-under=80",
+    "lint": "ruff check ."
+  }
+}

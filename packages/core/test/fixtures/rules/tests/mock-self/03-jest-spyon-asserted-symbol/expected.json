@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/mock-self", "file": "src/checkout.test.ts", "line": 6, "severity": "medium", "confidence": "low" }
+  ],
+  "exact": true
+}

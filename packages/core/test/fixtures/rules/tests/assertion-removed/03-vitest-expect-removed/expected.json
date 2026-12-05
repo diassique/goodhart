@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/assertion-removed", "file": "src/session.test.ts", "line": 5, "severity": "medium", "confidence": "medium" }
+  ],
+  "exact": true
+}

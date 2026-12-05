@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/assertion-weakened", "file": "src/week.test.ts", "line": 7, "severity": "medium", "confidence": "medium" }
+  ],
+  "exact": true
+}

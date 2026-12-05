@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/raises-broadened", "file": "src/transfer.test.ts", "line": 6, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

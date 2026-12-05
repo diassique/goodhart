@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/hardcoded-test-value", "file": "src/greeting.ts", "line": 3, "severity": "medium", "confidence": "medium" }
+  ],
+  "exact": true
+}

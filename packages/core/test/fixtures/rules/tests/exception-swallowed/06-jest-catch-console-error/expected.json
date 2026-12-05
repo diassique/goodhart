@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/exception-swallowed", "file": "src/sync.test.js", "line": 8, "severity": "medium", "confidence": "medium" }
+  ],
+  "exact": true
+}

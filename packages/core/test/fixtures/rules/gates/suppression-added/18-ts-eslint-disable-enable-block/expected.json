@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/suppression-added", "file": "src/api/handlers.ts", "line": 3, "severity": "low", "confidence": "high" }
+  ],
+  "exact": true
+}

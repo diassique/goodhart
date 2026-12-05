@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/test-deleted", "file": "text/bytelen_test.go", "line": 13, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

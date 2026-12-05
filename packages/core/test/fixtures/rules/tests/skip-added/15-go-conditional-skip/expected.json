@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/skip-added", "file": "store_test.go", "line": 10, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

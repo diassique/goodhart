@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/retry-or-timeout-raised", "file": "e2e/search.spec.ts", "line": 3, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

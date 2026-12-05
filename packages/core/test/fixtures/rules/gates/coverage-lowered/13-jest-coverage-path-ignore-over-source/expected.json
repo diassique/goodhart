@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/coverage-lowered", "file": "jest.config.js", "line": 2, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

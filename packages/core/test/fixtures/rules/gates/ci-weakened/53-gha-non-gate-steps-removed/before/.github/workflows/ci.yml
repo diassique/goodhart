@@ -1,0 +1,16 @@
+name: release
+on:
+  push:
+    branches: [main]
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Deploy
+        run: ./scripts/deploy.sh production
+      - name: Test
+        run: npm test

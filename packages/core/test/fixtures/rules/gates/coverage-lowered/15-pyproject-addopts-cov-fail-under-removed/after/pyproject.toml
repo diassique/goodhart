@@ -1,0 +1,6 @@
+[project]
+name = "billing"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=billing"

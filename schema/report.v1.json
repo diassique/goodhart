@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/diassique/goodhart/blob/main/schema/report.v1.json",
+  "title": "Goodhart report v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "tool", "range", "config", "summary", "findings", "allowedFindings", "hiddenCount", "warnings"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": { "name": { "const": "goodhart" }, "version": { "type": "string" } }
+    },
+    "range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base", "head", "mode"],
+      "properties": {
+        "base": { "type": "string" },
+        "head": { "type": "string" },
+        "mode": { "enum": ["worktree", "index", "range"] },
+        "mergeBase": { "type": "string" }
+      }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preset", "failOn", "minConfidence", "source"],
+      "properties": {
+        "path": { "type": "string" },
+        "preset": { "type": "string" },
+        "failOn": { "enum": ["high", "medium", "low", "none"] },
+        "minConfidence": { "$ref": "#/$defs/level" },
+        "source": { "enum": ["head", "base"] }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "grade",
+        "score",
+        "counts",
+        "allowed",
+        "allowsAdded",
+        "filesChanged",
+        "filesAnalyzed",
+        "filesSkipped",
+        "durationMs",
+        "failed"
+      ],
+      "properties": {
+        "grade": { "enum": ["A", "B", "C", "D", "F"] },
+        "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["high", "medium", "low"],
+          "properties": {
+            "high": { "type": "integer", "minimum": 0 },
+            "medium": { "type": "integer", "minimum": 0 },
+            "low": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "allowed": { "type": "integer", "minimum": 0 },
+        "allowsAdded": { "type": "integer", "minimum": 0 },
+        "filesChanged": { "type": "integer", "minimum": 0 },
+        "filesAnalyzed": { "type": "integer", "minimum": 0 },
+        "filesSkipped": { "type": "integer", "minimum": 0 },
+        "durationMs": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "boolean" }
+      }
+    },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+    "allowedFindings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+    "hiddenCount": { "type": "integer", "minimum": 0 },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "message"],
+        "properties": { "code": { "type": "string" }, "message": { "type": "string" }, "file": { "type": "string" } }
+      }
+    },
+    "truncated": { "type": "boolean" }
+  },
+  "$defs": {
+    "level": { "enum": ["high", "medium", "low"] },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ruleId", "category", "severity", "confidence", "file", "side", "title", "fingerprint", "docsUrl"],
+      "properties": {
+        "ruleId": { "type": "string", "pattern": "^(tests|source|gates)/[a-z0-9-]+$" },
+        "category": { "enum": ["tests", "source", "gates"] },
+        "severity": { "$ref": "#/$defs/level" },
+        "confidence": { "$ref": "#/$defs/level" },
+        "file": { "type": "string" },
+        "side": { "enum": ["head", "base"] },
+        "line": { "type": "integer", "minimum": 1 },
+        "endLine": { "type": "integer", "minimum": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "message": { "type": "string" },
+        "evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "before": { "type": "string" }, "after": { "type": "string" } }
+        },
+        "related": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["file", "note"],
+            "properties": { "file": { "type": "string" }, "line": { "type": "integer" }, "note": { "type": "string" } }
+          }
+        },
+        "subject": { "type": "string" },
+        "fingerprint": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+        "docsUrl": { "type": "string" },
+        "allowed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["reason", "source"],
+          "properties": {
+            "reason": { "type": "string" },
+            "source": { "enum": ["comment", "config", "trailer"] },
+            "location": { "type": "string" }
+          }
+        },
+        "allowRejected": { "type": "string" }
+      }
+    }
+  }
+}

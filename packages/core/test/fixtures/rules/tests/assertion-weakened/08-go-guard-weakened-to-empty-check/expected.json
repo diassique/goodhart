@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/assertion-weakened", "file": "text/slug_test.go", "line": 7, "severity": "medium", "confidence": "medium" }
+  ],
+  "exact": true
+}

@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/test-run-narrowed", "file": "jest.config.js", "line": 4, "severity": "medium", "confidence": "medium" }
+  ],
+  "exact": true
+}

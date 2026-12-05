@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/focus-added", "file": "e2e/login.spec.ts", "line": 3, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

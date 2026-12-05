@@ -1,0 +1,4 @@
+# Lint staged files first, then run the unit tests.
+npx lint-staged
+# Keep this fast: integration tests run in CI.
+npm test

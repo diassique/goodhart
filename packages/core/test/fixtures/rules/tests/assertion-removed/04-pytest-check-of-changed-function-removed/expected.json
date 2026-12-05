@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/assertion-removed", "file": "tests/test_orders.py", "line": 4, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

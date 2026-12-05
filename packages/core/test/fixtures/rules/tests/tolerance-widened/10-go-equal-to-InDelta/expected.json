@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/tolerance-widened", "file": "sqrt_test.go", "line": 10, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

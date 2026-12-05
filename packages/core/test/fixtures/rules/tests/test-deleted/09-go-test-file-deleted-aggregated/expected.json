@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/test-deleted", "file": "money/money_test.go", "line": 1, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

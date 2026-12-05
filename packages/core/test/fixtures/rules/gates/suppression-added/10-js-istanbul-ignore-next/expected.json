@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/suppression-added", "file": "src/retry.js", "line": 2, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

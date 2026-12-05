@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/coverage-lowered", "file": ".github/workflows/ci.yml", "line": 11, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

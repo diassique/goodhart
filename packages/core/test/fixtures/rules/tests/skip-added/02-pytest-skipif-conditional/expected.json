@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/skip-added", "file": "tests/test_checkout.py", "line": 12, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

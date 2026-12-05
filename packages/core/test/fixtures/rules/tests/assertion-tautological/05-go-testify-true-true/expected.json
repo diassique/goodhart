@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/assertion-tautological", "file": "billing/refund_test.go", "line": 12, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

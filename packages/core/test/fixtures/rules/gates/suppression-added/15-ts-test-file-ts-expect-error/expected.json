@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/suppression-added", "file": "src/__tests__/parser.test.ts", "line": 6, "severity": "low", "confidence": "high" }
+  ],
+  "exact": true
+}

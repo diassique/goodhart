@@ -1,0 +1,19 @@
+{
+  "name": "@goodhart/bench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "fetch": "node src/fetch.ts",
+    "run": "node src/run.ts",
+    "sample": "node src/sample.ts",
+    "label": "node src/label.ts",
+    "metrics": "node src/metrics.ts",
+    "site": "node src/site.ts",
+    "all": "node src/all.ts"
+  },
+  "dependencies": {
+    "@goodhart/core": "workspace:*"
+  }
+}

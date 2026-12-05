@@ -1,0 +1,11 @@
+{
+  "name": "goodhart",
+  "displayName": "Goodhart",
+  "version": "0.1.0",
+  "description": "Stops coding agents from finishing while tests, types, lint or CI are weakened. No LLM, runs locally.",
+  "author": { "name": "Dias Mukash", "url": "https://github.com/diassique" },
+  "homepage": "https://github.com/diassique/goodhart",
+  "repository": "https://github.com/diassique/goodhart",
+  "license": "Apache-2.0",
+  "keywords": ["testing", "quality", "reward-hacking", "ci"]
+}

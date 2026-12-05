@@ -1,0 +1,44 @@
+name: Goodhart
+description: Flag pull request changes that weaken tests, types, lint, coverage and CI. No LLM.
+author: diassique
+branding:
+  icon: shield
+  color: red
+inputs:
+  base:
+    description: Base ref or SHA. Defaults to the pull request base SHA.
+    required: false
+  fail-on:
+    description: high | medium | low | none
+    default: high
+  comment:
+    description: "true | false | always — post a sticky PR comment (always = even when there are no findings)"
+    default: "true"
+  annotations:
+    description: Emit line annotations
+    default: "true"
+  sarif-file:
+    description: Also write a SARIF report to this path
+    required: false
+  config:
+    description: Path to .goodhart.yml
+    required: false
+  github-token:
+    description: Token used to post the PR comment
+    default: ${{ github.token }}
+outputs:
+  grade:
+    description: "A–F"
+  score:
+    description: "0–100"
+  high:
+    description: Number of high findings
+  medium:
+    description: Number of medium findings
+  low:
+    description: Number of low findings
+  report-path:
+    description: Path to the JSON report
+runs:
+  using: node24
+  main: packages/action/dist/index.js

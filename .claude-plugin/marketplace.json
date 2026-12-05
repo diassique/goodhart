@@ -1,0 +1,8 @@
+{
+  "name": "goodhart",
+  "owner": { "name": "Goodhart", "url": "https://github.com/diassique" },
+  "description": "Catch coding agents that weaken your tests, types and CI.",
+  "plugins": [
+    { "name": "goodhart", "source": "./plugin", "description": "Blocks the agent from finishing while quality gates are weakened." }
+  ]
+}

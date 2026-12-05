@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/typecheck-loosened", "file": "jsconfig.json", "line": 3, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

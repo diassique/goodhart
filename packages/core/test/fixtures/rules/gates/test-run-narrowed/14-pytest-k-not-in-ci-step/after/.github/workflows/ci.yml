@@ -1,0 +1,10 @@
+name: ci
+on: pull_request
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: pip install -e .[test]
+      - name: Run tests
+        run: pytest -q -k "not slow and not payments"

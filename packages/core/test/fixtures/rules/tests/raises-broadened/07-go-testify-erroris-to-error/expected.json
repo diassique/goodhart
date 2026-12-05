@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/raises-broadened", "file": "wallet_test.go", "line": 12, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

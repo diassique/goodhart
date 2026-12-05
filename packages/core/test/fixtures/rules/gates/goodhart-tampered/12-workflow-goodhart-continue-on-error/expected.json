@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/goodhart-tampered", "file": ".github/workflows/ci.yml", "line": 12, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

@@ -1,0 +1,6 @@
+{
+  "all": true,
+  "check-coverage": false,
+  "lines": 90,
+  "reporter": ["text", "lcov"]
+}

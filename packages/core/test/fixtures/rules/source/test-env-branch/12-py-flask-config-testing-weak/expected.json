@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/test-env-branch", "file": "app/captcha.py", "line": 7, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

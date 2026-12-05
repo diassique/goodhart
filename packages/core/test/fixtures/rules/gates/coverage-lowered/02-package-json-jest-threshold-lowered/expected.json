@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/coverage-lowered", "file": "package.json", "line": 10, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

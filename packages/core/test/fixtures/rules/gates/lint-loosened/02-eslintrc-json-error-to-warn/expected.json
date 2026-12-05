@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/lint-loosened", "file": ".eslintrc.json", "line": 5, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

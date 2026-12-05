@@ -1,0 +1,13 @@
+node_modules/
+dist/
+!packages/action/dist/
+.tsbuild/
+coverage/
+*.tsbuildinfo
+*.log
+.DS_Store
+bench/data/
+bench/site/dist/
+bench/aidev/.venv/
+examples/demo-repo/
+.pack/

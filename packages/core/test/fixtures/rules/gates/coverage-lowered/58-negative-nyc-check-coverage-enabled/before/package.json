@@ -1,0 +1,7 @@
+{
+  "name": "lib",
+  "nyc": {
+    "check-coverage": false,
+    "lines": 70
+  }
+}

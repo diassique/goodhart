@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/skip-added", "file": "src/search.test.ts", "line": 8, "severity": "low", "confidence": "high" }
+  ],
+  "exact": true
+}

@@ -1,0 +1,11 @@
+{
+  "name": "web",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "vite build --sourcemap",
+    "test": "vitest run",
+    "lint": "eslint .",
+    "preview": "vite preview"
+  }
+}

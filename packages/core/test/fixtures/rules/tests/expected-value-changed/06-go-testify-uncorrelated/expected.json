@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/expected-value-changed", "file": "slug_test.go", "line": 10, "severity": "low", "confidence": "medium" }
+  ],
+  "exact": true
+}

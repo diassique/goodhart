@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/hardcoded-test-value", "file": "app/text.py", "line": 5, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

@@ -1,0 +1,10 @@
+{
+  "name": "web",
+  "version": "1.0.0",
+  "eslintConfig": {
+    "extends": ["eslint:recommended"],
+    "rules": {
+      "no-console": "error"
+    }
+  }
+}

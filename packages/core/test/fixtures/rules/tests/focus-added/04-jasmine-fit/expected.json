@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/focus-added", "file": "spec/money.spec.js", "line": 4, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

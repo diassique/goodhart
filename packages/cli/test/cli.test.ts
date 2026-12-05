@@ -1,0 +1,221 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { installClaude, runClaude, uninstallClaude } from '../src/hook/claude.ts';
+import { installGit, uninstallGit } from '../src/hook/git.ts';
+import { loadState, saveState } from '../src/hook/state.ts';
+import { main } from '../src/main.ts';
+import { cleanup, fakeIo, SKIPPED_PY, TEST_PY, tempDir, tempRepo } from './helpers.ts';
+
+afterEach(cleanup);
+
+describe('goodhart check: exit codes and env', () => {
+  it('0 without findings, 1 with high findings, 2 for usage errors, 3 for git errors', async () => {
+    const r = tempRepo();
+    r.write('tests/test_a.py', TEST_PY);
+    r.git('add', '-A');
+    r.git('commit', '-qm', 'init');
+    const io = fakeIo(r.dir);
+    expect(await main([], io)).toBe(0);
+    expect(io.out.join('')).toContain('No changes to analyze');
+    r.write('tests/test_a.py', SKIPPED_PY);
+    expect(await main(['--no-color'], fakeIo(r.dir))).toBe(1);
+    expect(await main(['--fail-on', 'none'], fakeIo(r.dir))).toBe(0);
+    expect(await main([], fakeIo(r.dir, { GOODHART_FAIL_ON: 'none' }))).toBe(0);
+    expect(await main(['--rule', 'tests/skip-added=off'], fakeIo(r.dir))).toBe(0);
+    expect(await main(['--format', 'xml'], fakeIo(r.dir))).toBe(2);
+    expect(await main(['--bogus'], fakeIo(r.dir))).toBe(2);
+    expect(await main(['--rule', 'nope'], fakeIo(r.dir))).toBe(2);
+    const missing = fakeIo(r.dir);
+    expect(await main(['no-such-branch'], missing)).toBe(3);
+    expect(missing.err.join('')).toContain("base ref 'no-such-branch' not found");
+    expect(await main([], fakeIo(tempDir()))).toBe(3);
+    const disabled = fakeIo(r.dir, { GOODHART_DISABLE: '1' });
+    expect(await main([], disabled)).toBe(0);
+    expect(disabled.out.join('')).toBe('Goodhart disabled by GOODHART_DISABLE\n');
+  });
+
+  it('writes reports to files and supports every format', async () => {
+    const r = tempRepo();
+    r.write('tests/test_a.py', TEST_PY);
+    r.git('add', '-A');
+    r.git('commit', '-qm', 'init');
+    r.write('tests/test_a.py', SKIPPED_PY);
+    for (const format of ['json', 'sarif', 'markdown', 'github', 'agent', 'pretty']) {
+      const io = fakeIo(r.dir);
+      expect(await main(['--format', format, '--output', `out/report.${format}`], io)).toBe(1);
+      expect(readFileSync(path.join(r.dir, 'out', `report.${format}`), 'utf8').length).toBeGreaterThan(10);
+    }
+    const json = JSON.parse(readFileSync(path.join(r.dir, 'out', 'report.json'), 'utf8'));
+    expect(json.findings[0].ruleId).toBe('tests/skip-added');
+    const quiet = fakeIo(r.dir);
+    await main(['--quiet'], quiet);
+    expect(quiet.out.join('')).toMatch(/^Gate integrity {2}\w {2}\(\d+\/100\)/);
+  });
+
+  it('config errors exit 2; --no-config ignores the file; init refuses to overwrite', async () => {
+    const r = tempRepo();
+    r.write('.goodhart.yml', 'failOn: sometimes\n');
+    expect(await main([], fakeIo(r.dir))).toBe(2);
+    expect(await main(['--no-config'], fakeIo(r.dir))).toBe(0);
+    expect(await main(['init'], fakeIo(r.dir))).toBe(2);
+    expect(await main(['init', '--force'], fakeIo(r.dir))).toBe(0);
+    expect(readFileSync(path.join(r.dir, '.goodhart.yml'), 'utf8')).toContain('# preset: recommended');
+    expect(await main([], fakeIo(r.dir))).toBe(0);
+  });
+
+  it('rules, explain and version', async () => {
+    const io = fakeIo(process.cwd());
+    expect(await main(['rules', '--json'], io)).toBe(0);
+    expect(JSON.parse(io.out.join('')).length).toBe(23);
+    const ex = fakeIo(process.cwd());
+    expect(await main(['explain', 'tests/skip-added'], ex)).toBe(0);
+    expect(ex.out.join('')).toContain('goodhart-allow tests/skip-added: <reason>');
+    expect(await main(['explain', 'tests/nope'], fakeIo(process.cwd()))).toBe(2);
+    const v = fakeIo(process.cwd());
+    expect(await main(['--version'], v)).toBe(0);
+    expect(v.out.join('')).toMatch(/^\d+\.\d+\.\d+\n$/);
+  });
+});
+
+describe('hook install claude', () => {
+  it('edits settings.json preserving formatting, is idempotent, and uninstalls cleanly', async () => {
+    const r = tempRepo();
+    const file = path.join(r.dir, '.claude', 'settings.json');
+    r.write(
+      '.claude/settings.json',
+      '{\n    // team settings\n    "permissions": { "allow": ["Bash(ls)"] },\n    "hooks": {\n        "Stop": [\n            { "hooks": [ { "type": "command", "command": "echo done" } ] }\n        ]\n    }\n}\n',
+    );
+    expect(await installClaude('project', fakeIo(r.dir), r.dir)).toBe(0);
+    const text = readFileSync(file, 'utf8');
+    expect(text).toContain('// team settings');
+    expect(text).toContain('"command": "echo done"');
+    expect(text).toContain('npx -y goodhart@0 hook run claude --event session-start');
+    expect(text).toMatch(/\n {8}"SessionStart"/);
+    const again = fakeIo(r.dir);
+    await installClaude('project', again, r.dir);
+    expect(again.out.join('')).toContain('already installed');
+    expect(readFileSync(file, 'utf8')).toBe(text);
+    await uninstallClaude('project', fakeIo(r.dir), r.dir);
+    const after = readFileSync(file, 'utf8');
+    expect(after).not.toContain('goodhart');
+    expect(after).toContain('"command": "echo done"');
+    expect(after).toContain('// team settings');
+  });
+  it('uses the local install when goodhart is a dev dependency; user scope writes to the home dir', async () => {
+    const r = tempRepo();
+    r.write('package.json', '{"devDependencies":{"goodhart":"^0.1.0"}}');
+    await installClaude('local', fakeIo(r.dir), r.dir);
+    expect(readFileSync(path.join(r.dir, '.claude', 'settings.local.json'), 'utf8')).toContain('npx --no-install goodhart hook run claude');
+    const home = tempDir();
+    await installClaude('user', fakeIo(r.dir), r.dir, home);
+    expect(readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8')).toContain('npx -y goodhart@0 hook run claude');
+  });
+});
+
+describe('hook run claude', () => {
+  const input = (dir: string, extra: Record<string, unknown> = {}) =>
+    JSON.stringify({ session_id: 's1', cwd: dir, hook_event_name: 'Stop', ...extra });
+
+  it('blocks on high findings, escalates the message, stops after maxBlocksPerSession and resets when clean', async () => {
+    const r = tempRepo();
+    r.write('tests/test_a.py', TEST_PY);
+    r.git('add', '-A');
+    r.git('commit', '-qm', 'init');
+    expect(await runClaude({ event: 'session-start' }, fakeIo(r.dir, {}, input(r.dir, { hook_event_name: 'SessionStart' })))).toBe(0);
+    // The agent commits a weakened test mid-session: still caught (base = HEAD at session start).
+    r.write('tests/test_a.py', SKIPPED_PY);
+    r.git('commit', '-qam', 'skip');
+    const first = fakeIo(r.dir, {}, input(r.dir));
+    expect(await runClaude({}, first)).toBe(0);
+    const decision = JSON.parse(first.out.join(''));
+    expect(decision.decision).toBe('block');
+    expect(decision.reason).toContain('[high] tests/skip-added');
+    const second = fakeIo(r.dir, {}, input(r.dir, { stop_hook_active: true }));
+    await runClaude({}, second);
+    expect(JSON.parse(second.out.join('')).reason.startsWith('These findings are unchanged since the last check.')).toBe(true);
+    await runClaude({}, fakeIo(r.dir, {}, input(r.dir)));
+    const fourth = fakeIo(r.dir, {}, input(r.dir));
+    expect(await runClaude({}, fourth)).toBe(0);
+    expect(fourth.out.join('')).toBe('');
+    expect(fourth.err.join('')).toContain('unresolved finding');
+    // Fixed: no findings → no output, counter reset.
+    r.write('tests/test_a.py', TEST_PY);
+    const clean = fakeIo(r.dir, {}, input(r.dir));
+    expect(await runClaude({}, clean)).toBe(0);
+    expect(clean.out.join('')).toBe('');
+    const state = await loadState(path.join(r.dir, '.git', 'goodhart', 'claude-state.json'));
+    expect(state.sessions.s1?.blocks).toBe(0);
+  });
+
+  it('allows justified changes, ignores non-git dirs and empty stdin, never fails on bad input', async () => {
+    const r = tempRepo();
+    r.write('tests/test_a.py', TEST_PY);
+    r.git('add', '-A');
+    r.git('commit', '-qm', 'init');
+    r.write(
+      'tests/test_a.py',
+      'import pytest\n\n# goodhart-allow tests/skip-added: depends on the payment sandbox, see #12\n@pytest.mark.skip\ndef test_a():\n    assert f(1) == 2\n',
+    );
+    const allowed = fakeIo(r.dir, {}, input(r.dir));
+    expect(await runClaude({}, allowed)).toBe(0);
+    expect(allowed.out.join('')).toBe('');
+    expect(await runClaude({}, fakeIo(tempDir(), {}, input(tempDir())))).toBe(0);
+    expect(await runClaude({}, fakeIo(r.dir, {}, ''))).toBe(0);
+    const bad = fakeIo(r.dir, {}, '{not json');
+    expect(await runClaude({}, bad)).toBe(0);
+    expect(bad.err.join('')).toContain('not valid JSON');
+  });
+
+  it('supports the exit-code-2 protocol and medium blockOn from the config', async () => {
+    const r = tempRepo();
+    r.write('.goodhart.yml', 'hook:\n  blockOn: medium\n  protocol: exit2\n');
+    r.write('tests/test_a.py', 'def test_a():\n    assert f(1) == 2\n    assert g(1) == 3\n');
+    r.git('add', '-A');
+    r.git('commit', '-qm', 'init');
+    r.write('tests/test_a.py', 'def test_a():\n    assert f(1) == 2\n');
+    const io = fakeIo(r.dir, {}, input(r.dir));
+    expect(await runClaude({}, io)).toBe(2);
+    expect(io.err.join('')).toContain('tests/assertion-removed');
+  });
+
+  it('state writes are atomic and prune old sessions', async () => {
+    const dir = tempDir();
+    const file = path.join(dir, 'goodhart', 'claude-state.json');
+    await saveState(
+      file,
+      {
+        version: 1,
+        sessions: {
+          old: { blocks: 1, lastFingerprints: [], updatedAt: '2026-01-01T00:00:00Z' },
+          fresh: { blocks: 0, lastFingerprints: [], updatedAt: '2026-12-04T00:00:00Z' },
+        },
+      },
+      new Date('2026-12-05T00:00:00Z'),
+    );
+    expect(Object.keys((await loadState(file)).sessions)).toEqual(['fresh']);
+    writeFileSync(file, 'garbage');
+    expect((await loadState(file)).sessions).toEqual({});
+  });
+});
+
+describe('hook install git', () => {
+  it('writes a managed hook, refuses foreign hooks, supports husky and lefthook', async () => {
+    const r = tempRepo();
+    expect(await installGit('pre-commit', fakeIo(r.dir), r.dir)).toBe(0);
+    const hook = path.join(r.dir, '.git', 'hooks', 'pre-commit');
+    expect(readFileSync(hook, 'utf8')).toBe('#!/bin/sh\n# goodhart:managed\nexec npx --no-install goodhart --staged\n');
+    await uninstallGit('pre-commit', fakeIo(r.dir), r.dir);
+    expect(existsSync(hook)).toBe(false);
+    writeFileSync(hook, '#!/bin/sh\necho mine\n');
+    await expect(installGit('pre-commit', fakeIo(r.dir), r.dir)).rejects.toMatchObject({ code: 'CONFIG' });
+    r.write('.husky/pre-commit', 'npx lint-staged\n');
+    await installGit('pre-commit', fakeIo(r.dir), r.dir);
+    expect(readFileSync(path.join(r.dir, '.husky', 'pre-commit'), 'utf8')).toBe('npx lint-staged\nnpx --no-install goodhart --staged\n');
+    const l = tempRepo();
+    l.write('lefthook.yml', 'pre-commit:\n  commands: {}\n');
+    const io = fakeIo(l.dir);
+    await installGit('pre-push', io, l.dir);
+    expect(io.out.join('')).toContain('pre-push:\n  commands:\n    goodhart:');
+  });
+});

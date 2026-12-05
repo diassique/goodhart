@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/ci-weakened", "file": "tox.ini", "line": 7, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/test-hollowed", "file": "src/round.test.ts", "line": 5, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

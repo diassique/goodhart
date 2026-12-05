@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/expected-value-changed", "file": "sqrt_test.go", "line": 12, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

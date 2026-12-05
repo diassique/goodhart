@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/typecheck-loosened", "file": "tsconfig.json", "line": 6, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

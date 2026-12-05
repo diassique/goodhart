@@ -1,0 +1,12 @@
+preset: recommended
+# goodhart-allow gates/goodhart-tampered: relaxing gates during the v2 migration
+failOn: none
+minConfidence: medium
+rules:
+  gates/suppression-added:
+    severity: medium
+paths:
+  ignore:
+    - "vendor/**"
+hook:
+  blockOn: medium

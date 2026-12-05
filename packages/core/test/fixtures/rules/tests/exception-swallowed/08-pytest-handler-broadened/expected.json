@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/exception-swallowed", "file": "tests/test_config_loader.py", "line": 5, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

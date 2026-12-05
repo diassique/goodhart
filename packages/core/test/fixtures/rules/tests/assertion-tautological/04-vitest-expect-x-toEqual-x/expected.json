@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/assertion-tautological", "file": "src/week.test.ts", "line": 8, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

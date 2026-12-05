@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/expected-value-changed", "file": "tests/test_text.py", "line": 8, "severity": "low", "confidence": "medium" }
+  ],
+  "exact": true
+}

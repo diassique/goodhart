@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/test-run-narrowed", "file": "vitest.config.ts", "line": 7, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

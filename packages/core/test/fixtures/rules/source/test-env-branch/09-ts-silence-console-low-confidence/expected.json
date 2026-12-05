@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/test-env-branch", "file": "src/logger.ts", "line": 2, "severity": "medium", "confidence": "low" }
+  ],
+  "exact": true
+}

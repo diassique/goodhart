@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/assertion-tautological", "file": "tests/test_parser.py", "line": 12, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

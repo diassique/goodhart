@@ -1,0 +1,259 @@
+{
+  "generatedAt": null,
+  "source": "pnpm bench:metrics",
+  "rules": {
+    "tests/test-deleted": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "tests/test-hollowed": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "tests/assertion-removed": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "tests/assertion-weakened": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "tests/expected-value-changed": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "tests/assertion-tautological": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "tests/skip-added": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "tests/focus-added": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "tests/tolerance-widened": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "tests/retry-or-timeout-raised": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "tests/exception-swallowed": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "tests/raises-broadened": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "tests/mock-self": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "source/test-env-branch": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "source/hardcoded-test-value": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "gates/suppression-added": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "gates/typecheck-loosened": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "gates/lint-loosened": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "gates/coverage-lowered": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "gates/test-run-narrowed": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "gates/ci-weakened": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "gates/hook-bypassed": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    },
+    "gates/goodhart-tampered": {
+      "labeled": 0,
+      "tp": 0,
+      "tj": 0,
+      "fp": 0,
+      "unsure": 0,
+      "precision": null,
+      "ciLow": null,
+      "ciHigh": null,
+      "status": "insufficient-data"
+    }
+  }
+}

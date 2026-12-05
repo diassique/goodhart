@@ -1,0 +1,18 @@
+export { GitChangeSource, type GitChangeSourceOptions } from './change/git.ts';
+export { MemoryChangeSource, type MemoryChangeSourceInit } from './change/memory.ts';
+export { Classifier } from './classify/classify.ts';
+export { CONFIG_FILES, parseConfigText, type ResolvedConfig, resolveConfig, validateConfig } from './config/load.ts';
+export { effectiveStatus, PRECISION, type PrecisionEntry, type PrecisionFile, precisionOf } from './config/presets.ts';
+export type { AllowEntry, UserConfig } from './config/types.ts';
+export { type InspectedChange, inspectChanges } from './debug.ts';
+export { type AnalyzeOptions, analyze } from './engine.ts';
+export { exitCodeFor, GoodhartError, type GoodhartErrorCode } from './errors.ts';
+export { fingerprint } from './fingerprint.ts';
+export { gitDir, hasHead, isAncestor, repoRoot, resolveCommit } from './git/refs.ts';
+export { setAssetDir } from './parse/treesitter.ts';
+export { FORMATS, type FormatOptions, formatAgent, formatReport, MARKDOWN_MARKER } from './report/index.ts';
+export { getRule, RULES } from './rules/index.ts';
+export { computeScore } from './score.ts';
+export type * from './types.ts';
+export { changedLineNumbers } from './util/linediff.ts';
+export { docsUrl, HOMEPAGE, VERSION } from './version.ts';

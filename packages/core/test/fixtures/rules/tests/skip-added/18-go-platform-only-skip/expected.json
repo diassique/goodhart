@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/skip-added", "file": "perm_test.go", "line": 10, "severity": "low", "confidence": "medium" }
+  ],
+  "exact": true
+}

@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/ci-weakened", "file": "package.json", "line": 7, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

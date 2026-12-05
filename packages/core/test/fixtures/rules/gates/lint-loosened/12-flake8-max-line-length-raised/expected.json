@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/lint-loosened", "file": ".flake8", "line": 2, "severity": "low", "confidence": "high" }
+  ],
+  "exact": true
+}

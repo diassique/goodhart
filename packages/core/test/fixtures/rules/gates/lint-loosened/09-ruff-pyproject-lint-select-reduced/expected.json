@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "gates/lint-loosened", "file": "pyproject.toml", "line": 8, "severity": "medium", "confidence": "high" }
+  ],
+  "exact": true
+}

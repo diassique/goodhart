@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/mock-self", "file": "src/billing/billing.service.spec.ts", "line": 3, "severity": "medium", "confidence": "low" }
+  ],
+  "exact": true
+}

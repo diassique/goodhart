@@ -1,0 +1,15 @@
+name: ci
+on: pull_request
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: npm ci
+      - run: npm test
+      - name: Goodhart
+        uses: diassique/goodhart@v0
+        with:
+          fail-on: none
