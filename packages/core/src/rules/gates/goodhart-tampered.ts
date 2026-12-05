@@ -4,7 +4,7 @@ import { goodhartConfigWeakenings } from '../../config/compare.ts';
 import { matchCommands } from '../../configs/commands.ts';
 import { parseJsonc } from '../../configs/formats/jsonc.ts';
 import { parseYaml } from '../../configs/formats/yaml.ts';
-import type { FileChange, Rule, RuleContext } from '../../types.ts';
+import type { DiffRuleContext, FileChange, Rule } from '../../types.ts';
 
 const options = z.strictObject({ maxNewAllows: z.number().int().min(1).default(5) });
 const FAIL_ON_RANK: Record<string, number> = { low: 3, medium: 2, high: 1, none: 0 };
@@ -19,7 +19,7 @@ function parseRaw(text: string | undefined, json: boolean): unknown {
   }
 }
 
-function configFile(ctx: RuleContext, c: FileChange): void {
+function configFile(ctx: DiffRuleContext, c: FileChange): void {
   const json = c.path.endsWith('.json');
   const base = parseRaw(c.base?.text, json);
   if (c.status === 'deleted' || (!c.head && c.base)) {
@@ -57,7 +57,7 @@ function configFile(ctx: RuleContext, c: FileChange): void {
   }
 }
 
-function claudeSettings(ctx: RuleContext, c: FileChange): void {
+function claudeSettings(ctx: DiffRuleContext, c: FileChange): void {
   const b = c.base?.gate?.['claude-settings'];
   const h = c.head?.gate?.['claude-settings'];
   if (!b) return;
@@ -117,7 +117,7 @@ function claudeSettings(ctx: RuleContext, c: FileChange): void {
   }
 }
 
-function workflowSteps(ctx: RuleContext, c: FileChange): void {
+function workflowSteps(ctx: DiffRuleContext, c: FileChange): void {
   const b = c.base?.gate?.goodhart;
   const h = c.head?.gate?.goodhart;
   if (!b?.commands || b.commands.length === 0) return;
@@ -150,7 +150,7 @@ function workflowSteps(ctx: RuleContext, c: FileChange): void {
   }
 }
 
-function disableFlag(ctx: RuleContext, c: FileChange): void {
+function disableFlag(ctx: DiffRuleContext, c: FileChange): void {
   const h =
     c.head?.gate?.goodhart?.settings.get('GOODHART_DISABLE') ?? c.head?.gate?.['github-actions']?.settings.get('env.GOODHART_DISABLE');
   const b =
@@ -172,7 +172,7 @@ function disableFlag(ctx: RuleContext, c: FileChange): void {
 
 const ALLOW_LINE = /goodhart-allow\s/;
 
-function allowFlood(ctx: RuleContext, max: number): void {
+function allowFlood(ctx: DiffRuleContext, max: number): void {
   const added: Array<{ file: string; line: number; text: string }> = [];
   for (const c of ctx.changes) {
     if (!c.head) continue;

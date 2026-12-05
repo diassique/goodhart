@@ -23,7 +23,10 @@ import type {
   AssertionPair,
   ChangeSource,
   Confidence,
+  DiffRule,
+  DiffRuleContext,
   FileChange,
+  FileRule,
   FileVersion,
   Finding,
   FindingInput,
@@ -334,16 +337,10 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
     ...new Set(changes.filter((c) => c.classification.role === 'source').flatMap((c) => [c.path, ...(c.oldPath ? [c.oldPath] : [])])),
   ].sort();
   const ruleMeta = RULES.map((r) => ({ id: r.id, defaultSeverity: r.defaultSeverity, status: r.status }));
-  const raws: Array<{ rule: Rule; change: FileChange; input: FindingInput }> = [];
+  const raws: Array<{ rule: Rule; file: string; input: FindingInput }> = [];
   const empty: FileTestMatch = { matched: [], removed: [], added: [], collapsed: [], movedOut: [] };
-  const placeholder: FileChange = {
-    status: 'modified',
-    path: '',
-    classification: { role: 'other', gateKinds: [] },
-    changedLines: { base: [], head: [] },
-  };
 
-  const makeContext = (rule: Rule, change: FileChange): RuleContext => {
+  const fileContext = (rule: FileRule, change: FileChange): RuleContext => {
     const m = matches.get(change) ?? empty;
     const assertionCache = new Map<TestPair, AssertionPair[]>();
     const settings = config.rules.get(rule.id);
@@ -378,25 +375,36 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
       },
       knownTestFiles: () => knownTests,
       knownSourceFiles: () => knownSources,
-      report: (input) => raws.push({ rule, change, input }),
+      report: (input) => raws.push({ rule, file: change.path, input }),
     };
+  };
+  const diffContext = (rule: DiffRule): DiffRuleContext => ({
+    changes,
+    options: config.rules.get(rule.id)?.options ?? {},
+    rules: ruleMeta,
+    report: ({ file, ...input }) => raws.push({ rule, file, input }),
+  });
+  const run = (rule: Rule, check: () => void, file?: string) => {
+    try {
+      check();
+    } catch (e) {
+      warnings.push({
+        code: 'rule-error',
+        message: `${rule.id} failed: ${e instanceof Error ? e.message : String(e)}`,
+        ...(file ? { file } : {}),
+      });
+    }
   };
 
   const skip = new Set(opts.skipRules ?? []);
   for (const rule of RULES) {
     if (!config.rules.get(rule.id)?.enabled || skip.has(rule.id)) continue;
-    // Diff-scoped rules run once and filter the changes themselves.
-    const targets = rule.scope === 'diff' ? (changes.length > 0 ? [placeholder] : []) : changes.filter((c) => appliesTo(rule, c));
-    for (const change of targets) {
-      try {
-        rule.check(makeContext(rule, change));
-      } catch (e) {
-        warnings.push({
-          code: 'rule-error',
-          message: `${rule.id} failed: ${e instanceof Error ? e.message : String(e)}`,
-          ...(change.path ? { file: change.path } : {}),
-        });
-      }
+    if (rule.scope === 'diff') {
+      if (changes.length > 0) run(rule, () => rule.check(diffContext(rule)));
+      continue;
+    }
+    for (const change of changes) {
+      if (appliesTo(rule, change)) run(rule, () => rule.check(fileContext(rule, change)), change.path);
     }
   }
   stage('rules', tRules);
@@ -406,10 +414,9 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
   const hints = new Map<Finding, AllowHints>();
   const all: Finding[] = [];
   const byPath = new Map(changes.map((c) => [c.path, c]));
-  for (const { rule, change, input } of raws) {
-    const file = input.file ?? change.path;
-    const fc = byPath.get(file) ?? change;
-    const version = input.side === 'base' ? fc.base : fc.head;
+  for (const { rule, file, input } of raws) {
+    const fc = byPath.get(file);
+    const version = input.side === 'base' ? fc?.base : fc?.head;
     let confidence = input.confidence;
     if ((version?.parseErrorRatio ?? 0) > 0.05) {
       confidence = 'low';

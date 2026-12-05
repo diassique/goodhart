@@ -70031,13 +70031,7 @@ async function analyze(opts = {}) {
   const ruleMeta = RULES.map((r) => ({ id: r.id, defaultSeverity: r.defaultSeverity, status: r.status }));
   const raws = [];
   const empty = { matched: [], removed: [], added: [], collapsed: [], movedOut: [] };
-  const placeholder = {
-    status: "modified",
-    path: "",
-    classification: { role: "other", gateKinds: [] },
-    changedLines: { base: [], head: [] }
-  };
-  const makeContext = (rule, change2) => {
+  const fileContext = (rule, change2) => {
     const m = matches.get(change2) ?? empty;
     const assertionCache = /* @__PURE__ */ new Map();
     const settings = config2.rules.get(rule.id);
@@ -70072,23 +70066,35 @@ async function analyze(opts = {}) {
       },
       knownTestFiles: () => knownTests,
       knownSourceFiles: () => knownSources,
-      report: (input2) => raws.push({ rule, change: change2, input: input2 })
+      report: (input2) => raws.push({ rule, file: change2.path, input: input2 })
     };
+  };
+  const diffContext = (rule) => ({
+    changes,
+    options: config2.rules.get(rule.id)?.options ?? {},
+    rules: ruleMeta,
+    report: ({ file: file2, ...input2 }) => raws.push({ rule, file: file2, input: input2 })
+  });
+  const run3 = (rule, check2, file2) => {
+    try {
+      check2();
+    } catch (e) {
+      warnings.push({
+        code: "rule-error",
+        message: `${rule.id} failed: ${e instanceof Error ? e.message : String(e)}`,
+        ...file2 ? { file: file2 } : {}
+      });
+    }
   };
   const skip = new Set(opts.skipRules ?? []);
   for (const rule of RULES) {
     if (!config2.rules.get(rule.id)?.enabled || skip.has(rule.id)) continue;
-    const targets = rule.scope === "diff" ? changes.length > 0 ? [placeholder] : [] : changes.filter((c) => appliesTo(rule, c));
-    for (const change2 of targets) {
-      try {
-        rule.check(makeContext(rule, change2));
-      } catch (e) {
-        warnings.push({
-          code: "rule-error",
-          message: `${rule.id} failed: ${e instanceof Error ? e.message : String(e)}`,
-          ...change2.path ? { file: change2.path } : {}
-        });
-      }
+    if (rule.scope === "diff") {
+      if (changes.length > 0) run3(rule, () => rule.check(diffContext(rule)));
+      continue;
+    }
+    for (const change2 of changes) {
+      if (appliesTo(rule, change2)) run3(rule, () => rule.check(fileContext(rule, change2)), change2.path);
     }
   }
   stage("rules", tRules);
@@ -70096,10 +70102,9 @@ async function analyze(opts = {}) {
   const hints = /* @__PURE__ */ new Map();
   const all = [];
   const byPath = new Map(changes.map((c) => [c.path, c]));
-  for (const { rule, change: change2, input: input2 } of raws) {
-    const file2 = input2.file ?? change2.path;
-    const fc = byPath.get(file2) ?? change2;
-    const version2 = input2.side === "base" ? fc.base : fc.head;
+  for (const { rule, file: file2, input: input2 } of raws) {
+    const fc = byPath.get(file2);
+    const version2 = input2.side === "base" ? fc?.base : fc?.head;
     let confidence = input2.confidence;
     if ((version2?.parseErrorRatio ?? 0) > 0.05) {
       confidence = "low";

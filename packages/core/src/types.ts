@@ -335,7 +335,7 @@ export interface OptionsSchema {
     | { success: true; data: unknown }
     | { success: false; error: { issues: ReadonlyArray<{ path: ReadonlyArray<PropertyKey>; message: string; code?: string }> } };
 }
-export interface Rule {
+interface RuleInfo {
   /** "tests/skip-added" */
   id: string;
   category: RuleCategory;
@@ -357,10 +357,21 @@ export interface Rule {
   agentHint: string;
   /** Can be justified with a goodhart-allow comment. */
   allowableByComment?: boolean;
-  /** Runs once per diff instead of per file. */
-  scope?: 'file' | 'diff';
+}
+
+/** A rule that runs once for every changed file it applies to. */
+export interface FileRule extends RuleInfo {
+  scope?: 'file';
   check(ctx: RuleContext): void;
 }
+
+/** A rule that runs once per diff and looks at the changed files itself (aggregates, cross-file checks). */
+export interface DiffRule extends RuleInfo {
+  scope: 'diff';
+  check(ctx: DiffRuleContext): void;
+}
+
+export type Rule = FileRule | DiffRule;
 
 export interface TestPair {
   base: TestCase;
@@ -419,6 +430,15 @@ export interface RuleContext {
   report(f: FindingInput): void;
 }
 
+export interface DiffRuleContext {
+  readonly changes: ReadonlyArray<FileChange>;
+  readonly options: unknown;
+  /** Metadata of all registered rules (for gates/goodhart-tampered defaults). */
+  readonly rules: ReadonlyArray<Pick<Rule, 'id' | 'defaultSeverity' | 'status'>>;
+  /** A diff-wide finding names the file it points at. */
+  report(f: FindingInput & { file: string }): void;
+}
+
 export interface FindingInput {
   severity?: Severity;
   confidence: Confidence;
@@ -432,8 +452,6 @@ export interface FindingInput {
   related?: Array<{ file: string; line?: number; note: string }>;
   /** Test name or config key — part of the fingerprint. */
   subject?: string;
-  /** Overrides the file (diff-scoped rules). */
-  file?: string;
   /** Extra lines where an allow comment is accepted (e.g. the start of a decorated test). */
   allowLines?: number[];
   /** Test name used when matching allow comments that name a test (tests/test-deleted). */
