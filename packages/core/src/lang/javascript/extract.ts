@@ -313,7 +313,7 @@ function visit(node: Node, suitePath: string[], suiteMarkers: Marker[][], ctx: C
     if (!nameNode) return true;
     const isDynamic = content ? content.dynamic : true;
     const name = content ? content.text : `<dynamic@L${n.startPosition.row + 1}>`;
-    const markers = calleeMarkers(callee, n, isSuite ? 'suite' : 'test', ctx);
+    const markers = calleeMarkers(callee, n, isSuite ? 'suite' : 'test');
     if (isSuite) {
       const optionsObj = a.find((x) => x.type === 'object');
       if (optionsObj) markers.push(...optionMarkers(optionsObj, 'suite', n, ctx));
@@ -351,7 +351,7 @@ function visit(node: Node, suitePath: string[], suiteMarkers: Marker[][], ctx: C
   });
 }
 
-function calleeMarkers(callee: CalleeInfo, call: Node, scope: Marker['scope'], ctx: Ctx): Marker[] {
+function calleeMarkers(callee: CalleeInfo, call: Node, scope: Marker['scope']): Marker[] {
   const out: Marker[] = [];
   const range = rangeOf(call);
   const text = clipText(firstLine(call));
@@ -370,7 +370,6 @@ function calleeMarkers(callee: CalleeInfo, call: Node, scope: Marker['scope'], c
       add('skip-if', true, { platformOnly: !!cond && isPlatformCondition(cond.text) });
     }
   }
-  void ctx;
   return out;
 }
 
@@ -445,7 +444,7 @@ function analyzeBody(body: Node, test: ExtractedTest, ctx: Ctx): void {
     if (n.type === 'expression_statement') {
       const e = named(n)[0];
       if (e?.type === 'member_expression') {
-        const a = chaiPropertyAssertion(e, n, ctx);
+        const a = chaiPropertyAssertion(e, ctx);
         if (a) test.assertions.push(a);
       }
       return true;
@@ -729,10 +728,9 @@ function classifyExpect(chain: ExpectChain, outer: Node, ctx: Ctx): Assertion | 
   return a;
 }
 
-function chaiPropertyAssertion(member: Node, stmt: Node, ctx: Ctx): Assertion | null {
+function chaiPropertyAssertion(member: Node, ctx: Ctx): Assertion | null {
   const chain = parseExpectChain(member);
   if (!chain) return null;
-  void stmt;
   return classifyExpect(chain, member, ctx);
 }
 

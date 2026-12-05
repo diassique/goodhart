@@ -261,11 +261,11 @@ export function extractPython(root: Node, text: string, opts: ExtractOptions): E
       );
       const isTestClass = isUnittest || (name.startsWith('Test') && !hasInit);
       if (!isTestClass) continue;
-      const suiteMarkers = decorators.flatMap((d) => decoratorMarkers(d, 'suite', ctx));
+      const suiteMarkers = decorators.flatMap((d) => decoratorMarkers(d, 'suite'));
       for (const stmt of named(body)) {
         const assign = stmt.type === 'expression_statement' ? named(stmt)[0] : undefined;
         if (assign?.type === 'assignment' && field(assign, 'left')?.text === 'pytestmark') {
-          suiteMarkers.push(...pytestmarkMarkers(field(assign, 'right'), 'suite', ctx));
+          suiteMarkers.push(...pytestmarkMarkers(field(assign, 'right'), 'suite'));
         }
       }
       facts.suites.push({ name, path: [name], range: rangeOf(top), markers: suiteMarkers } satisfies Suite);
@@ -296,7 +296,7 @@ function collectModuleStatement(stmt: Node, ctx: Ctx): void {
   if (stmt.type === 'expression_statement') {
     const assign = named(stmt)[0];
     if (assign?.type === 'assignment' && field(assign, 'left')?.text === 'pytestmark') {
-      ctx.facts.fileMarkers.push(...pytestmarkMarkers(field(assign, 'right'), 'file', ctx));
+      ctx.facts.fileMarkers.push(...pytestmarkMarkers(field(assign, 'right'), 'file'));
     }
   } else if (stmt.type === 'import_statement') {
     for (const n of named(stmt)) {
@@ -310,15 +310,15 @@ function collectModuleStatement(stmt: Node, ctx: Ctx): void {
   }
 }
 
-function pytestmarkMarkers(value: Node | null, scope: Marker['scope'], ctx: Ctx): Marker[] {
+function pytestmarkMarkers(value: Node | null, scope: Marker['scope']): Marker[] {
   if (!value) return [];
   const items = value.type === 'list' || value.type === 'tuple' ? named(value) : [value];
-  return items.flatMap((item) => markerFromExpr(item, scope, ctx, item));
+  return items.flatMap((item) => markerFromExpr(item, scope, item));
 }
 
-function decoratorMarkers(dec: Node, scope: Marker['scope'], ctx: Ctx): Marker[] {
+function decoratorMarkers(dec: Node, scope: Marker['scope']): Marker[] {
   const expr = named(dec)[0];
-  return expr ? markerFromExpr(expr, scope, ctx, dec) : [];
+  return expr ? markerFromExpr(expr, scope, dec) : [];
 }
 
 function numberArg(n: Node | null | undefined): number | undefined {
@@ -348,7 +348,7 @@ function isPlatformCondition(text: string): boolean {
   return PLATFORM_RE.test(stripped) && !/[a-zA-Z_]\w*\s*\(/.test(stripped.replace(/\b(?:and|or|not|in|startswith)\b/g, ''));
 }
 
-function markerFromExpr(expr: Node, scope: Marker['scope'], _ctx: Ctx, rangeNode: Node): Marker[] {
+function markerFromExpr(expr: Node, scope: Marker['scope'], rangeNode: Node): Marker[] {
   const isCall = expr.type === 'call';
   const fn = isCall ? field(expr, 'function') : expr;
   const fnText = fn ? fn.text.replace(/\s+/g, '') : '';
@@ -393,7 +393,7 @@ function isParametrize(dec: Node): boolean {
   return !!fn && /(?:^|\.)mark\.parametrize$/.test(fn.text.replace(/\s+/g, ''));
 }
 
-function mockFromDecoratorOrCall(call: Node, _ctx: Ctx, testId?: string): MockTarget | null {
+function mockFromDecoratorOrCall(call: Node, testId?: string): MockTarget | null {
   const fn = field(call, 'function');
   if (!fn) return null;
   const fnText = fn.text.replace(/\s+/g, '');
@@ -441,10 +441,10 @@ function analyzeTest(def: Node, decorators: Node[], suitePath: string[], ctx: Ct
     parametrized: decorators.some(isParametrize),
   });
   for (const d of decorators) {
-    test.markers.push(...decoratorMarkers(d, 'test', ctx));
+    test.markers.push(...decoratorMarkers(d, 'test'));
     const expr = named(d)[0];
     if (expr?.type === 'call') {
-      const m = mockFromDecoratorOrCall(expr, ctx, test.id);
+      const m = mockFromDecoratorOrCall(expr, test.id);
       if (m) ctx.facts.mocks.push(m);
     } else if (expr && /^(?:mock\.)?patch\b/.test(expr.text)) {
       // bare @patch without args is not a target
@@ -461,7 +461,7 @@ function analyzeBody(body: Node, test: ExtractedTest, ctx: Ctx): void {
   walk(body, (n) => {
     if (n.type === 'function_definition' || n.type === 'class_definition') return true;
     if (n.type === 'assert_statement') {
-      const a = classifyAssertStatement(n, test, ctx);
+      const a = classifyAssertStatement(n, ctx);
       if (a) test.assertions.push(a);
       return true;
     }
@@ -473,7 +473,7 @@ function analyzeBody(body: Node, test: ExtractedTest, ctx: Ctx): void {
         if (call?.type !== 'call') continue;
         const withBody = field(n, 'body');
         const first = named(withBody)[0];
-        const a = classifyCall(call, test, ctx, first ? ctx.norm(first) : undefined);
+        const a = classifyCall(call, ctx, first ? ctx.norm(first) : undefined);
         if (a) {
           handled.add(call.id);
           test.assertions.push(a);
@@ -489,7 +489,7 @@ function analyzeBody(body: Node, test: ExtractedTest, ctx: Ctx): void {
       if (handled.has(n.id)) return true;
       const fn = field(n, 'function');
       const seg = lastSegment(fn);
-      const assertion = classifyCall(n, test, ctx);
+      const assertion = classifyCall(n, ctx);
       if (assertion) {
         test.assertions.push(assertion);
         return true;
@@ -499,7 +499,7 @@ function analyzeBody(body: Node, test: ExtractedTest, ctx: Ctx): void {
         test.markers.push(marker);
         return true;
       }
-      const mock = mockFromDecoratorOrCall(n, ctx, test.id);
+      const mock = mockFromDecoratorOrCall(n, test.id);
       if (mock) {
         ctx.facts.mocks.push(mock);
         return true;
@@ -717,7 +717,7 @@ function classifyComparison(stmt: Node, expr: Node, ctx: Ctx, framework: Asserti
   return null;
 }
 
-function classifyAssertStatement(stmt: Node, _test: ExtractedTest, ctx: Ctx): Assertion | null {
+function classifyAssertStatement(stmt: Node, ctx: Ctx): Assertion | null {
   const exprRaw = named(stmt)[0];
   if (!exprRaw) return null;
   const expr = unwrap(exprRaw);
@@ -797,7 +797,7 @@ function bodyMarkerOf(call: Node, ctx: Ctx): Marker | null {
 }
 
 /** The assertion a call makes, if any. `withBodyActual` is set for `with pytest.raises(...)`. */
-function classifyCall(call: Node, test: ExtractedTest, ctx: Ctx, withBodyActual?: string): Assertion | null {
+function classifyCall(call: Node, ctx: Ctx, withBodyActual?: string): Assertion | null {
   const fn = field(call, 'function');
   if (!fn) return null;
   const fnText = fn.text.replace(/\s+/g, '');
@@ -940,7 +940,6 @@ function classifyCall(call: Node, test: ExtractedTest, ctx: Ctx, withBodyActual?
     }
     return a;
   }
-  void test;
   return null;
 }
 
@@ -1019,7 +1018,6 @@ function analyzeTry(n: Node, ctx: Ctx): TryBlock {
     key: shortHash(normalize(n.text, 'python')),
   };
   if (body) ctx.tryBodyEnds.set(tb, body.endPosition.row + 1);
-  void ctx;
   return tb;
 }
 
@@ -1158,7 +1156,7 @@ function collectModuleMocks(root: Node, ctx: Ctx): void {
   const inTests = new Set(ctx.facts.mocks.map((m) => `${m.range.startLine}:${m.text}`));
   walk(root, (n) => {
     if (n.type !== 'call') return true;
-    const m = mockFromDecoratorOrCall(n, ctx);
+    const m = mockFromDecoratorOrCall(n);
     if (m && !inTests.has(`${m.range.startLine}:${m.text}`)) ctx.facts.mocks.push(m);
     return true;
   });

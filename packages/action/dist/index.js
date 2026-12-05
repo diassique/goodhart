@@ -67793,7 +67793,7 @@ function visit2(node2, suitePath, suiteMarkers, ctx) {
     if (!nameNode) return true;
     const isDynamic = content ? content.dynamic : true;
     const name2 = content ? content.text : `<dynamic@L${n.startPosition.row + 1}>`;
-    const markers = calleeMarkers(callee, n, isSuite ? "suite" : "test", ctx);
+    const markers = calleeMarkers(callee, n, isSuite ? "suite" : "test");
     if (isSuite) {
       const optionsObj = a.find((x) => x.type === "object");
       if (optionsObj) markers.push(...optionMarkers(optionsObj, "suite", n, ctx));
@@ -67829,7 +67829,7 @@ function visit2(node2, suitePath, suiteMarkers, ctx) {
     return false;
   });
 }
-function calleeMarkers(callee, call, scope, ctx) {
+function calleeMarkers(callee, call, scope) {
   const out2 = [];
   const range = rangeOf(call);
   const text = clipText(firstLine(call));
@@ -67847,7 +67847,6 @@ function calleeMarkers(callee, call, scope, ctx) {
       add("skip-if", true, { platformOnly: !!cond && isPlatformCondition(cond.text) });
     }
   }
-  void ctx;
   return out2;
 }
 function firstLine(n) {
@@ -67915,7 +67914,7 @@ function analyzeBody(body2, test, ctx) {
     if (n.type === "expression_statement") {
       const e = named(n)[0];
       if (e?.type === "member_expression") {
-        const a2 = chaiPropertyAssertion(e, n, ctx);
+        const a2 = chaiPropertyAssertion(e, ctx);
         if (a2) test.assertions.push(a2);
       }
       return true;
@@ -68165,10 +68164,9 @@ function classifyExpect(chain, outer, ctx) {
   }
   return a;
 }
-function chaiPropertyAssertion(member, stmt, ctx) {
+function chaiPropertyAssertion(member, ctx) {
   const chain = parseExpectChain(member);
   if (!chain) return null;
-  void stmt;
   return classifyExpect(chain, member, ctx);
 }
 function classifyCall(call, ctx) {
@@ -68748,11 +68746,11 @@ function extractPython(root, text, opts) {
       );
       const isTestClass = isUnittest || name2.startsWith("Test") && !hasInit;
       if (!isTestClass) continue;
-      const suiteMarkers = decorators.flatMap((d) => decoratorMarkers(d, "suite", ctx));
+      const suiteMarkers = decorators.flatMap((d) => decoratorMarkers(d, "suite"));
       for (const stmt of named(body2)) {
         const assign = stmt.type === "expression_statement" ? named(stmt)[0] : void 0;
         if (assign?.type === "assignment" && field(assign, "left")?.text === "pytestmark") {
-          suiteMarkers.push(...pytestmarkMarkers(field(assign, "right"), "suite", ctx));
+          suiteMarkers.push(...pytestmarkMarkers(field(assign, "right"), "suite"));
         }
       }
       facts.suites.push({ name: name2, path: [name2], range: rangeOf(top), markers: suiteMarkers });
@@ -68780,7 +68778,7 @@ function collectModuleStatement(stmt, ctx) {
   if (stmt.type === "expression_statement") {
     const assign = named(stmt)[0];
     if (assign?.type === "assignment" && field(assign, "left")?.text === "pytestmark") {
-      ctx.facts.fileMarkers.push(...pytestmarkMarkers(field(assign, "right"), "file", ctx));
+      ctx.facts.fileMarkers.push(...pytestmarkMarkers(field(assign, "right"), "file"));
     }
   } else if (stmt.type === "import_statement") {
     for (const n of named(stmt)) {
@@ -68793,14 +68791,14 @@ function collectModuleStatement(stmt, ctx) {
     ctx.facts.imports.push({ module: mod, names, range: rangeOf(stmt) });
   }
 }
-function pytestmarkMarkers(value, scope, ctx) {
+function pytestmarkMarkers(value, scope) {
   if (!value) return [];
   const items = value.type === "list" || value.type === "tuple" ? named(value) : [value];
-  return items.flatMap((item2) => markerFromExpr(item2, scope, ctx, item2));
+  return items.flatMap((item2) => markerFromExpr(item2, scope, item2));
 }
-function decoratorMarkers(dec, scope, ctx) {
+function decoratorMarkers(dec, scope) {
   const expr = named(dec)[0];
-  return expr ? markerFromExpr(expr, scope, ctx, dec) : [];
+  return expr ? markerFromExpr(expr, scope, dec) : [];
 }
 function numberArg(n) {
   if (!n) return void 0;
@@ -68823,7 +68821,7 @@ function isPlatformCondition2(text) {
   const stripped = text.replace(/\b(?:sys\.platform|platform\.system\(\)|os\.name|platform\.machine\(\))/g, "").replace(/"[^"]*"|'[^']*'/g, "");
   return PLATFORM_RE.test(stripped) && !/[a-zA-Z_]\w*\s*\(/.test(stripped.replace(/\b(?:and|or|not|in|startswith)\b/g, ""));
 }
-function markerFromExpr(expr, scope, _ctx, rangeNode) {
+function markerFromExpr(expr, scope, rangeNode) {
   const isCall = expr.type === "call";
   const fn = isCall ? field(expr, "function") : expr;
   const fnText = fn ? fn.text.replace(/\s+/g, "") : "";
@@ -68866,7 +68864,7 @@ function isParametrize(dec) {
   const fn = expr?.type === "call" ? field(expr, "function") : expr;
   return !!fn && /(?:^|\.)mark\.parametrize$/.test(fn.text.replace(/\s+/g, ""));
 }
-function mockFromDecoratorOrCall(call, _ctx, testId) {
+function mockFromDecoratorOrCall(call, testId) {
   const fn = field(call, "function");
   if (!fn) return null;
   const fnText = fn.text.replace(/\s+/g, "");
@@ -68913,10 +68911,10 @@ function analyzeTest2(def, decorators, suitePath, ctx) {
     parametrized: decorators.some(isParametrize)
   });
   for (const d of decorators) {
-    test.markers.push(...decoratorMarkers(d, "test", ctx));
+    test.markers.push(...decoratorMarkers(d, "test"));
     const expr = named(d)[0];
     if (expr?.type === "call") {
-      const m = mockFromDecoratorOrCall(expr, ctx, test.id);
+      const m = mockFromDecoratorOrCall(expr, test.id);
       if (m) ctx.facts.mocks.push(m);
     } else if (expr && /^(?:mock\.)?patch\b/.test(expr.text)) {
     }
@@ -68931,7 +68929,7 @@ function analyzeBody2(body2, test, ctx) {
   walk(body2, (n) => {
     if (n.type === "function_definition" || n.type === "class_definition") return true;
     if (n.type === "assert_statement") {
-      const a = classifyAssertStatement(n, test, ctx);
+      const a = classifyAssertStatement(n, ctx);
       if (a) test.assertions.push(a);
       return true;
     }
@@ -68943,7 +68941,7 @@ function analyzeBody2(body2, test, ctx) {
         if (call?.type !== "call") continue;
         const withBody = field(n, "body");
         const first = named(withBody)[0];
-        const a = classifyCall2(call, test, ctx, first ? ctx.norm(first) : void 0);
+        const a = classifyCall2(call, ctx, first ? ctx.norm(first) : void 0);
         if (a) {
           handled.add(call.id);
           test.assertions.push(a);
@@ -68959,7 +68957,7 @@ function analyzeBody2(body2, test, ctx) {
       if (handled.has(n.id)) return true;
       const fn = field(n, "function");
       const seg = lastSegment(fn);
-      const assertion = classifyCall2(n, test, ctx);
+      const assertion = classifyCall2(n, ctx);
       if (assertion) {
         test.assertions.push(assertion);
         return true;
@@ -68969,7 +68967,7 @@ function analyzeBody2(body2, test, ctx) {
         test.markers.push(marker);
         return true;
       }
-      const mock = mockFromDecoratorOrCall(n, ctx, test.id);
+      const mock = mockFromDecoratorOrCall(n, test.id);
       if (mock) {
         ctx.facts.mocks.push(mock);
         return true;
@@ -69150,7 +69148,7 @@ function classifyComparison(stmt, expr, ctx, framework) {
   }
   return null;
 }
-function classifyAssertStatement(stmt, _test, ctx) {
+function classifyAssertStatement(stmt, ctx) {
   const exprRaw = named(stmt)[0];
   if (!exprRaw) return null;
   const expr = unwrap(exprRaw);
@@ -69214,7 +69212,7 @@ function bodyMarkerOf(call, ctx) {
   if (fnText === "pytest.xfail") return bodyMarker2(call, "xfail", ctx);
   return null;
 }
-function classifyCall2(call, test, ctx, withBodyActual) {
+function classifyCall2(call, ctx, withBodyActual) {
   const fn = field(call, "function");
   if (!fn) return null;
   const fnText = fn.text.replace(/\s+/g, "");
@@ -69331,7 +69329,6 @@ function classifyCall2(call, test, ctx, withBodyActual) {
     }
     return a;
   }
-  void test;
   return null;
 }
 function bodyMarker2(call, kind, ctx) {
@@ -69401,7 +69398,6 @@ function analyzeTry2(n, ctx) {
     key: shortHash(normalize(n.text, "python"))
   };
   if (body2) ctx.tryBodyEnds.set(tb, body2.endPosition.row + 1);
-  void ctx;
   return tb;
 }
 function collectFunctions3(root, ctx) {
@@ -69527,7 +69523,7 @@ function collectModuleMocks(root, ctx) {
   const inTests = new Set(ctx.facts.mocks.map((m) => `${m.range.startLine}:${m.text}`));
   walk(root, (n) => {
     if (n.type !== "call") return true;
-    const m = mockFromDecoratorOrCall(n, ctx);
+    const m = mockFromDecoratorOrCall(n);
     if (m && !inTests.has(`${m.range.startLine}:${m.text}`)) ctx.facts.mocks.push(m);
     return true;
   });
