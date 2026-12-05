@@ -19,12 +19,16 @@ rules, and the two sources behave identically, so tests that use the in-memory s
 poorly: the enclosing test and suite, the assertion helper being called, whether a branch returns. Plain TypeScript
 walks are type-checked and easy to step through in a debugger.
 
-**Rules are pure and see only the diff.** A rule receives facts and returns findings; it never reads files or runs
-git. Two checks are limited by this:
-- `gates/ci-weakened` sees only the workflows that are part of the diff, so a removed gate script that no workflow in
-  the diff calls is reported with `medium` severity.
-- Config checks that need the list of existing files (tsconfig `exclude`, ESLint `ignores`, Jest ignore patterns)
-  use the files of the diff. A repository-wide file list is a candidate for v0.2.
+**Rules are pure; the engine hands them a repository context.** A rule receives facts and returns findings; it never
+reads files or runs git. What rules need beyond the diff is loaded up front by `repositoryContext()` (since v0.2):
+- the test and source files of both versions, classified by path, so that a new tsconfig `exclude`, ESLint `ignores`
+  or Jest ignore pattern is checked against every file it hides, not only the changed ones;
+- the commands of every GitHub Actions workflow at head, so that `gates/ci-weakened` knows whether an unchanged
+  workflow still calls a removed script.
+
+The context is built only when a gate config changed, because only those rules use it; a diff of code and tests pays
+nothing for it. The file lists are classified lazily on first use, workflows are read with one git process, and
+repositories with more than 200,000 files fall back to the files of the diff with a warning.
 
 **Public types do not depend on zod.** `Rule.optionsSchema` has a structural `OptionsSchema` type, and `UserConfig` and
 `AllowEntry` are plain interfaces kept in sync with the zod schema by a compile-time check. The bundled `index.d.ts`
@@ -42,5 +46,5 @@ of that rule. Findings are de-duplicated by fingerprint, line and side.
 
 ## Consequences
 - The JSON report, the CLI flags and the types exported by `goodhart` are the public contract from v0.1.0 on.
-- Lifting the diff-only limitation means giving rules a read-only view of the repository, which also makes them
-  harder to test with fixtures.
+- Fixtures can include unchanged files: the in-memory source lists every file of `before/` and `after/` as the
+  repository, so a fixture tests the repository context the same way as the diff.

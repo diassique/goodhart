@@ -36211,18 +36211,44 @@ var GitChangeSource = class _GitChangeSource {
       return null;
     }
   }
+  async listFiles(side) {
+    const rev = side === "base" ? this.base : this.head;
+    let args3;
+    if (rev.kind === "commit") args3 = ["ls-tree", "-r", "-z", "--name-only", rev.sha];
+    else if (rev.kind === "index") args3 = ["ls-files", "-z", "--cached"];
+    else if (rev.kind === "worktree") args3 = ["ls-files", "-z", "--cached", "--others", "--exclude-standard"];
+    else return [];
+    const r = await git(this.root, args3);
+    if (r.code !== 0) return [];
+    const files = r.stdout.toString("utf8").split("\0").filter(Boolean);
+    if (rev.kind !== "worktree") return files;
+    const deleted = new Set((await this.listChanges()).filter((c) => c.status === "deleted").map((c) => c.path));
+    return files.filter((f) => !deleted.has(f));
+  }
+  /** The `git cat-file` spec of a path at one side; null where the side has no git object (working tree, empty tree). */
+  fileSpec(side, p) {
+    if (side === "base") return this.base.kind === "commit" ? `${this.base.sha}:${p}` : null;
+    if (this.head.kind === "index") return `:0:${p}`;
+    return this.head.kind === "commit" ? `${this.head.sha}:${p}` : null;
+  }
   async readFile(side, p) {
-    if (side === "head" && this.head.kind === "worktree") return this.readWorktree(p);
-    let spec = null;
-    if (side === "base") spec = this.base.kind === "commit" ? `${this.base.sha}:${p}` : null;
-    else if (this.head.kind === "index") spec = `:0:${p}`;
-    else if (this.head.kind === "commit") spec = `${this.head.sha}:${p}`;
-    if (!spec) return null;
-    if (!this.blobCache.has(spec)) {
-      const blobs = await catFileBatch(this.root, [spec]);
-      this.blobCache.set(spec, blobs.get(spec) ?? null);
+    return (await this.readFiles(side, [p])).get(p) ?? null;
+  }
+  /** Reads several paths of one side with a single git process. */
+  async readFiles(side, paths) {
+    const out2 = /* @__PURE__ */ new Map();
+    if (side === "head" && this.head.kind === "worktree") {
+      for (const p of paths) out2.set(p, await this.readWorktree(p));
+      return out2;
     }
-    return this.blobCache.get(spec) ?? null;
+    const specs = new Map(paths.map((p) => [p, this.fileSpec(side, p)]));
+    const missing = [...specs.values()].filter((s) => s !== null && !this.blobCache.has(s));
+    if (missing.length > 0) {
+      const blobs = await catFileBatch(this.root, missing);
+      for (const s of missing) this.blobCache.set(s, blobs.get(s) ?? null);
+    }
+    for (const [p, s] of specs) out2.set(p, s ? this.blobCache.get(s) ?? null : null);
+    return out2;
   }
   async changedLines(change2) {
     const [b, h] = await Promise.all([this.read("base", change2), this.read("head", change2)]);
@@ -56798,6 +56824,9 @@ var CONFIDENCE_RANK = { high: 3, medium: 2, low: 1 };
 function compareStrings(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
+function sortedUnique(values) {
+  return [...new Set(values)].sort(compareStrings);
+}
 
 // ../core/src/util/text.ts
 var MAX_FILE_BYTES = 1024 * 1024;
@@ -57161,7 +57190,7 @@ function workflows(ctx, b, h) {
 }
 function commandLists(ctx, kind, b, h) {
   const headById = new Map((h.commands ?? []).map((c) => [c.id, c]));
-  const ciText = ctx.changes.filter((c) => c.classification.gateKinds.includes("github-actions")).map((c) => c.head?.text ?? "").join("\n");
+  const ciText = ctx.workflowCommands().map((c) => c.run).join("\n");
   for (const base of b.commands ?? []) {
     if (!isGatePurpose(base.purpose)) continue;
     const label = kind === "package-json" ? `npm script "${base.name}"` : kind === "makefile" ? `make target "${base.name}"` : `tox env "${base.name}"`;
@@ -69903,6 +69932,65 @@ function matchAllTests(changes) {
   return result2;
 }
 
+// ../core/src/repository.ts
+var MAX_REPOSITORY_FILES = 2e5;
+var pathsOf = (changes, role) => changes.filter((c) => c.classification.role === role).flatMap((c) => [c.path, ...c.oldPath ? [c.oldPath] : []]);
+function lazy2(compute) {
+  let value;
+  return () => {
+    value ??= compute();
+    return value;
+  };
+}
+async function readAll(source, paths) {
+  if (source.readFiles) return source.readFiles("head", paths);
+  const out2 = /* @__PURE__ */ new Map();
+  for (const p of paths) out2.set(p, source.readFile ? await source.readFile("head", p) : null);
+  return out2;
+}
+async function repositoryContext(source, classifier, changes, warnings) {
+  const diffTests = pathsOf(changes, "test");
+  const diffSources = pathsOf(changes, "source");
+  const workflowCommands = changes.flatMap((c) => c.head?.gate?.["github-actions"]?.commands ?? []);
+  const diffOnly = {
+    tests: lazy2(() => sortedUnique(diffTests)),
+    sources: lazy2(() => sortedUnique(diffSources)),
+    workflowCommands
+  };
+  if (!source.listFiles || !changes.some((c) => c.classification.role === "gate-config")) return diffOnly;
+  const [base, head] = await Promise.all([source.listFiles("base"), source.listFiles("head")]);
+  const all = /* @__PURE__ */ new Set([...base, ...head]);
+  if (all.size > MAX_REPOSITORY_FILES) {
+    warnings.push({
+      code: "repository-too-large",
+      message: `The repository has ${all.size} files; rules only look at the files of the diff`
+    });
+    return diffOnly;
+  }
+  const changed = new Set(changes.map((c) => c.path));
+  const workflows2 = head.filter(
+    (p) => p.startsWith(".github/workflows/") && !changed.has(p) && classifier.classifyPath(p).gateCandidates.some((c) => c.kind === "github-actions")
+  );
+  for (const [p, bytes] of await readAll(source, workflows2)) {
+    const d = bytes ? decodeFile(bytes, p) : void 0;
+    if (d?.kind !== "text") continue;
+    const g = await extractGates(p, d.text, ["github-actions"]);
+    workflowCommands.push(...g.gate["github-actions"]?.commands ?? []);
+  }
+  const byRole = lazy2(() => {
+    const tests = [...diffTests];
+    const sources = [...diffSources];
+    for (const p of all) {
+      const pc2 = classifier.classifyPath(p);
+      if (pc2.ignored || !pc2.language || pc2.snapshot || pc2.gateCandidates.length > 0) continue;
+      if (pc2.test) tests.push(p);
+      else if (!pc2.testSupport) sources.push(p);
+    }
+    return { tests: sortedUnique(tests), sources: sortedUnique(sources) };
+  });
+  return { tests: () => byRole().tests, sources: () => byRole().sources, workflowCommands };
+}
+
 // ../core/src/score.ts
 var BASE = { high: 30, medium: 12, low: 4 };
 var FACTOR = { high: 1, medium: 0.7, low: 0.4 };
@@ -70172,16 +70260,13 @@ async function analyze(opts = {}) {
     const auto = autoHelpers.get(fam) ?? /* @__PURE__ */ new Set();
     for (const facts of [ex.base, ex.head]) if (facts) resolveHelpers(facts, (n) => user(n) || auto.has(n));
   }
+  const tRepo = performance.now();
+  const repo = await repositoryContext(source, classifier, changes, warnings);
+  stage("repository", tRepo);
   const tRules = performance.now();
   const matches = matchAllTests(changes);
   const symbols = computeChangedSymbols(changes);
   const testLiterals = buildTestLiteralIndex(changes);
-  const knownTests = [
-    ...new Set(changes.filter((c) => c.classification.role === "test").flatMap((c) => [c.path, ...c.oldPath ? [c.oldPath] : []]))
-  ].sort();
-  const knownSources = [
-    ...new Set(changes.filter((c) => c.classification.role === "source").flatMap((c) => [c.path, ...c.oldPath ? [c.oldPath] : []]))
-  ].sort();
   const ruleMeta = RULES.map((r) => ({ id: r.id, defaultSeverity: r.defaultSeverity, status: r.status }));
   const raws = [];
   const empty = { matched: [], removed: [], added: [], collapsed: [], movedOut: [] };
@@ -70218,8 +70303,9 @@ async function analyze(opts = {}) {
         if (h) out2.head = h;
         return out2;
       },
-      knownTestFiles: () => knownTests,
-      knownSourceFiles: () => knownSources,
+      knownTestFiles: () => repo.tests(),
+      knownSourceFiles: () => repo.sources(),
+      workflowCommands: () => repo.workflowCommands,
       report: (input2) => raws.push({ rule, file: change2.path, input: input2 })
     };
   };

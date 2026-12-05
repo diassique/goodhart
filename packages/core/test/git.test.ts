@@ -52,6 +52,20 @@ describe('git change source', () => {
     expect(list).toEqual(['deleted:src/gone.py', 'modified:tests/test_a.py', 'added:tests/test_new file é.py']);
   });
 
+  it('lists every file of each side for the repository context', async () => {
+    const r = repo();
+    r.write('tests/test_a.py', TEST_PY);
+    r.write('src/gone.py', 'x = 1\n');
+    r.write('src/kept.py', 'y = 1\n');
+    r.git('add', '-A');
+    r.git('commit', '-qm', 'init');
+    rmSync(path.join(r.dir, 'src/gone.py'));
+    r.write('src/new.py', 'z = 1\n');
+    const source = await GitChangeSource.create({ cwd: r.dir });
+    expect(await source.listFiles('base')).toEqual(['src/gone.py', 'src/kept.py', 'tests/test_a.py']);
+    expect((await source.listFiles('head')).sort()).toEqual(['src/kept.py', 'src/new.py', 'tests/test_a.py']);
+  });
+
   it('staged vs unstaged', async () => {
     const r = repo();
     r.write('a.py', 'x = 1\n');

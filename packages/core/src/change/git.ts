@@ -219,18 +219,48 @@ export class GitChangeSource implements ChangeSource {
     }
   }
 
+  async listFiles(side: 'base' | 'head'): Promise<string[]> {
+    const rev = side === 'base' ? this.base : this.head;
+    let args: string[];
+    if (rev.kind === 'commit') args = ['ls-tree', '-r', '-z', '--name-only', rev.sha];
+    else if (rev.kind === 'index') args = ['ls-files', '-z', '--cached'];
+    else if (rev.kind === 'worktree') args = ['ls-files', '-z', '--cached', '--others', '--exclude-standard'];
+    else return [];
+    const r = await git(this.root, args);
+    if (r.code !== 0) return [];
+    const files = r.stdout.toString('utf8').split('\0').filter(Boolean);
+    if (rev.kind !== 'worktree') return files;
+    // Files deleted in the working tree are still in the index.
+    const deleted = new Set((await this.listChanges()).filter((c) => c.status === 'deleted').map((c) => c.path));
+    return files.filter((f) => !deleted.has(f));
+  }
+
+  /** The `git cat-file` spec of a path at one side; null where the side has no git object (working tree, empty tree). */
+  private fileSpec(side: 'base' | 'head', p: string): string | null {
+    if (side === 'base') return this.base.kind === 'commit' ? `${this.base.sha}:${p}` : null;
+    if (this.head.kind === 'index') return `:0:${p}`;
+    return this.head.kind === 'commit' ? `${this.head.sha}:${p}` : null;
+  }
+
   async readFile(side: 'base' | 'head', p: string): Promise<Uint8Array | null> {
-    if (side === 'head' && this.head.kind === 'worktree') return this.readWorktree(p);
-    let spec: string | null = null;
-    if (side === 'base') spec = this.base.kind === 'commit' ? `${this.base.sha}:${p}` : null;
-    else if (this.head.kind === 'index') spec = `:0:${p}`;
-    else if (this.head.kind === 'commit') spec = `${this.head.sha}:${p}`;
-    if (!spec) return null;
-    if (!this.blobCache.has(spec)) {
-      const blobs = await catFileBatch(this.root, [spec]);
-      this.blobCache.set(spec, blobs.get(spec) ?? null);
+    return (await this.readFiles(side, [p])).get(p) ?? null;
+  }
+
+  /** Reads several paths of one side with a single git process. */
+  async readFiles(side: 'base' | 'head', paths: string[]): Promise<Map<string, Uint8Array | null>> {
+    const out = new Map<string, Uint8Array | null>();
+    if (side === 'head' && this.head.kind === 'worktree') {
+      for (const p of paths) out.set(p, await this.readWorktree(p));
+      return out;
     }
-    return this.blobCache.get(spec) ?? null;
+    const specs = new Map(paths.map((p) => [p, this.fileSpec(side, p)]));
+    const missing = [...specs.values()].filter((s): s is string => s !== null && !this.blobCache.has(s));
+    if (missing.length > 0) {
+      const blobs = await catFileBatch(this.root, missing);
+      for (const s of missing) this.blobCache.set(s, blobs.get(s) ?? null);
+    }
+    for (const [p, s] of specs) out.set(p, s ? (this.blobCache.get(s) ?? null) : null);
+    return out;
   }
 
   async changedLines(change: RawChange): Promise<{ base: number[]; head: number[] }> {

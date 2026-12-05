@@ -231,9 +231,9 @@ function workflows(ctx: RuleContext, b: GateFacts, h: GateFacts): void {
 
 function commandLists(ctx: RuleContext, kind: 'package-json' | 'makefile' | 'tox', b: GateFacts, h: GateFacts): void {
   const headById = new Map((h.commands ?? []).map((c) => [c.id, c]));
-  const ciText = ctx.changes
-    .filter((c) => c.classification.gateKinds.includes('github-actions'))
-    .map((c) => c.head?.text ?? '')
+  const ciText = ctx
+    .workflowCommands()
+    .map((c) => c.run)
     .join('\n');
   for (const base of b.commands ?? []) {
     if (!isGatePurpose(base.purpose)) continue;

@@ -37,6 +37,10 @@ export interface ChangeSource {
   describe(): { base: string; head: string; mode: 'worktree' | 'index' | 'range'; mergeBase?: string };
   /** Reads any path at one side, changed or not (used for the config file). See ADR-002. */
   readFile?(side: 'base' | 'head', path: string): Promise<Uint8Array | null>;
+  /** Reads several paths of one side at once; sources without it are read with readFile. */
+  readFiles?(side: 'base' | 'head', paths: string[]): Promise<Map<string, Uint8Array | null>>;
+  /** Every file path at one side, changed or not: the repository-wide context of rules. See ADR-002. */
+  listFiles?(side: 'base' | 'head'): Promise<string[]>;
   /** Non-fatal problems found while listing changes (e.g. conflicts, shallow clone). */
   warnings?(): ReportWarning[];
 }
@@ -428,10 +432,12 @@ export interface RuleContext {
   movedTests(): ReadonlyArray<{ base: TestCase; head: TestCase; headFile: string }>;
   matchedAssertions(pair: TestPair): ReadonlyArray<AssertionPair>;
   gate(kind: GateKind): { base?: GateFacts; head?: GateFacts };
-  /** All existing test files known in base or head of the diff. */
+  /** Test files of the repository in base or head (by path), and the test files of the diff. */
   knownTestFiles(): ReadonlyArray<string>;
-  /** All source files known in base or head of the diff. */
+  /** Source files of the repository in base or head (by path), and the source files of the diff. */
   knownSourceFiles(): ReadonlyArray<string>;
+  /** Commands of every GitHub Actions workflow at head, changed or not. */
+  workflowCommands(): ReadonlyArray<CommandInfo>;
   report(f: FindingInput): void;
 }
 

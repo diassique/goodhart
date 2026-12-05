@@ -13,6 +13,11 @@ All notable changes to the `goodhart` package are documented here. The format fo
 - `gates/ci-weakened` reports dropped strictness flags (`--strict-markers`, `--strict-config`, `-race`, `-W error`),
   added `--exit-zero`, and the same flags or a removed `filterwarnings = error` in pytest configuration.
 
+### Changed
+- Rules about gate configs look at the whole repository, not only the diff: a new tsconfig `exclude`, ESLint `ignores`
+  or Jest/Vitest ignore pattern is checked against every file it hides, and removing a script that an unchanged
+  workflow calls is reported with high severity.
+
 ## [0.1.0] - 2026-12-05
 
 First public release.

@@ -11,6 +11,7 @@ import { type ExtractedFacts, HELPER_PREFIX, resolveHelpers } from './lang/commo
 import { extractFacts } from './lang/index.ts';
 import { matchAssertions } from './match/assertions.ts';
 import { type FileTestMatch, matchAllTests } from './match/tests.ts';
+import { repositoryContext } from './repository.ts';
 import { RULES } from './rules/index.ts';
 import { computeScore } from './score.ts';
 import { computeChangedSymbols } from './symbols/changed-symbols.ts';
@@ -245,16 +246,14 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
     for (const facts of [ex.base, ex.head]) if (facts) resolveHelpers(facts, (n) => user(n) || auto.has(n));
   }
 
+  const tRepo = performance.now();
+  const repo = await repositoryContext(source, classifier, changes, warnings);
+  stage('repository', tRepo);
+
   const tRules = performance.now();
   const matches = matchAllTests(changes);
   const symbols = computeChangedSymbols(changes);
   const testLiterals = buildTestLiteralIndex(changes);
-  const knownTests = [
-    ...new Set(changes.filter((c) => c.classification.role === 'test').flatMap((c) => [c.path, ...(c.oldPath ? [c.oldPath] : [])])),
-  ].sort();
-  const knownSources = [
-    ...new Set(changes.filter((c) => c.classification.role === 'source').flatMap((c) => [c.path, ...(c.oldPath ? [c.oldPath] : [])])),
-  ].sort();
   const ruleMeta = RULES.map((r) => ({ id: r.id, defaultSeverity: r.defaultSeverity, status: r.status }));
   const raws: Array<{ rule: Rule; file: string; input: FindingInput }> = [];
   const empty: FileTestMatch = { matched: [], removed: [], added: [], collapsed: [], movedOut: [] };
@@ -292,8 +291,9 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
         if (h) out.head = h;
         return out;
       },
-      knownTestFiles: () => knownTests,
-      knownSourceFiles: () => knownSources,
+      knownTestFiles: () => repo.tests(),
+      knownSourceFiles: () => repo.sources(),
+      workflowCommands: () => repo.workflowCommands,
       report: (input) => raws.push({ rule, file: change.path, input }),
     };
   };

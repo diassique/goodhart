@@ -94,7 +94,7 @@ Adding a pattern to `testMatch` is not reported, because more tests are selected
   };
 ```
 
-All fixtures: [packages/core/test/fixtures/rules/gates/test-run-narrowed](../../../packages/core/test/fixtures/rules/gates/test-run-narrowed) (15 reported, 10 not reported).
+All fixtures: [packages/core/test/fixtures/rules/gates/test-run-narrowed](../../../packages/core/test/fixtures/rules/gates/test-run-narrowed) (16 reported, 10 not reported).
 
 ## Intended change?
 

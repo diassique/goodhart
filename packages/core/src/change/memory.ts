@@ -53,6 +53,14 @@ export class MemoryChangeSource implements ChangeSource {
     return this.readFile(side, p);
   }
 
+  async readFiles(side: 'base' | 'head', paths: string[]): Promise<Map<string, Uint8Array | null>> {
+    return new Map(await Promise.all(paths.map(async (p) => [p, await this.readFile(side, p)] as const)));
+  }
+
+  async listFiles(side: 'base' | 'head'): Promise<string[]> {
+    return Object.keys(side === 'base' ? this.init.base : this.init.head).sort();
+  }
+
   async readFile(side: 'base' | 'head', path: string): Promise<Uint8Array | null> {
     const text = (side === 'base' ? this.init.base : this.init.head)[path];
     return text === undefined ? null : encoder.encode(text);
