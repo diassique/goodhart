@@ -3,3 +3,6 @@ packages:
   - bench
 onlyBuiltDependencies:
   - esbuild
+# pnpm shortens long node_modules/.pnpm directory names to 60 characters on Windows and 120 elsewhere. The paths end up
+# in comments of the committed Action bundle, so use one limit everywhere to build the same bundle on every OS.
+virtualStoreDirMaxLength: 60
