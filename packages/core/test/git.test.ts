@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { GitChangeSource } from '../src/change/git.ts';
+import { inspectChanges } from '../src/debug.ts';
 import { analyze } from '../src/engine.ts';
 import { GoodhartError } from '../src/errors.ts';
 
@@ -221,5 +222,18 @@ describe('config loading', () => {
     const r = repo();
     r.write('.goodhart.yml', 'failOn: sometimes\n');
     await expect(analyze({ cwd: r.dir })).rejects.toMatchObject({ code: 'CONFIG' });
+  });
+});
+
+describe('debug changes', () => {
+  it('classifies files with the paths from .goodhart.yml', async () => {
+    const r = repo();
+    r.write('.goodhart.yml', 'paths:\n  tests:\n    - "checks/**/*.py"\n  ignore:\n    - "gen/**"\n');
+    r.write('checks/verify_cart.py', 'def test_total():\n    assert total() == 3\n');
+    r.write('gen/api.py', 'X = 1\n');
+    const { changes } = await inspectChanges({ cwd: r.dir });
+    const byPath = new Map(changes.map((c) => [c.path, c]));
+    expect(byPath.get('checks/verify_cart.py')?.role).toBe('test');
+    expect(byPath.get('gen/api.py')?.skipped).toBe('ignored');
   });
 });

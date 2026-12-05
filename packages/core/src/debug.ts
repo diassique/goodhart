@@ -1,5 +1,6 @@
 import { GitChangeSource, type GitChangeSourceOptions } from './change/git.ts';
 import { Classifier } from './classify/classify.ts';
+import { loadConfig } from './config/source.ts';
 import type { FileRole, GateKind, Language, RawChange } from './types.ts';
 import { decodeFile } from './util/text.ts';
 
@@ -13,12 +14,19 @@ export interface InspectedChange {
   skipped?: 'ignored' | 'binary' | 'too-large';
 }
 
-/** Lists changes with their classification (`goodhart debug changes`). */
+export interface InspectOptions extends GitChangeSourceOptions {
+  /** Path to `.goodhart.yml`, or false for the defaults; found automatically when omitted. */
+  config?: string | false;
+}
+
+/** Lists changes with their classification (`goodhart debug changes`), using the same config as `analyze`. */
 export async function inspectChanges(
-  opts: GitChangeSourceOptions,
+  opts: InspectOptions,
 ): Promise<{ base: string; head: string; mode: string; changes: InspectedChange[] }> {
-  const source = await GitChangeSource.create(opts);
-  const classifier = new Classifier();
+  const { config: configPath, ...gitOpts } = opts;
+  const source = await GitChangeSource.create(gitOpts);
+  const config = await loadConfig(source, { cwd: opts.cwd, ...(configPath !== undefined ? { config: configPath } : {}) }, source.root);
+  const classifier = new Classifier({ tests: config.tests, ignore: config.ignore, include: [] });
   const raw = await source.listChanges();
   await source.prefetch(raw);
   const out: InspectedChange[] = [];

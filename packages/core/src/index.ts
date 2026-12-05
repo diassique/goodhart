@@ -4,7 +4,7 @@ export { Classifier } from './classify/classify.ts';
 export { CONFIG_FILES, parseConfigText, type ResolvedConfig, resolveConfig, validateConfig } from './config/load.ts';
 export { effectiveStatus, PRECISION, type PrecisionEntry, type PrecisionFile, precisionOf } from './config/presets.ts';
 export type { AllowEntry, UserConfig } from './config/types.ts';
-export { type InspectedChange, inspectChanges } from './debug.ts';
+export { type InspectedChange, type InspectOptions, inspectChanges } from './debug.ts';
 export { type AnalyzeOptions, analyze } from './engine.ts';
 export { exitCodeFor, GoodhartError, type GoodhartErrorCode } from './errors.ts';
 export { fingerprint } from './fingerprint.ts';

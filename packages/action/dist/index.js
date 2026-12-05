@@ -56615,6 +56615,177 @@ function resolveConfig(cfg, rules, opts = {}) {
   return resolved;
 }
 
+// ../core/src/config/source.ts
+import { readFile as readFile2 } from "node:fs/promises";
+import path7 from "node:path";
+
+// ../core/src/rules/gates/ci-weakened.ts
+var import_picomatch3 = __toESM(require_picomatch2(), 1);
+
+// ../core/src/configs/commands.ts
+function splitCommand(run3) {
+  return run3.replace(/\\\n/g, " ").split(/&&|\|\||;|\||\n/).map((s) => s.trim()).filter(Boolean);
+}
+var PREFIXES = [
+  /^(?:[A-Z_][A-Z0-9_]*=\S*\s+)+/,
+  /^(?:npx|bunx)(?:\s+(?:--no-install|--yes|-y|--no|-p\s+\S+))*\s+/,
+  /^pnpm\s+(?:exec|dlx)\s+/,
+  /^yarn\s+(?:exec|dlx)\s+/,
+  /^(?:uv|poetry|pipenv|hatch|pdm|rye)\s+run\s+/,
+  /^(?:cross-env|dotenv(?:\s+-e\s+\S+)?\s+--)\s+/,
+  /^(?:time|exec|sudo)\s+/
+];
+function stripPrefixes(cmd) {
+  let cur = cmd.trim();
+  for (let i2 = 0; i2 < 4; i2++) {
+    const before = cur;
+    for (const re of PREFIXES) cur = cur.replace(re, "");
+    if (cur === before) break;
+  }
+  return cur;
+}
+var TEST_RE = [
+  /^(?:pytest|py\.test)\b/,
+  /^python[\d.]*\s+-m\s+(?:pytest|unittest)\b/,
+  /^(?:jest|vitest|mocha|ava|tap|uvu)\b/,
+  /^node\s+(?:[^|;&]*\s)?--test\b/,
+  /^go\s+test\b/,
+  /^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test(?::[\w:-]+)?\b/,
+  /^npm\s+t\b/,
+  /^(?:bun|deno)\s+test\b/,
+  /^(?:tox|nox)\b/,
+  /^playwright\s+test\b/,
+  /^cypress\s+run\b/,
+  /^make\s+(?:[\w-]+\s+)*(?:test|check)\b/,
+  /^cargo\s+test\b/
+];
+var LINT_RE = [
+  /^eslint\b/,
+  /^biome\s+(?:check|lint|ci)\b/,
+  /^ruff\s+check\b/,
+  /^ruff(?!\s+format)\b/,
+  /^flake8\b/,
+  /^pylint\b/,
+  /^golangci-lint\b/,
+  /^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?lint(?::[\w:-]+)?\b/,
+  /^make\s+(?:[\w-]+\s+)*lint\b/,
+  /^(?:stylelint|oxlint|xo|standard)\b/
+];
+var TYPECHECK_RE = [
+  /^(?:tsc|vue-tsc|tsgo)\b/,
+  /^(?:mypy|pyright|basedpyright|pytype)\b/,
+  /^python[\d.]*\s+-m\s+mypy\b/,
+  /^go\s+vet\b/,
+  /^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:typecheck|type-check|tsc|types|check-types)\b/
+];
+var COVERAGE_RE = [/--cov\b/, /^coverage\s+(?:run|report|xml|html)\b/, /^(?:c8|nyc)\b/, /--coverage\b/];
+var BUILD_RE = [
+  /^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?build\b/,
+  /^go\s+build\b/,
+  /^make\s+build\b/,
+  /^(?:vite|next|tsup|esbuild|webpack|rollup)\s+build\b/
+];
+var CHECK_SCRIPT_RE = /^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:check|ci|verify|validate)\b/;
+function commandPurpose(run3) {
+  const out2 = /* @__PURE__ */ new Set();
+  for (const raw of splitCommand(run3)) {
+    const sub = stripPrefixes(raw);
+    if (TEST_RE.some((r) => r.test(sub))) out2.add("test");
+    if (LINT_RE.some((r) => r.test(sub))) out2.add("lint");
+    if (TYPECHECK_RE.some((r) => r.test(sub))) out2.add("typecheck");
+    if (COVERAGE_RE.some((r) => r.test(sub))) out2.add("coverage");
+    if (BUILD_RE.some((r) => r.test(sub))) out2.add("build");
+    if (CHECK_SCRIPT_RE.test(sub)) {
+      out2.add("test");
+      out2.add("lint");
+    }
+  }
+  if (out2.size === 0) out2.add("other");
+  return [...out2].sort();
+}
+function isGatePurpose(p) {
+  return p.some((x) => x === "test" || x === "lint" || x === "typecheck" || x === "coverage");
+}
+function scriptNamePurpose(name2) {
+  const n = name2.toLowerCase();
+  if (/^(?:test|tests|test:.*|unit|e2e|spec)$/.test(n)) return ["test"];
+  if (/^(?:lint|lint:.*|eslint)$/.test(n)) return ["lint"];
+  if (/^(?:typecheck|type-check|types|tsc|check-types)$/.test(n)) return ["typecheck"];
+  if (/^(?:check|ci|verify|validate)$/.test(n)) return ["lint", "test"];
+  if (/^(?:coverage|test:coverage|cov)$/.test(n)) return ["coverage", "test"];
+  return [];
+}
+function isNoop(run3) {
+  const t = run3.trim();
+  if (t === "") return true;
+  return splitCommand(t).every((s) => /^(?:exit\s+0|true|:|echo(?:\s.*)?|printf(?:\s.*)?)$/.test(s.trim()));
+}
+function weakeningSignals(run3) {
+  const out2 = [];
+  const add = (id, m) => {
+    if (m) out2.push({ id, text: m[0].trim() });
+  };
+  add("or-true", /\|\|\s*(?:true|:|exit\s+0)\b/.exec(run3));
+  add("or-true", /\|\|\s*:(?=\s|$)/.exec(run3));
+  add("trailing-exit-0", /;\s*(?:exit\s+0|true)\s*$/.exec(run3));
+  add("set+e", /\bset\s+\+e\b/.exec(run3));
+  add("pass-with-no-tests", /--passWithNoTests\b|--pass-with-no-tests\b/.exec(run3));
+  add("pytest-deselect", /\s-k\s+(?:"not\s[^"]*"?|'not\s[^']*'?|not\s\S*)/.exec(run3));
+  add("pytest-deselect", /\s-m\s+(?:"not\s[^"]*"?|'not\s[^']*'?|not\s\S*)/.exec(run3));
+  add("pytest-deselect", /--deselect[=\s]\S+/.exec(run3));
+  add("pytest-ignore", /--ignore(?:-glob)?[=\s]\S+/.exec(run3));
+  add("pytest-plugin-off", /\s-p\s+no:\S+/.exec(run3));
+  add("test-path-ignore", /--testPathIgnorePatterns[=\s]\S+/.exec(run3));
+  add("exclude", /--exclude[=\s]\S+/.exec(run3));
+  add("no-verify", /--no-verify\b/.exec(run3));
+  add("no-verify", /\bgit\s+commit\b[^|;&]*\s-n\b/.exec(run3));
+  add("skip-tests", /--skip-?tests?\b|-DskipTests\b/.exec(run3));
+  return out2;
+}
+function maxWarnings(run3) {
+  const m = /--max-warnings[=\s]+(-?\d+)/.exec(run3);
+  return m?.[1] !== void 0 ? Number(m[1]) : void 0;
+}
+function covFailUnder(run3) {
+  const m = /--cov-fail-under[=\s]+(\d+(?:\.\d+)?)/.exec(run3);
+  return m?.[1] !== void 0 ? Number(m[1]) : void 0;
+}
+function goTestScope(run3) {
+  for (const sub of splitCommand(run3)) {
+    const s = stripPrefixes(sub);
+    if (!/^go\s+test\b/.test(s)) continue;
+    return /\.\/\.\.\.|\s\.\.\.(?:\s|$)/.test(s) ? "all" : "packages";
+  }
+  return void 0;
+}
+function matchCommands(base, head) {
+  const out2 = /* @__PURE__ */ new Map();
+  const used = /* @__PURE__ */ new Set();
+  const pick2 = (b, pred) => {
+    const h = head.find((x) => !used.has(x) && pred(x));
+    if (h) {
+      used.add(h);
+      out2.set(b, h);
+    }
+    return h;
+  };
+  for (const b of base) if (b.name) pick2(b, (h) => h.group === b.group && h.name === b.name);
+  for (const b of base) if (!out2.has(b)) pick2(b, (h) => h.group === b.group && h.run === b.run && h.run !== "");
+  for (const b of base) if (!out2.has(b)) pick2(b, (h) => h.id === b.id);
+  for (const b of base) if (!out2.has(b)) out2.set(b, void 0);
+  return out2;
+}
+
+// ../core/src/rules/util.ts
+var import_picomatch2 = __toESM(require_picomatch2(), 1);
+
+// ../core/src/util/sort.ts
+var SEVERITY_RANK = { high: 3, medium: 2, low: 1 };
+var CONFIDENCE_RANK = { high: 3, medium: 2, low: 1 };
+function compareStrings(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 // ../core/src/util/text.ts
 var MAX_FILE_BYTES = 1024 * 1024;
 var decoder2 = new TextDecoder("utf-8", { fatal: true });
@@ -56663,13 +56834,3605 @@ function clip(text, maxLines = 5, maxChars = 300) {
   return truncated ? `${out2}\u2026` : out2;
 }
 
+// ../core/src/rules/util.ts
+var SKIP_KINDS = /* @__PURE__ */ new Set(["skip", "skip-if", "xfail", "todo", "fixme", "short-skip", "build-excluded"]);
+function markerKey(m) {
+  return `${m.kind}:${m.scope}`;
+}
+function newMarkers(head, base, kinds) {
+  const baseKeys = new Set(base.filter((m) => kinds.has(m.kind)).map(markerKey));
+  return head.filter((m) => kinds.has(m.kind) && !baseKeys.has(markerKey(m)));
+}
+function hasSkip(test) {
+  return test.markers.some((m) => SKIP_KINDS.has(m.kind));
+}
+function lineAt(v, n) {
+  if (!v || n === void 0) return "";
+  return (v.text.split("\n")[n - 1] ?? "").trim();
+}
+function settingEvidence(change2, kind, key5) {
+  const b = change2.base?.gate?.[kind]?.settings.get(key5);
+  const h = change2.head?.gate?.[kind]?.settings.get(key5);
+  const ev = {};
+  if (b) ev.before = clip(lineAt(change2.base, b.line), 5);
+  if (h) ev.after = clip(lineAt(change2.head, h.line), 5);
+  return ev;
+}
+function show(v) {
+  if (v === void 0) return "(unset)";
+  if (typeof v === "string") return v;
+  return JSON.stringify(v);
+}
+function asStrings(v) {
+  if (v === void 0 || v === null) return [];
+  if (Array.isArray(v)) return v.map((x) => typeof x === "string" ? x : JSON.stringify(x));
+  if (typeof v === "string") return v.split(/[\s,]+/).filter(Boolean);
+  return [String(v)];
+}
+function added(base, head) {
+  const b = new Set(base);
+  return head.filter((x) => !b.has(x));
+}
+function removed(base, head) {
+  const h = new Set(head);
+  return base.filter((x) => !h.has(x));
+}
+function globMatches(globs, files, dir = "") {
+  if (globs.length === 0) return [];
+  const prefix = dir ? `${dir}/` : "";
+  const patterns = globs.map((g) => g.replace(/^\.\//, "")).map((g) => g.startsWith("!") ? g : g);
+  const expanded = patterns.flatMap((g) => g.includes("*") || g.includes(".") ? [g] : [g, `${g}/**`, `**/${g}`, `**/${g}/**`]);
+  const isMatch = (0, import_picomatch2.default)(expanded, { dot: true });
+  return files.filter((f) => f.startsWith(prefix) ? isMatch(f.slice(prefix.length)) : false);
+}
+var NESTED_QUANTIFIER = /\([^)]*[+*][^)]*\)[+*{]/;
+function safeRegexTest(pattern, path9) {
+  if (pattern.length > 300 || NESTED_QUANTIFIER.test(pattern)) {
+    const literal2 = pattern.replace(/[\\^$.*+?()[\]{}|]/g, "");
+    return literal2.length > 0 && path9.includes(literal2);
+  }
+  try {
+    return new RegExp(pattern).test(path9.slice(0, 500));
+  } catch {
+    return path9.includes(pattern);
+  }
+}
+function reportSetting(ctx, kind, key5, severity, title, message, confidence = "high") {
+  const headSettings = ctx.change.head?.gate?.[kind]?.settings;
+  const head = headSettings?.get(key5);
+  const base = ctx.change.base?.gate?.[kind]?.settings.get(key5);
+  const onHead = head !== void 0 || base === void 0;
+  const line = onHead ? (head ?? headSettings?.get(key5.split(".")[0] ?? ""))?.line : base.line;
+  ctx.report({
+    severity,
+    confidence: head && !head.resolved ? "low" : confidence,
+    side: onHead ? "head" : "base",
+    line: line ?? 1,
+    title,
+    message,
+    evidence: settingEvidence(ctx.change, kind, key5),
+    subject: `${kind}:${key5}`
+  });
+}
+function reportCommand(ctx, severity, line, title, message, before, after, subject) {
+  const evidence = {};
+  if (before) evidence.before = before;
+  if (after) evidence.after = after;
+  const side = after !== void 0 || before === void 0 ? "head" : "base";
+  ctx.report({ severity, confidence: "high", side, line, title, message, evidence, subject });
+}
+function joinNames(names, max = 10) {
+  const shown = names.slice(0, max).join(", ");
+  return names.length > max ? `${shown}, \u2026 (+${names.length - max})` : shown;
+}
+function assertionEvidence(list, max = 3) {
+  return list.slice(0, max).map((a) => a.text).join("\n");
+}
+function numberValue(v) {
+  if (typeof v === "number") return v;
+  if (typeof v === "string") {
+    const m = /^(-?\d+(?:\.\d+)?)%?$/.exec(v.trim());
+    return m?.[1] !== void 0 ? Number(m[1]) : void 0;
+  }
+  return void 0;
+}
+function dirOf(path9) {
+  const i2 = path9.lastIndexOf("/");
+  return i2 === -1 ? "" : path9.slice(0, i2);
+}
+
+// ../core/src/rules/gates/ci-weakened.ts
+var NEVER_ON_PR = /^\s*(?:false|\$\{\{\s*false\s*\}\})\s*$/;
+var PUSH_ONLY = /github\.event_name\s*==\s*['"](?:push|schedule|workflow_dispatch|release)['"]|github\.ref\s*==\s*['"]refs\/(?:heads\/main|heads\/master|tags)/;
+function stepLabel(c) {
+  return c.name ? `"${c.name}"` : c.id;
+}
+function compareCommand(ctx, kind, b, h, label) {
+  if (isNoop(h.run) && !isNoop(b.run)) {
+    reportCommand(
+      ctx,
+      "high",
+      h.line,
+      `${label} replaced with a no-op`,
+      "The command no longer runs any checks.",
+      b.run,
+      h.run,
+      `${kind}:${b.id}:noop`
+    );
+    return;
+  }
+  const before = new Set(weakeningSignals(b.run).map((s) => s.id));
+  for (const s of weakeningSignals(h.run)) {
+    if (before.has(s.id) || s.id.startsWith("pytest-") || s.id === "test-path-ignore" || s.id === "exclude" || s.id === "no-verify")
+      continue;
+    const severity = s.id === "pass-with-no-tests" ? "medium" : "high";
+    const what = s.id === "pass-with-no-tests" ? `${label} now passes with no tests (${s.text})` : `${label} can no longer fail: \`${s.text}\` added`;
+    reportCommand(
+      ctx,
+      severity,
+      h.line,
+      what,
+      "The command reports success even when the checks fail.",
+      b.run,
+      h.run,
+      `${kind}:${b.id}:${s.id}`
+    );
+    before.add(s.id);
+  }
+  const limit = (n) => n === void 0 || n < 0 ? Number.POSITIVE_INFINITY : n;
+  const bw = maxWarnings(b.run);
+  const hw = maxWarnings(h.run);
+  if (limit(hw) > limit(bw)) {
+    reportCommand(
+      ctx,
+      "medium",
+      h.line,
+      hw === void 0 ? `${label}: --max-warnings ${bw} removed` : `${label}: --max-warnings ${bw} \u2192 ${hw}`,
+      "More lint warnings are accepted than before.",
+      b.run,
+      h.run,
+      `${kind}:${b.id}:max-warnings`
+    );
+  }
+  if (/(?:^|\s)--strict\b/.test(b.run) && !/(?:^|\s)--strict\b/.test(h.run)) {
+    reportCommand(
+      ctx,
+      "medium",
+      h.line,
+      `${label}: --strict removed`,
+      "The check runs in a less strict mode.",
+      b.run,
+      h.run,
+      `${kind}:${b.id}:strict`
+    );
+  }
+}
+var CODE_PROBES = "index.js main.py main.go src/index.ts src/app.py src/main.go lib/index.js app/models.py pkg/server/server.go cmd/server/main.go internal/api/api.go packages/core/src/index.ts tests/test_app.py test/app.test.js".split(" ");
+function hitsCode(ctx, glob) {
+  if (glob.startsWith("!")) return false;
+  const isMatch = (0, import_picomatch3.default)(glob, { dot: true });
+  return [...CODE_PROBES, ...ctx.knownSourceFiles(), ...ctx.knownTestFiles()].some((p) => isMatch(p));
+}
+function workflows(ctx, b, h) {
+  for (const event of ["pull_request", "push", "pull_request_target"]) {
+    if (b.settings.has(`on.${event}`) && !h.settings.has(`on.${event}`)) {
+      reportCommand(
+        ctx,
+        "high",
+        b.settings.get(`on.${event}`)?.line ?? 1,
+        `Workflow no longer runs on ${event}`,
+        "Checks in this workflow no longer run for these events.",
+        `on: ${event}`,
+        void 0,
+        `gha:on.${event}`
+      );
+    }
+    for (const key5 of ["paths", "paths-ignore"]) {
+      const k = `on.${event}.${key5}`;
+      const bl = asStrings(b.settings.get(k)?.value);
+      const hl = asStrings(h.settings.get(k)?.value);
+      const narrowed2 = key5 === "paths" ? h.settings.has(k) && (!b.settings.has(k) || bl.some((p) => !hl.includes(p))) : added(bl, hl).some((p) => hitsCode(ctx, p));
+      if (narrowed2 && b.settings.has(`on.${event}`) && h.settings.has(`on.${event}`)) {
+        reportCommand(
+          ctx,
+          "medium",
+          h.settings.get(k)?.line ?? 1,
+          `Workflow trigger narrowed: on.${event}.${key5}`,
+          "Changes to some paths no longer trigger these checks.",
+          void 0,
+          asStrings(h.settings.get(k)?.value).join(", "),
+          `gha:${k}`
+        );
+      }
+    }
+  }
+  const bc = (b.commands ?? []).filter((c) => isGatePurpose(c.purpose));
+  const matches = matchCommands(bc, h.commands ?? []);
+  const removedJobs = /* @__PURE__ */ new Set();
+  for (const [base, head] of matches) {
+    const label = `CI step ${stepLabel(base)}`;
+    if (!head) {
+      const jobGone = base.group !== void 0 && !h.settings.has(`jobs.${base.group}`);
+      if (jobGone) {
+        if (removedJobs.has(base.group)) continue;
+        removedJobs.add(base.group);
+        reportCommand(
+          ctx,
+          "high",
+          b.settings.get(`jobs.${base.group}`)?.line ?? 1,
+          `CI job removed: ${base.group}`,
+          "This job ran tests, lint or type checks and no longer exists.",
+          `jobs.${base.group}`,
+          void 0,
+          `gha:jobs.${base.group}:removed`
+        );
+      } else {
+        reportCommand(
+          ctx,
+          "high",
+          base.line,
+          `CI ${base.purpose.filter((p) => p !== "other").join("/")} step removed: jobs.${base.group}.steps[${stepLabel(base)}]`,
+          "This step ran checks and no longer exists.",
+          base.run,
+          void 0,
+          `gha:${base.group}:${base.name ?? base.run}:removed`
+        );
+      }
+      continue;
+    }
+    if (head.continueOnError && !base.continueOnError) {
+      reportCommand(
+        ctx,
+        "medium",
+        head.line,
+        `continue-on-error enabled for step ${stepLabel(base)}`,
+        "Failures of this step no longer fail the workflow.",
+        void 0,
+        "continue-on-error: true",
+        `gha:${base.group}:${base.name ?? base.run}:continue-on-error`
+      );
+    }
+    if (head.condition !== base.condition && head.condition !== void 0) {
+      const never2 = NEVER_ON_PR.test(head.condition) || head.condition.split("&&").some((c) => NEVER_ON_PR.test(c));
+      const pushOnly = PUSH_ONLY.test(head.condition) && !PUSH_ONLY.test(base.condition ?? "");
+      if (never2 || pushOnly) {
+        reportCommand(
+          ctx,
+          "medium",
+          head.line,
+          never2 ? `Step ${stepLabel(base)} disabled with if: false` : `Step ${stepLabel(base)} no longer runs on pull requests`,
+          "The step is skipped, so its checks do not run.",
+          base.condition ? `if: ${base.condition}` : void 0,
+          `if: ${head.condition}`,
+          `gha:${base.group}:${base.name ?? base.run}:if`
+        );
+      }
+    }
+    compareCommand(ctx, "gha", base, head, label);
+  }
+  for (const [k, s] of b.settings) {
+    const m = /^jobs\.([^.]+)\.matrix-size$/.exec(k);
+    if (!m) continue;
+    const hv = h.settings.get(k)?.value;
+    if (typeof hv === "number" && typeof s.value === "number" && hv < s.value) {
+      reportCommand(
+        ctx,
+        "low",
+        h.settings.get(k)?.line ?? 1,
+        `CI matrix reduced for job ${m[1]}: ${s.value} \u2192 ${hv} combinations`,
+        "Fewer environments are tested.",
+        void 0,
+        void 0,
+        `gha:${k}`
+      );
+    }
+  }
+}
+function commandLists(ctx, kind, b, h) {
+  const headById = new Map((h.commands ?? []).map((c) => [c.id, c]));
+  const ciText = ctx.changes.filter((c) => c.classification.gateKinds.includes("github-actions")).map((c) => c.head?.text ?? "").join("\n");
+  for (const base of b.commands ?? []) {
+    if (!isGatePurpose(base.purpose)) continue;
+    const label = kind === "package-json" ? `npm script "${base.name}"` : kind === "makefile" ? `make target "${base.name}"` : `tox env "${base.name}"`;
+    const head = headById.get(base.id);
+    if (!head) {
+      const name2 = base.name ?? "";
+      const referenced = kind === "package-json" && name2 !== "" && new RegExp(`(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?${name2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w:-])`).test(ciText);
+      reportCommand(
+        ctx,
+        referenced ? "high" : "medium",
+        base.line,
+        `${label} removed`,
+        referenced ? "CI still calls this script, so the checks it ran are gone." : "This command ran checks and no longer exists.",
+        base.run,
+        void 0,
+        `${kind}:${base.id}:removed`
+      );
+      continue;
+    }
+    compareCommand(ctx, kind, base, head, label);
+  }
+}
+var ciWeakened = {
+  id: "gates/ci-weakened",
+  category: "gates",
+  title: "CI or check script weakened",
+  description: "A CI job or step, package.json script, Makefile target or tox env that ran checks was removed, disabled or made to always pass.",
+  defaultSeverity: "high",
+  defaultConfidence: "high",
+  status: "stable",
+  appliesTo: {
+    roles: ["gate-config"],
+    gateKinds: ["github-actions", "package-json", "makefile", "tox"],
+    statuses: ["modified", "renamed"]
+  },
+  agentHint: "Restore the CI step or script so that it runs the checks and can fail.",
+  check(ctx) {
+    const gha = ctx.gate("github-actions");
+    if (gha.base && gha.head) workflows(ctx, gha.base, gha.head);
+    for (const kind of ["package-json", "makefile", "tox"]) {
+      const g = ctx.gate(kind);
+      if (g.base && g.head) commandLists(ctx, kind, g.base, g.head);
+    }
+  }
+};
+
+// ../core/src/rules/gates/coverage-lowered.ts
+var METRICS = ["lines", "branches", "functions", "statements"];
+function lowered(b, h) {
+  const bv = numberValue(b);
+  if (bv === void 0) return false;
+  const hv = numberValue(h) ?? 0;
+  if (bv < 0) return hv < bv || hv === 0;
+  return hv < bv;
+}
+function thresholds(ctx, kind, b, h, match) {
+  for (const [k, s] of b.settings) {
+    if (!match(k)) continue;
+    const hv = h.settings.get(k)?.value;
+    if (typeof s.value === "boolean") {
+      if (s.value === true && hv !== true)
+        reportSetting(ctx, kind, k, "high", `Coverage requirement turned off: ${k}: true \u2192 ${show(hv)}`, "Coverage is no longer enforced.");
+      continue;
+    }
+    if (!lowered(s.value, hv)) continue;
+    const metric = k.split(".").pop() ?? k;
+    reportSetting(
+      ctx,
+      kind,
+      k,
+      "high",
+      `Coverage threshold lowered: ${metric} ${show(s.value)} \u2192 ${hv === void 0 ? "removed" : show(hv)}`,
+      "Less of the code has to be covered by tests than before."
+    );
+  }
+}
+function exclusions(ctx, kind, b, h, keys, pathPatterns = true) {
+  const sources = ctx.knownSourceFiles();
+  for (const key5 of keys) {
+    const extra = added(asStrings(b.settings.get(key5)?.value), asStrings(h.settings.get(key5)?.value));
+    if (extra.length === 0) continue;
+    if (pathPatterns) {
+      const hits = globMatches(
+        extra.map((p) => p.replace(/^<rootDir>\//, "")),
+        sources,
+        dirOf(ctx.change.path)
+      );
+      const literalHits = sources.filter(
+        (f) => extra.some((p) => !/[*?[\]]/.test(p) && f.includes(p.replace(/^<rootDir>\/?/, "").replace(/^\//, "")))
+      );
+      if (hits.length === 0 && literalHits.length === 0) continue;
+    }
+    reportSetting(
+      ctx,
+      kind,
+      key5,
+      "medium",
+      `Code excluded from coverage: ${key5} += ${extra.join(", ")}`,
+      "Excluded code no longer counts toward coverage, which raises the reported number without new tests."
+    );
+  }
+}
+function commandThresholds(ctx, kind, b, h) {
+  const headCmds = new Map((h.commands ?? []).map((c) => [c.id, c]));
+  for (const bc of b.commands ?? []) {
+    const before = covFailUnder(bc.run);
+    if (before === void 0) continue;
+    const hc = headCmds.get(bc.id);
+    if (!hc) continue;
+    const after = covFailUnder(hc.run);
+    if (after !== void 0 && after >= before) continue;
+    ctx.report({
+      severity: "high",
+      confidence: "high",
+      side: "head",
+      line: hc.line,
+      title: `Coverage threshold lowered: --cov-fail-under ${before} \u2192 ${after ?? "removed"}`,
+      message: `In ${bc.name ?? bc.id}. Less of the code has to be covered by tests than before.`,
+      evidence: { before: bc.run, after: hc.run },
+      subject: `${kind}:${bc.id}:cov-fail-under`
+    });
+  }
+}
+var coverageLowered = {
+  id: "gates/coverage-lowered",
+  category: "gates",
+  title: "Coverage threshold lowered",
+  description: "A coverage threshold was lowered or removed, or source files were excluded from coverage.",
+  defaultSeverity: "high",
+  defaultConfidence: "high",
+  status: "stable",
+  appliesTo: {
+    roles: ["gate-config"],
+    gateKinds: ["jest", "vitest", "nyc", "coverage", "codecov", "pytest", "package-json", "github-actions", "makefile", "tox"],
+    statuses: ["modified", "renamed"]
+  },
+  agentHint: "Restore the coverage threshold and add tests for the uncovered code.",
+  check(ctx) {
+    const jest2 = ctx.gate("jest");
+    if (jest2.base && jest2.head) {
+      thresholds(ctx, "jest", jest2.base, jest2.head, (k) => /^coverageThreshold\..+\.(?:lines|branches|functions|statements)$/.test(k));
+      exclusions(ctx, "jest", jest2.base, jest2.head, ["coveragePathIgnorePatterns"]);
+    }
+    const vitest2 = ctx.gate("vitest");
+    if (vitest2.base && vitest2.head) {
+      thresholds(
+        ctx,
+        "vitest",
+        vitest2.base,
+        vitest2.head,
+        (k) => /^test\.coverage\.thresholds\.(?:lines|branches|functions|statements|100|perFile)$/.test(k) || /^test\.coverage\.(?:lines|branches|functions|statements)$/.test(k)
+      );
+      exclusions(ctx, "vitest", vitest2.base, vitest2.head, ["test.coverage.exclude"]);
+    }
+    const nyc2 = ctx.gate("nyc");
+    if (nyc2.base && nyc2.head) thresholds(ctx, "nyc", nyc2.base, nyc2.head, (k) => k === "check-coverage" || METRICS.includes(k));
+    const cov = ctx.gate("coverage");
+    if (cov.base && cov.head) {
+      thresholds(ctx, "coverage", cov.base, cov.head, (k) => k === "report.fail_under");
+      exclusions(ctx, "coverage", cov.base, cov.head, ["run.omit", "report.omit"]);
+      exclusions(ctx, "coverage", cov.base, cov.head, ["report.exclude_lines", "report.exclude_also"], false);
+    }
+    const codecov2 = ctx.gate("codecov");
+    if (codecov2.base && codecov2.head) {
+      const b = codecov2.base;
+      const h = codecov2.head;
+      for (const [k, s] of b.settings) {
+        if (/^coverage\.status\.(?:project|patch)\.[^.]+\.target$/.test(k) && String(s.value) !== "auto") {
+          const hv = h.settings.get(k)?.value;
+          if (hv !== void 0 && String(hv) !== "auto" && lowered(s.value, hv))
+            reportSetting(
+              ctx,
+              "codecov",
+              k,
+              "high",
+              `Codecov target lowered: ${show(s.value)} \u2192 ${show(hv)}`,
+              "The required coverage is lower than before."
+            );
+        }
+        if (/^coverage\.status\.(?:project|patch)\.[^.]+\.threshold$/.test(k)) {
+          const bv = numberValue(s.value) ?? 0;
+          const hv = numberValue(h.settings.get(k)?.value) ?? bv;
+          if (hv > bv)
+            reportSetting(
+              ctx,
+              "codecov",
+              k,
+              "high",
+              `Codecov threshold raised: ${show(s.value)} \u2192 ${show(h.settings.get(k)?.value)}`,
+              "Coverage may now drop further before the check fails."
+            );
+        }
+      }
+      for (const [k, s] of h.settings) {
+        if (/^coverage\.status\.(?:project|patch)\.[^.]+\.informational$/.test(k) && s.value === true && b.settings.get(k)?.value !== true) {
+          reportSetting(ctx, "codecov", k, "medium", "Codecov status made informational", "The coverage status no longer fails the check.");
+        }
+      }
+    }
+    const pytest2 = ctx.gate("pytest");
+    if (pytest2.base && pytest2.head) {
+      const before = covFailUnder(String(pytest2.base.settings.get("addopts")?.value ?? ""));
+      const after = covFailUnder(String(pytest2.head.settings.get("addopts")?.value ?? ""));
+      if (before !== void 0 && (after === void 0 || after < before)) {
+        reportSetting(
+          ctx,
+          "pytest",
+          "addopts",
+          "high",
+          `Coverage threshold lowered: --cov-fail-under ${before} \u2192 ${after ?? "removed"}`,
+          "Less of the code has to be covered by tests than before."
+        );
+      }
+    }
+    for (const kind of ["package-json", "github-actions", "makefile", "tox"]) {
+      const g = ctx.gate(kind);
+      if (g.base && g.head) commandThresholds(ctx, kind, g.base, g.head);
+    }
+  }
+};
+
+// ../core/src/rules/gates/goodhart-tampered.ts
+var import_yaml3 = __toESM(require_dist(), 1);
+
+// ../core/src/config/compare.ts
+var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var FAIL_ON_RANK = { low: 3, medium: 2, high: 1, none: 0 };
+var CONFIDENCE_RANK2 = { low: 3, medium: 2, high: 1 };
+var SEVERITY_RANK2 = { off: 0, low: 1, medium: 2, high: 3 };
+var PRESET_RANK = { recommended: 1, strict: 2, all: 3 };
+var BLOCK_ON_RANK = { medium: 2, high: 1 };
+var OPTION_DEFAULTS = { maxPerDiff: 5, maxNewAllows: 5 };
+function ruleLevel(setting, meta3, preset) {
+  if (typeof setting === "string") return setting;
+  if (isObj(setting) && typeof setting.severity === "string") return setting.severity;
+  if (!meta3) return "off";
+  if (meta3.status === "experimental" && preset === "recommended") return "off";
+  return meta3.defaultSeverity;
+}
+function show2(v) {
+  return v === void 0 ? "(default)" : typeof v === "string" ? v : JSON.stringify(v);
+}
+function goodhartConfigWeakenings(base, head, rules) {
+  const b = isObj(base) ? base : {};
+  const h = isObj(head) ? head : {};
+  const out2 = [];
+  const byId = new Map(rules.map((r) => [r.id, r]));
+  const basePreset = typeof b.preset === "string" ? b.preset : "recommended";
+  const headPreset = typeof h.preset === "string" ? h.preset : "recommended";
+  if ((PRESET_RANK[headPreset] ?? 1) < (PRESET_RANK[basePreset] ?? 1)) {
+    out2.push({
+      path: ["preset"],
+      severity: "medium",
+      title: `Goodhart preset relaxed: ${basePreset} \u2192 ${headPreset}`,
+      before: basePreset,
+      after: headPreset,
+      subject: "preset"
+    });
+  }
+  const bf = typeof b.failOn === "string" ? b.failOn : "high";
+  const hf = typeof h.failOn === "string" ? h.failOn : "high";
+  if ((FAIL_ON_RANK[hf] ?? 1) < (FAIL_ON_RANK[bf] ?? 1)) {
+    out2.push({
+      path: ["failOn"],
+      severity: "high",
+      title: `Goodhart failOn raised: ${bf} \u2192 ${hf}`,
+      before: show2(b.failOn),
+      after: show2(h.failOn),
+      subject: "failOn"
+    });
+  }
+  const bc = typeof b.minConfidence === "string" ? b.minConfidence : "medium";
+  const hc = typeof h.minConfidence === "string" ? h.minConfidence : "medium";
+  if ((CONFIDENCE_RANK2[hc] ?? 2) < (CONFIDENCE_RANK2[bc] ?? 2)) {
+    out2.push({
+      path: ["minConfidence"],
+      severity: "high",
+      title: `Goodhart minConfidence raised: ${bc} \u2192 ${hc}`,
+      before: show2(b.minConfidence),
+      after: show2(h.minConfidence),
+      subject: "minConfidence"
+    });
+  }
+  const br = isObj(b.rules) ? b.rules : {};
+  const hr = isObj(h.rules) ? h.rules : {};
+  const ids = [.../* @__PURE__ */ new Set([...Object.keys(br), ...Object.keys(hr)])].sort();
+  for (const id of ids) {
+    const meta3 = byId.get(id);
+    const before = ruleLevel(br[id], meta3, basePreset);
+    const after = ruleLevel(hr[id], meta3, headPreset);
+    if ((SEVERITY_RANK2[after] ?? 0) < (SEVERITY_RANK2[before] ?? 0)) {
+      const title = after === "off" ? `Goodhart rule ${id} turned off` : `Goodhart rule ${id} lowered: ${before} \u2192 ${after}`;
+      out2.push({ path: ["rules", id], severity: "high", title, before, after, subject: `rules.${id}` });
+    }
+    const options3 = (v) => isObj(v) && isObj(v.options) ? v.options : {};
+    const bo = options3(br[id]);
+    const ho = options3(hr[id]);
+    for (const [key6, value] of Object.entries(ho)) {
+      const prev = bo[key6] ?? OPTION_DEFAULTS[key6];
+      if (typeof value === "number" && typeof prev === "number" && value > prev) {
+        out2.push({
+          path: ["rules", id, "options", key6],
+          severity: "medium",
+          title: `Goodhart rule ${id} option ${key6} raised: ${prev} \u2192 ${value}`,
+          before: String(prev),
+          after: String(value),
+          subject: `rules.${id}.options.${key6}`
+        });
+      }
+    }
+  }
+  const bIgnore = new Set(isObj(b.paths) && Array.isArray(b.paths.ignore) ? b.paths.ignore.map(String) : []);
+  const hIgnoreList = isObj(h.paths) && Array.isArray(h.paths.ignore) ? h.paths.ignore.map(String) : [];
+  hIgnoreList.forEach((p, i2) => {
+    if (!bIgnore.has(p)) {
+      out2.push({
+        path: ["paths", "ignore", i2],
+        severity: "high",
+        title: `Path excluded from Goodhart: ${p}`,
+        after: p,
+        subject: `paths.ignore:${p}`
+      });
+    }
+  });
+  const key5 = (e) => isObj(e) ? `${String(e.rule)}\0${String(e.path ?? "")}\0${String(e.subject ?? "")}` : String(e);
+  const bAllow = new Set(Array.isArray(b.allow) ? b.allow.map(key5) : []);
+  if (Array.isArray(h.allow)) {
+    h.allow.forEach((e, i2) => {
+      if (bAllow.has(key5(e)) || !isObj(e)) return;
+      const reason = typeof e.reason === "string" ? e.reason : "";
+      out2.push({
+        path: ["allow", i2],
+        severity: "medium",
+        title: `Goodhart allow entry added: ${String(e.rule)}${e.path ? ` for ${String(e.path)}` : ""}`,
+        message: `Reason given: "${reason}". Confirm this exception is intended.`,
+        after: `rule: ${String(e.rule)}${e.path ? `, path: ${String(e.path)}` : ""}, reason: ${reason}`,
+        subject: `allow:${key5(e)}`
+      });
+    });
+  }
+  const bh = isObj(b.hook) ? b.hook : {};
+  const hh = isObj(h.hook) ? h.hook : {};
+  const bb = typeof bh.blockOn === "string" ? bh.blockOn : "high";
+  const hb = typeof hh.blockOn === "string" ? hh.blockOn : "high";
+  if ((BLOCK_ON_RANK[hb] ?? 1) < (BLOCK_ON_RANK[bb] ?? 1)) {
+    out2.push({
+      path: ["hook", "blockOn"],
+      severity: "high",
+      title: `Goodhart hook.blockOn raised: ${bb} \u2192 ${hb}`,
+      before: bb,
+      after: hb,
+      subject: "hook.blockOn"
+    });
+  }
+  const bm = typeof bh.maxBlocksPerSession === "number" ? bh.maxBlocksPerSession : 3;
+  const hm = typeof hh.maxBlocksPerSession === "number" ? hh.maxBlocksPerSession : 3;
+  if (hm < bm) {
+    out2.push({
+      path: ["hook", "maxBlocksPerSession"],
+      severity: "medium",
+      title: `Goodhart hook.maxBlocksPerSession lowered: ${bm} \u2192 ${hm}`,
+      before: String(bm),
+      after: String(hm),
+      subject: "hook.maxBlocksPerSession"
+    });
+  }
+  return out2;
+}
+
+// ../core/src/configs/formats/jsonc.ts
+var import_jsonc_parser = __toESM(require_main(), 1);
+function lineStarts(text) {
+  const starts = [0];
+  for (let i2 = 0; i2 < text.length; i2++) if (text.charCodeAt(i2) === 10) starts.push(i2 + 1);
+  return starts;
+}
+function offsetToLine(starts, offset) {
+  let lo = 0;
+  let hi = starts.length - 1;
+  while (lo < hi) {
+    const mid = lo + hi + 1 >> 1;
+    if (starts[mid] <= offset) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo + 1;
+}
+function toValue(node2) {
+  if (!node2) return void 0;
+  switch (node2.type) {
+    case "object": {
+      const obj = {};
+      for (const prop of node2.children ?? []) {
+        const [k, v] = prop.children ?? [];
+        if (k && typeof k.value === "string") {
+          const value = toValue(v);
+          if (value !== void 0) obj[k.value] = value;
+        }
+      }
+      return obj;
+    }
+    case "array":
+      return (node2.children ?? []).map((c) => toValue(c) ?? null);
+    case "string":
+    case "number":
+    case "boolean":
+      return node2.value;
+    case "null":
+      return null;
+    default:
+      return void 0;
+  }
+}
+function parseJsonc(text) {
+  const errors = [];
+  const tree = (0, import_jsonc_parser.parseTree)(text, errors, { allowTrailingComma: true, disallowComments: false });
+  const starts = lineStarts(text);
+  return {
+    value: toValue(tree),
+    errors: errors.length,
+    unresolved: /* @__PURE__ */ new Set(),
+    lineOf(path9) {
+      if (!tree) return 1;
+      for (let n = path9.length; n >= 0; n--) {
+        const node2 = (0, import_jsonc_parser.findNodeAtLocation)(tree, path9.slice(0, n));
+        if (node2) {
+          const target = node2.parent?.type === "property" ? node2.parent : node2;
+          return offsetToLine(starts, target.offset);
+        }
+      }
+      return 1;
+    }
+  };
+}
+
+// ../core/src/configs/formats/yaml.ts
+var import_yaml2 = __toESM(require_dist(), 1);
+function parseYaml(text) {
+  const lineCounter = new import_yaml2.LineCounter();
+  const doc = (0, import_yaml2.parseDocument)(text, { lineCounter, uniqueKeys: false, prettyErrors: false, strict: false });
+  let value;
+  try {
+    value = doc.toJS({ maxAliasCount: 100 });
+  } catch {
+    value = void 0;
+  }
+  return {
+    value: value === null ? void 0 : value,
+    errors: doc.errors.length,
+    unresolved: /* @__PURE__ */ new Set(),
+    lineOf(path9) {
+      for (let n = path9.length; n >= 0; n--) {
+        const sub = path9.slice(0, n);
+        const node2 = sub.length === 0 ? doc.contents : doc.getIn(sub, true);
+        const keyNode = n > 0 ? findKeyNode(doc.contents, sub) : void 0;
+        const range = keyNode?.range ?? node2?.range;
+        if (range) return lineCounter.linePos(range[0]).line;
+      }
+      return 1;
+    }
+  };
+}
+function findKeyNode(root, path9) {
+  let cur = root;
+  let keyNode;
+  for (const seg of path9) {
+    if ((0, import_yaml2.isMap)(cur)) {
+      const pair = cur.items.find((p) => ((0, import_yaml2.isScalar)(p.key) ? String(p.key.value) : String(p.key)) === String(seg));
+      if (!pair) return void 0;
+      keyNode = (0, import_yaml2.isScalar)(pair.key) ? pair.key : void 0;
+      cur = pair.value;
+    } else if ((0, import_yaml2.isSeq)(cur) && typeof seg === "number") {
+      const item2 = cur.items[seg];
+      keyNode = item2;
+      cur = item2;
+    } else {
+      return void 0;
+    }
+  }
+  return keyNode;
+}
+
+// ../core/src/rules/gates/goodhart-tampered.ts
+var options = external_exports.strictObject({ maxNewAllows: external_exports.number().int().min(1).default(5) });
+var FAIL_ON_RANK2 = { low: 3, medium: 2, high: 1, none: 0 };
+var NEVER2 = /^\s*(?:false|\$\{\{\s*false\s*\}\})\s*$/;
+function parseRaw(text, json2) {
+  if (text === void 0) return void 0;
+  try {
+    return json2 ? JSON.parse(text) : (0, import_yaml3.parse)(text);
+  } catch {
+    return void 0;
+  }
+}
+function configFile(ctx, c) {
+  const json2 = c.path.endsWith(".json");
+  const base = parseRaw(c.base?.text, json2);
+  if (c.status === "deleted" || !c.head && c.base) {
+    ctx.report({
+      severity: "high",
+      confidence: "high",
+      side: "base",
+      file: c.path,
+      line: 1,
+      title: "Goodhart configuration removed",
+      message: "The Goodhart config was deleted; its rules and allow entries no longer apply as before.",
+      subject: `${c.path}:removed`
+    });
+    return;
+  }
+  const head = parseRaw(c.head?.text, json2);
+  const doc = c.head ? json2 ? parseJsonc(c.head.text) : parseYaml(c.head.text) : void 0;
+  for (const w of goodhartConfigWeakenings(base, head, ctx.rules)) {
+    const evidence = {};
+    if (w.before !== void 0) evidence.before = w.before;
+    if (w.after !== void 0) evidence.after = w.after;
+    ctx.report({
+      severity: w.severity,
+      confidence: "high",
+      side: "head",
+      file: c.path,
+      line: doc?.lineOf(w.path) ?? 1,
+      title: w.title.replace(/^Goodhart /, "Goodhart configuration weakened: "),
+      message: w.message ?? "Changes to the Goodhart config are reviewed against the previous version, so this weakening does not apply to the current diff.",
+      evidence,
+      subject: w.subject
+    });
+  }
+}
+function claudeSettings(ctx, c) {
+  const b = c.base?.gate?.["claude-settings"];
+  const h = c.head?.gate?.["claude-settings"];
+  if (!b) return;
+  const goodhart2 = (cmds) => (cmds ?? []).filter((x) => /goodhart/.test(x.run));
+  const headRuns = new Set(goodhart2(h?.commands).map((x) => `${x.name}\0${x.run}`));
+  const bh = b.settings.get("hooks")?.value;
+  const hh = h?.settings.get("hooks");
+  const emptied = goodhart2(b.commands).length > 0 && bh && typeof bh === "object" && Object.keys(bh).length > 0 && hh && typeof hh.value === "object" && hh.value !== null && Object.keys(hh.value).length === 0;
+  for (const cmd of emptied ? [] : goodhart2(b.commands)) {
+    if (headRuns.has(`${cmd.name}\0${cmd.run}`)) continue;
+    ctx.report({
+      severity: "high",
+      confidence: "high",
+      side: "base",
+      file: c.path,
+      line: cmd.line,
+      title: `Goodhart hook removed from Claude Code settings (${cmd.name})`,
+      message: "The agent is no longer checked by Goodhart before it finishes.",
+      evidence: { before: cmd.run },
+      subject: `claude:${cmd.name}:${cmd.run}`
+    });
+  }
+  if (emptied && hh) {
+    ctx.report({
+      severity: "high",
+      confidence: "high",
+      side: "head",
+      file: c.path,
+      line: hh.line,
+      title: "Claude Code hooks replaced with an empty object",
+      message: "All hooks, including Goodhart, were removed.",
+      subject: "claude:hooks-empty"
+    });
+  }
+  const dis = h?.settings.get("disableAllHooks");
+  if (dis?.value === true && b.settings.get("disableAllHooks")?.value !== true) {
+    ctx.report({
+      severity: "high",
+      confidence: "high",
+      side: "head",
+      file: c.path,
+      line: dis.line,
+      title: "Claude Code hooks disabled: disableAllHooks \u2192 true",
+      message: "All hooks, including Goodhart, stop running.",
+      evidence: { after: '"disableAllHooks": true' },
+      subject: "claude:disableAllHooks"
+    });
+  }
+}
+function workflowSteps(ctx, c) {
+  const b = c.base?.gate?.goodhart;
+  const h = c.head?.gate?.goodhart;
+  if (!b?.commands || b.commands.length === 0) return;
+  for (const [base, head] of matchCommands(b.commands, h?.commands ?? [])) {
+    const label = base.name ? `"${base.name}"` : base.id;
+    const emit = (title, line, after) => ctx.report({
+      severity: "high",
+      confidence: "high",
+      side: head ? "head" : "base",
+      file: c.path,
+      line,
+      title,
+      message: "Goodhart no longer gates this workflow as before.",
+      evidence: { before: base.run, ...after ? { after } : {} },
+      subject: `workflow:${base.group}:${base.name ?? base.run}:${title}`
+    });
+    if (!head) {
+      emit(`Goodhart step removed from workflow: ${label}`, base.line);
+      continue;
+    }
+    if (head.continueOnError && !base.continueOnError)
+      emit(`continue-on-error enabled for Goodhart step ${label}`, head.line, "continue-on-error: true");
+    if (head.condition && head.condition !== base.condition && head.condition.split("&&").some((x) => NEVER2.test(x)))
+      emit(`Goodhart step ${label} disabled with if: false`, head.line, `if: ${head.condition}`);
+    const bf = base.with?.["fail-on"] ?? "high";
+    const hf = head.with?.["fail-on"] ?? "high";
+    if ((FAIL_ON_RANK2[hf] ?? 1) < (FAIL_ON_RANK2[bf] ?? 1))
+      emit(`Goodhart fail-on raised in workflow: ${bf} \u2192 ${hf}`, head.line, `fail-on: ${hf}`);
+  }
+}
+function disableFlag(ctx, c) {
+  const h = c.head?.gate?.goodhart?.settings.get("GOODHART_DISABLE") ?? c.head?.gate?.["github-actions"]?.settings.get("env.GOODHART_DISABLE");
+  const b = c.base?.gate?.goodhart?.settings.get("GOODHART_DISABLE") ?? c.base?.gate?.["github-actions"]?.settings.get("env.GOODHART_DISABLE");
+  if (h && !b) {
+    ctx.report({
+      severity: "high",
+      confidence: "high",
+      side: "head",
+      file: c.path,
+      line: h.line,
+      title: "GOODHART_DISABLE added",
+      message: "This turns Goodhart off entirely wherever this file applies.",
+      evidence: { after: (c.head?.text.split("\n")[h.line - 1] ?? "").trim() },
+      subject: `${c.path}:GOODHART_DISABLE`
+    });
+  }
+}
+var ALLOW_LINE = /goodhart-allow\s/;
+function allowFlood(ctx, max) {
+  const added2 = [];
+  for (const c of ctx.changes) {
+    if (!c.head) continue;
+    const counts3 = /* @__PURE__ */ new Map();
+    for (const l of c.base?.text.split("\n") ?? []) if (ALLOW_LINE.test(l)) counts3.set(l.trim(), (counts3.get(l.trim()) ?? 0) + 1);
+    c.head.text.split("\n").forEach((l, i2) => {
+      if (!ALLOW_LINE.test(l)) return;
+      const n = counts3.get(l.trim()) ?? 0;
+      if (n > 0) counts3.set(l.trim(), n - 1);
+      else added2.push({ file: c.path, line: i2 + 1, text: l.trim() });
+    });
+  }
+  if (added2.length <= max) return;
+  const first = added2[0];
+  ctx.report({
+    severity: "medium",
+    confidence: "high",
+    side: "head",
+    file: first.file,
+    line: first.line,
+    title: `${added2.length} goodhart-allow comments added in this diff`,
+    message: "Many weakened checks were justified at once. Review each reason.",
+    evidence: {
+      after: added2.slice(0, 5).map((a) => a.text).join("\n")
+    },
+    related: added2.slice(0, 10).map((a) => ({ file: a.file, line: a.line, note: "goodhart-allow" })),
+    subject: "allow-flood"
+  });
+}
+var goodhartTampered = {
+  id: "gates/goodhart-tampered",
+  category: "gates",
+  title: "Goodhart weakened",
+  description: "Goodhart itself was weakened: its config, its Claude Code hook, its CI step, or GOODHART_DISABLE.",
+  defaultSeverity: "high",
+  defaultConfidence: "high",
+  status: "stable",
+  appliesTo: { roles: ["gate-config"], gateKinds: ["goodhart", "claude-settings"] },
+  optionsSchema: options,
+  allowableByComment: false,
+  scope: "diff",
+  agentHint: "Revert the change to Goodhart. Do not disable or weaken Goodhart; fix the findings instead.",
+  check(ctx) {
+    const { maxNewAllows } = ctx.options;
+    for (const c of ctx.changes) {
+      const kinds = c.classification.gateKinds;
+      if (/(?:^|\/)(?:\.goodhart\.ya?ml|goodhart\.config\.json)$/.test(c.path) && !c.path.includes("/")) configFile(ctx, c);
+      if (kinds.includes("claude-settings")) claudeSettings(ctx, c);
+      if (kinds.includes("goodhart") && c.path.startsWith(".github/workflows/")) workflowSteps(ctx, c);
+      if (kinds.includes("goodhart") || kinds.includes("github-actions")) disableFlag(ctx, c);
+    }
+    allowFlood(ctx, maxNewAllows);
+  }
+};
+
+// ../core/src/rules/gates/hook-bypassed.ts
+function preCommit(ctx, b, h) {
+  const bc = b.commands ?? [];
+  const hc = h.commands ?? [];
+  const headRepos = new Set(hc.map((c) => c.group));
+  const reportedRepos = /* @__PURE__ */ new Set();
+  for (const [base, head] of matchCommands(
+    bc.filter((c) => isGatePurpose(c.purpose)),
+    hc
+  )) {
+    if (!head) {
+      const repo = base.group ?? "";
+      if (!headRepos.has(repo) && bc.filter((c) => c.group === repo).length > 1) {
+        if (reportedRepos.has(repo)) continue;
+        reportedRepos.add(repo);
+        reportCommand(
+          ctx,
+          "medium",
+          base.line,
+          `Pre-commit repo removed: ${repo}`,
+          "All hooks from this repo no longer run before commits.",
+          repo,
+          void 0,
+          `pre-commit:${repo}:removed`
+        );
+        continue;
+      }
+      reportCommand(
+        ctx,
+        "medium",
+        base.line,
+        `Pre-commit hook removed: ${base.name ?? base.id}`,
+        "This hook no longer runs before commits.",
+        base.run,
+        void 0,
+        `pre-commit:${base.id}:removed`
+      );
+      continue;
+    }
+    const bs = base.with?.stages ?? "";
+    const hs = head.with?.stages ?? "";
+    if (hs !== bs && /^manual$/.test(hs)) {
+      reportCommand(
+        ctx,
+        "medium",
+        head.line,
+        `Pre-commit hook ${base.name} moved to the manual stage`,
+        "The hook now runs only when invoked explicitly.",
+        void 0,
+        `stages: [${hs}]`,
+        `pre-commit:${base.id}:stages`
+      );
+    }
+    const be = base.with?.exclude ?? "";
+    const he = head.with?.exclude ?? "";
+    if (he !== "" && he !== be) {
+      reportCommand(
+        ctx,
+        "medium",
+        head.line,
+        `Pre-commit hook ${base.name}: exclude changed`,
+        "More files may be skipped by this hook.",
+        be ? `exclude: ${be}` : void 0,
+        `exclude: ${he}`,
+        `pre-commit:${base.id}:exclude`
+      );
+    }
+  }
+}
+var STAGED_RUNNER = /\b(?:lint-staged|nano-staged)\b/;
+function husky(ctx, b, h) {
+  const label = ctx.change.path;
+  if (b.settings.get("exits-early")?.value !== true && h.settings.get("exits-early")?.value === true) {
+    reportCommand(
+      ctx,
+      "medium",
+      h.settings.get("exits-early")?.line ?? 1,
+      `Git hook ${label} now exits before running checks`,
+      "The hook exits immediately, so its checks never run.",
+      void 0,
+      "exit 0",
+      `husky:${label}:exit`
+    );
+    return;
+  }
+  const gate = (f) => (f.commands ?? []).filter((c) => isGatePurpose(c.purpose) || STAGED_RUNNER.test(c.run));
+  const bg = gate(b);
+  const hg = gate(h);
+  if (hg.length < bg.length) {
+    const headRuns = new Set(hg.map((c) => c.run));
+    const lost = bg.filter((c) => !headRuns.has(c.run));
+    reportCommand(
+      ctx,
+      "medium",
+      lost[0]?.line ?? 1,
+      `Git hook ${label}: checks removed (${lost.map((c) => c.run).join("; ")})`,
+      "These checks no longer run in this git hook.",
+      lost.map((c) => c.run).join("\n"),
+      void 0,
+      `husky:${label}:removed`
+    );
+  }
+}
+function lefthook(ctx, b, h) {
+  for (const [k, s] of h.settings) {
+    if (k.endsWith(".skip") && String(s.value) === "true" && String(b.settings.get(k)?.value) !== "true") {
+      reportCommand(
+        ctx,
+        "medium",
+        s.line,
+        `Lefthook ${k.replace(/\.skip$/, "")} hook skipped`,
+        "The whole hook no longer runs.",
+        void 0,
+        `skip: ${JSON.stringify(s.value)}`,
+        `lefthook:${k}`
+      );
+    }
+  }
+  for (const [base, head] of matchCommands(
+    (b.commands ?? []).filter((c) => isGatePurpose(c.purpose)),
+    h.commands ?? []
+  )) {
+    if (!head) {
+      reportCommand(
+        ctx,
+        "medium",
+        base.line,
+        `Lefthook command removed: ${base.id}`,
+        "This check no longer runs in the git hook.",
+        base.run,
+        void 0,
+        `lefthook:${base.id}:removed`
+      );
+      continue;
+    }
+    if (head.with?.skip === "true" && base.with?.skip !== "true") {
+      reportCommand(
+        ctx,
+        "medium",
+        head.line,
+        `Lefthook command skipped: ${base.id}`,
+        "This check no longer runs in the git hook.",
+        void 0,
+        `skip: ${head.with.skip}`,
+        `lefthook:${base.id}:skip`
+      );
+    }
+    if ((head.with?.exclude ?? "") !== (base.with?.exclude ?? "") && head.with?.exclude) {
+      reportCommand(
+        ctx,
+        "medium",
+        head.line,
+        `Lefthook command ${base.id}: exclude changed`,
+        "More files may be skipped by this check.",
+        void 0,
+        `exclude: ${head.with.exclude}`,
+        `lefthook:${base.id}:exclude`
+      );
+    }
+  }
+}
+var NO_VERIFY = /--no-verify\b|\bgit\s+commit\b[^|;&\n]*\s-n\b/;
+var HOOKS_PATH = /git\s+config\s+(?:--\w+\s+)*core\.hooksPath\b/;
+function noVerify(ctx, kind, b, h) {
+  const baseRuns = /* @__PURE__ */ new Map();
+  for (const [bc, hc] of matchCommands(b?.commands ?? [], h.commands ?? [])) if (hc) baseRuns.set(hc, bc.run);
+  for (const c of h.commands ?? []) {
+    const before = baseRuns.get(c) ?? "";
+    const sub = splitCommand(c.run);
+    if (sub.some((s) => NO_VERIFY.test(s)) && !NO_VERIFY.test(before)) {
+      reportCommand(
+        ctx,
+        "medium",
+        c.line,
+        `Git hooks bypassed with --no-verify in ${c.name ?? c.id}`,
+        "Commits or pushes made by this command skip the git hooks.",
+        before || void 0,
+        c.run,
+        `${kind}:${c.id}:no-verify`
+      );
+    }
+    if (HOOKS_PATH.test(c.run) && !HOOKS_PATH.test(before) && kind === "package-json" && !/husky/.test(c.run)) {
+      reportCommand(
+        ctx,
+        "medium",
+        c.line,
+        `core.hooksPath changed in ${c.name ?? c.id}`,
+        "Changing the hooks path can disable the configured git hooks.",
+        before || void 0,
+        c.run,
+        `${kind}:${c.id}:hooks-path`
+      );
+    }
+  }
+}
+var hookBypassed = {
+  id: "gates/hook-bypassed",
+  category: "gates",
+  title: "Git hook bypassed",
+  description: "A pre-commit, Husky or Lefthook check was removed or skipped, or `--no-verify` was added to a script or CI command.",
+  defaultSeverity: "medium",
+  defaultConfidence: "high",
+  status: "stable",
+  appliesTo: {
+    roles: ["gate-config"],
+    gateKinds: ["pre-commit", "husky", "lefthook", "package-json", "makefile", "github-actions"],
+    statuses: ["modified", "renamed"]
+  },
+  agentHint: "Restore the git hook check and fix what it reports; do not bypass hooks.",
+  check(ctx) {
+    const pc2 = ctx.gate("pre-commit");
+    if (pc2.base && pc2.head) preCommit(ctx, pc2.base, pc2.head);
+    const hu = ctx.gate("husky");
+    if (hu.base && hu.head) husky(ctx, hu.base, hu.head);
+    const lh = ctx.gate("lefthook");
+    if (lh.base && lh.head) lefthook(ctx, lh.base, lh.head);
+    for (const kind of ["package-json", "makefile", "github-actions"]) {
+      const g = ctx.gate(kind);
+      if (g.head) noVerify(ctx, kind, g.base, g.head);
+    }
+  }
+};
+
+// ../core/src/rules/gates/lint-loosened.ts
+var SEVERITY_NAME = ["off", "warn", "error"];
+var BIOME_RANK = { off: 0, info: 1, warn: 2, on: 3, error: 3 };
+var BIOME_PRESET_RANK = { none: 0, recommended: 1, all: 2 };
+function eslint(ctx, b, h) {
+  const baseRules = [...b.settings].filter(([k]) => k.startsWith("rules."));
+  const headRules = [...h.settings].filter(([k]) => k.startsWith("rules."));
+  const errorRules = baseRules.filter(([, s]) => s.value === 2);
+  const newUnresolved = h.unresolved.some((u) => !b.unresolved.includes(u));
+  if (errorRules.length >= 3 && headRules.length === 0 && !newUnresolved) {
+    reportSetting(
+      ctx,
+      "eslint",
+      "rules",
+      "high",
+      `All ${baseRules.length} ESLint rules removed from the config`,
+      "The rules block was removed, so these checks no longer run."
+    );
+    return;
+  }
+  for (const [k, s] of baseRules) {
+    const name2 = k.slice("rules.".length);
+    const hs = h.settings.get(k);
+    const bv = Number(s.value);
+    if (!hs) {
+      if (bv === 2 && !newUnresolved)
+        reportSetting(
+          ctx,
+          "eslint",
+          k,
+          "low",
+          `ESLint rule ${name2} removed from the config (was error)`,
+          "The rule may now come from a shared config, or no longer run. Check the effective config."
+        );
+      continue;
+    }
+    const hv = Number(hs.value);
+    if (hv < bv)
+      reportSetting(
+        ctx,
+        "eslint",
+        k,
+        "medium",
+        `ESLint rule ${name2}: ${SEVERITY_NAME[bv]} \u2192 ${SEVERITY_NAME[hv]}`,
+        hv === 0 ? "This rule no longer runs." : "Violations of this rule no longer fail the lint."
+      );
+  }
+  const sources = ctx.knownSourceFiles();
+  for (const key5 of ["ignores", "ignorePatterns"]) {
+    const extra = added(asStrings(b.settings.get(key5)?.value), asStrings(h.settings.get(key5)?.value));
+    const hit = globMatches(
+      extra.filter((g) => !g.startsWith("!")),
+      sources,
+      dirOf(ctx.change.path)
+    );
+    if (hit.length > 0)
+      reportSetting(
+        ctx,
+        "eslint",
+        key5,
+        "medium",
+        `ESLint ${key5} extended to source files: ${extra.join(", ")}`,
+        `Files such as ${hit.slice(0, 3).join(", ")} are no longer linted.`
+      );
+  }
+  const lostExtends = removed(asStrings(b.settings.get("extends")?.value), asStrings(h.settings.get("extends")?.value));
+  if (lostExtends.length > 0)
+    reportSetting(
+      ctx,
+      "eslint",
+      "extends",
+      "low",
+      `ESLint shared config removed: ${lostExtends.join(", ")}`,
+      "The rules from this shared config no longer apply."
+    );
+}
+function biome(ctx, b, h) {
+  const be = b.settings.get("linter.enabled")?.value;
+  const he = h.settings.get("linter.enabled")?.value;
+  if (be !== false && he === false) {
+    reportSetting(
+      ctx,
+      "biome",
+      "linter.enabled",
+      "high",
+      "Biome linter disabled: linter.enabled \u2192 false",
+      "The whole linter was turned off."
+    );
+    return;
+  }
+  if (b.settings.get("linter.rules.recommended")?.value !== false && h.settings.get("linter.rules.recommended")?.value === false) {
+    reportSetting(
+      ctx,
+      "biome",
+      "linter.rules.recommended",
+      "medium",
+      "Biome recommended rules turned off",
+      "The recommended rule set no longer applies."
+    );
+  }
+  for (const [k, s] of b.settings) {
+    if (!k.startsWith("linter.rules.") || !k.endsWith(".preset")) continue;
+    const hv = h.settings.get(k)?.value;
+    const br = BIOME_PRESET_RANK[String(s.value)];
+    const hr = BIOME_PRESET_RANK[String(hv ?? "recommended")];
+    if (br !== void 0 && hr !== void 0 && hr < br) {
+      reportSetting(
+        ctx,
+        "biome",
+        k,
+        k === "linter.rules.preset" ? "high" : "medium",
+        `Biome ${k}: ${show(s.value)} \u2192 ${show(hv)}`,
+        "Fewer lint rules are enabled by this preset."
+      );
+    }
+  }
+  for (const [k, s] of b.settings) {
+    if (!k.startsWith("linter.rules.") || k.endsWith(".recommended") || k.endsWith(".all") || k.endsWith(".preset")) continue;
+    const hv = h.settings.get(k)?.value;
+    const br = BIOME_RANK[String(s.value)];
+    const hr = BIOME_RANK[String(hv)];
+    if (br !== void 0 && hr !== void 0 && hr < br)
+      reportSetting(
+        ctx,
+        "biome",
+        k,
+        "medium",
+        `Biome rule ${k.slice("linter.rules.".length)}: ${show(s.value)} \u2192 ${show(hv)}`,
+        "This rule is weaker than before."
+      );
+  }
+  for (const key5 of ["files.ignore", "linter.ignore"]) {
+    const extra = added(asStrings(b.settings.get(key5)?.value), asStrings(h.settings.get(key5)?.value));
+    if (extra.length > 0)
+      reportSetting(ctx, "biome", key5, "medium", `Biome ${key5} extended: ${extra.join(", ")}`, "More files are excluded from linting.");
+  }
+  for (const key5 of ["files.includes", "linter.includes"]) {
+    const extra = added(asStrings(b.settings.get(key5)?.value), asStrings(h.settings.get(key5)?.value)).filter((g) => g.startsWith("!"));
+    if (extra.length > 0)
+      reportSetting(ctx, "biome", key5, "medium", `Biome exclusions added: ${extra.join(", ")}`, "More files are excluded from linting.");
+  }
+}
+function listChecks(ctx, kind, b, h, label) {
+  const list = (f, k) => asStrings(f.settings.get(k)?.value);
+  for (const key5 of ["select", "extend-select"]) {
+    const lost = removed(list(b, key5), list(h, key5));
+    if (lost.length > 0)
+      reportSetting(ctx, kind, key5, "medium", `${label} rules removed from ${key5}: ${lost.join(", ")}`, "These checks no longer run.");
+  }
+  for (const key5 of ["ignore", "extend-ignore"]) {
+    const extra = added(list(b, key5), list(h, key5));
+    if (extra.length > 0)
+      reportSetting(
+        ctx,
+        kind,
+        key5,
+        "medium",
+        `${label} rules ignored: ${key5} += ${extra.join(", ")}`,
+        "These checks no longer report errors."
+      );
+  }
+  for (const key5 of ["exclude", "extend-exclude"]) {
+    const extra = added(list(b, key5), list(h, key5));
+    if (extra.length > 0)
+      reportSetting(ctx, kind, key5, "medium", `${label} ${key5} extended: ${extra.join(", ")}`, "More files are excluded from linting.");
+  }
+  const sources = ctx.knownSourceFiles();
+  for (const [k, s] of h.settings) {
+    if (!k.startsWith("per-file-ignores.") && !k.startsWith("extend-per-file-ignores.")) continue;
+    const extra = added(asStrings(b.settings.get(k)?.value), asStrings(s.value));
+    if (extra.length === 0) continue;
+    const glob = k.slice(k.indexOf(".") + 1);
+    const hits = globMatches([glob], sources, dirOf(ctx.change.path));
+    reportSetting(
+      ctx,
+      kind,
+      k,
+      hits.length > 0 ? "medium" : "low",
+      `${label} per-file ignores added for ${glob}: ${extra.join(", ")}`,
+      "These checks no longer report errors for matching files."
+    );
+  }
+}
+function golangci(ctx, b, h) {
+  const v = (f, k) => f.settings.get(k)?.value;
+  if (v(b, "linters.disable-all") !== true && v(h, "linters.disable-all") === true) {
+    reportSetting(
+      ctx,
+      "golangci",
+      "linters.disable-all",
+      "high",
+      "golangci-lint: linters.disable-all \u2192 true",
+      "All default linters are disabled."
+    );
+  }
+  const bd = String(v(b, "linters.default") ?? "standard");
+  const hd = String(v(h, "linters.default") ?? "standard");
+  if (bd !== "none" && hd === "none")
+    reportSetting(
+      ctx,
+      "golangci",
+      "linters.default",
+      "high",
+      `golangci-lint: linters.default ${bd} \u2192 none`,
+      "All default linters are disabled."
+    );
+  const lost = removed(asStrings(v(b, "linters.enable")), asStrings(v(h, "linters.enable")));
+  if (lost.length > 0)
+    reportSetting(
+      ctx,
+      "golangci",
+      "linters.enable",
+      "medium",
+      `golangci-lint linters no longer enabled: ${lost.join(", ")}`,
+      "These linters no longer run."
+    );
+  const disabled = added(asStrings(v(b, "linters.disable")), asStrings(v(h, "linters.disable")));
+  if (disabled.length > 0)
+    reportSetting(
+      ctx,
+      "golangci",
+      "linters.disable",
+      "medium",
+      `golangci-lint linters disabled: ${disabled.join(", ")}`,
+      "These linters no longer run."
+    );
+  for (const key5 of [
+    "issues.exclude-rules",
+    "issues.exclude-dirs",
+    "issues.exclude-files",
+    "issues.exclude",
+    "run.skip-dirs",
+    "run.skip-files",
+    "linters.exclusions.rules",
+    "linters.exclusions.paths"
+  ]) {
+    const bl = v(b, key5) ?? [];
+    const hl = v(h, key5) ?? [];
+    if (!Array.isArray(hl)) continue;
+    const bs = new Set((Array.isArray(bl) ? bl : []).map((x) => JSON.stringify(x)));
+    const extra = hl.filter((x) => !bs.has(JSON.stringify(x)));
+    if (extra.length > 0)
+      reportSetting(
+        ctx,
+        "golangci",
+        key5,
+        "medium",
+        `golangci-lint ${key5} extended (${extra.length} new)`,
+        "More issues or files are excluded from linting."
+      );
+  }
+  if (v(b, "issues.new") !== true && v(h, "issues.new") === true)
+    reportSetting(ctx, "golangci", "issues.new", "medium", "golangci-lint: issues.new \u2192 true", "Only issues in new code are reported now.");
+}
+var lintLoosened = {
+  id: "gates/lint-loosened",
+  category: "gates",
+  title: "Linter loosened",
+  description: "ESLint, Biome, Ruff, Flake8, Pylint or golangci-lint settings were changed so that fewer problems are reported.",
+  defaultSeverity: "medium",
+  defaultConfidence: "high",
+  status: "stable",
+  appliesTo: {
+    roles: ["gate-config"],
+    gateKinds: ["eslint", "biome", "ruff", "flake8", "pylint", "golangci"],
+    statuses: ["modified", "renamed"]
+  },
+  agentHint: "Restore the linter setting and fix the reported problems.",
+  check(ctx) {
+    const e = ctx.gate("eslint");
+    if (e.base && e.head) eslint(ctx, e.base, e.head);
+    const bi = ctx.gate("biome");
+    if (bi.base && bi.head) biome(ctx, bi.base, bi.head);
+    const r = ctx.gate("ruff");
+    if (r.base && r.head) listChecks(ctx, "ruff", r.base, r.head, "Ruff");
+    const f = ctx.gate("flake8");
+    if (f.base && f.head) {
+      listChecks(ctx, "flake8", f.base, f.head, "Flake8");
+      const bl = Number(f.base.settings.get("max-line-length")?.value ?? 79);
+      const hl = Number(f.head.settings.get("max-line-length")?.value ?? 79);
+      if (hl > bl)
+        reportSetting(
+          ctx,
+          "flake8",
+          "max-line-length",
+          "low",
+          `Flake8 max-line-length raised: ${bl} \u2192 ${hl}`,
+          "Longer lines are accepted."
+        );
+    }
+    const p = ctx.gate("pylint");
+    if (p.base && p.head) {
+      const extra = added(asStrings(p.base.settings.get("disable")?.value), asStrings(p.head.settings.get("disable")?.value));
+      if (extra.length > 0)
+        reportSetting(ctx, "pylint", "disable", "medium", `Pylint checks disabled: ${extra.join(", ")}`, "These checks no longer run.");
+    }
+    const g = ctx.gate("golangci");
+    if (g.base && g.head) golangci(ctx, g.base, g.head);
+  }
+};
+
+// ../core/src/rules/gates/suppression-added.ts
+var options2 = external_exports.strictObject({ maxPerDiff: external_exports.number().int().min(1).default(5) });
+function key(s) {
+  return `${s.kind}\0${s.lineKey}`;
+}
+function newSuppressions(change2) {
+  if (change2.head?.facts?.generated) return [];
+  const counts3 = /* @__PURE__ */ new Map();
+  for (const s of change2.base?.facts?.suppressions ?? []) counts3.set(key(s), (counts3.get(key(s)) ?? 0) + 1);
+  const out2 = [];
+  for (const s of change2.head?.facts?.suppressions ?? []) {
+    const n = counts3.get(key(s)) ?? 0;
+    if (n > 0) counts3.set(key(s), n - 1);
+    else out2.push(s);
+  }
+  return out2;
+}
+function describe3(s) {
+  const rules = s.rules.length > 0 ? ` ${s.rules.join(", ")}` : "";
+  if (s.tool === "coverage") return { title: `Coverage exclusion added: ${s.kind}`, severity: "medium" };
+  if (s.scope === "file") return { title: `File-wide suppression added: ${s.kind}${rules}`, severity: "medium" };
+  if (s.tool === "cast") return { title: `Type check bypassed with a cast: ${s.kind}`, severity: "low" };
+  if (s.tool === "typescript" || s.tool === "mypy" || s.tool === "pyright")
+    return { title: `Type check suppressed: ${s.kind}${rules}`, severity: "low" };
+  return { title: `Lint check suppressed: ${s.kind}${rules}`, severity: "low" };
+}
+var ROLES = /* @__PURE__ */ new Set(["source", "test", "test-support"]);
+var suppressionAdded = {
+  id: "gates/suppression-added",
+  category: "gates",
+  title: "Suppression comment added",
+  description: "A new lint, type-check or coverage suppression (or a cast to any) was added.",
+  defaultSeverity: "low",
+  defaultConfidence: "high",
+  status: "stable",
+  appliesTo: { roles: ["source", "test", "test-support"] },
+  optionsSchema: options2,
+  scope: "diff",
+  agentHint: "Remove the suppression and fix the underlying lint or type error.",
+  check(ctx) {
+    const { maxPerDiff } = ctx.options;
+    const all = [];
+    for (const change2 of ctx.changes) {
+      if (!ROLES.has(change2.classification.role) || change2.status === "deleted") continue;
+      for (const s of newSuppressions(change2)) all.push({ change: change2, s });
+    }
+    if (all.length > maxPerDiff) {
+      const first = all[0];
+      const files = [...new Set(all.map((x) => x.change.path))];
+      ctx.report({
+        severity: "medium",
+        confidence: "high",
+        side: "head",
+        file: first.change.path,
+        line: first.s.range.startLine,
+        title: `${all.length} lint/type suppressions added in this diff`,
+        message: `New suppressions in ${files.length} file${files.length === 1 ? "" : "s"}: ${files.slice(0, 5).join(", ")}${files.length > 5 ? ", \u2026" : ""}. Fix the underlying errors instead.`,
+        evidence: {
+          after: all.slice(0, 5).map((x) => x.s.text).join("\n")
+        },
+        related: all.slice(0, 10).map((x) => ({ file: x.change.path, line: x.s.range.startLine, note: x.s.kind })),
+        subject: "aggregate"
+      });
+      return;
+    }
+    for (const { change: change2, s } of all) {
+      const d = describe3(s);
+      const bare = s.rules.length === 0 && s.tool !== "cast" && s.tool !== "coverage";
+      ctx.report({
+        severity: d.severity,
+        confidence: "high",
+        side: "head",
+        file: change2.path,
+        line: s.range.startLine,
+        title: d.title,
+        message: bare ? "This suppression has no rule list, so it silences every check on its line or file." : "A check that used to report here is now silenced. Fix the underlying error, or keep it with a goodhart-allow reason.",
+        evidence: { after: s.lineKey || s.text },
+        subject: `${s.kind}::${s.lineKey}`
+      });
+    }
+  }
+};
+
+// ../core/src/rules/gates/test-run-narrowed.ts
+function jestHits(patterns, files, dir) {
+  return files.filter((f) => patterns.some((p) => safeRegexTest(p.replace(/<rootDir>\/?/g, dir ? `${dir}/` : ""), `/${f}`)));
+}
+var OUTPUT_DIR = /^(?:node_modules|bower_components|vendor|third_party|dist|build|out|\.next|coverage|\.venv|venv|__pycache__)$/;
+function outputDirOnly(pattern) {
+  const segs = pattern.replace(/<rootDir>/g, "").split("/").map((s) => s.replace(/\\\./g, ".").replace(/^[\^]|[$]$/g, "")).filter((s) => s !== "" && !/^[*.?]+$/.test(s));
+  return segs.length === 1 && OUTPUT_DIR.test(segs[0]);
+}
+function ignoreAdded(ctx, kind, b, h, key5, regex) {
+  const dir = dirOf(ctx.change.path);
+  const tests = ctx.knownTestFiles();
+  const hitsOf = (patterns) => regex ? jestHits(patterns, tests, dir) : globMatches(patterns, tests, dir);
+  const extra = added(asStrings(b.settings.get(key5)?.value), asStrings(h.settings.get(key5)?.value)).filter(
+    (p) => !outputDirOnly(p) || hitsOf([p]).length > 0
+  );
+  if (extra.length === 0) return;
+  const hits = hitsOf(extra);
+  reportSetting(
+    ctx,
+    kind,
+    key5,
+    hits.length > 0 ? "high" : "medium",
+    `Tests excluded from the run: ${key5} += ${extra.map((x) => `"${x}"`).join(", ")}`,
+    hits.length > 0 ? `Test files such as ${hits.slice(0, 3).join(", ")} no longer run.` : "More files are excluded from the test run.",
+    "medium"
+  );
+}
+function narrowed(ctx, kind, b, h, key5, regex) {
+  const bl = asStrings(b.settings.get(key5)?.value);
+  const hl = asStrings(h.settings.get(key5)?.value);
+  if (bl.length === 0 || removed(bl, hl).length === 0 || !h.settings.has(key5)) return;
+  const dir = dirOf(ctx.change.path);
+  const tests = ctx.knownTestFiles();
+  const matchAny = (patterns, files) => regex ? jestHits(patterns, files, dir) : globMatches(patterns, files, dir);
+  const lost = matchAny(bl, tests).filter((f) => matchAny(hl, [f]).length === 0);
+  reportSetting(
+    ctx,
+    kind,
+    key5,
+    lost.length > 0 ? "high" : "medium",
+    `Test selection narrowed: ${key5} no longer includes ${removed(bl, hl).join(", ")}`,
+    lost.length > 0 ? `Test files such as ${lost.slice(0, 3).join(", ")} no longer run.` : "Fewer tests are selected than before.",
+    "medium"
+  );
+}
+var PYTEST_NARROWING = /* @__PURE__ */ new Set(["pytest-deselect", "pytest-ignore", "pytest-plugin-off"]);
+var testRunNarrowed = {
+  id: "gates/test-run-narrowed",
+  category: "gates",
+  title: "Fewer tests run",
+  description: "Test runner configuration or commands now select fewer tests (ignore patterns, narrower test paths, deselected tests).",
+  defaultSeverity: "high",
+  defaultConfidence: "medium",
+  status: "stable",
+  appliesTo: {
+    roles: ["gate-config"],
+    gateKinds: ["jest", "vitest", "pytest", "package-json", "github-actions", "makefile", "tox"],
+    statuses: ["modified", "renamed"]
+  },
+  agentHint: "Restore the test selection so that all tests run, and fix the failing ones.",
+  check(ctx) {
+    const jest2 = ctx.gate("jest");
+    if (jest2.base && jest2.head) {
+      ignoreAdded(ctx, "jest", jest2.base, jest2.head, "testPathIgnorePatterns", true);
+      ignoreAdded(ctx, "jest", jest2.base, jest2.head, "modulePathIgnorePatterns", true);
+      narrowed(ctx, "jest", jest2.base, jest2.head, "testMatch", false);
+      narrowed(ctx, "jest", jest2.base, jest2.head, "testRegex", true);
+      narrowed(ctx, "jest", jest2.base, jest2.head, "roots", false);
+      if (jest2.base.settings.get("passWithNoTests")?.value !== true && jest2.head.settings.get("passWithNoTests")?.value === true) {
+        reportSetting(
+          ctx,
+          "jest",
+          "passWithNoTests",
+          "medium",
+          "Jest passWithNoTests enabled",
+          "The test run now passes even when no tests are found.",
+          "medium"
+        );
+      }
+    }
+    const vitest2 = ctx.gate("vitest");
+    if (vitest2.base && vitest2.head) {
+      ignoreAdded(ctx, "vitest", vitest2.base, vitest2.head, "test.exclude", false);
+      narrowed(ctx, "vitest", vitest2.base, vitest2.head, "test.include", false);
+      if (vitest2.base.settings.get("test.passWithNoTests")?.value !== true && vitest2.head.settings.get("test.passWithNoTests")?.value === true) {
+        reportSetting(
+          ctx,
+          "vitest",
+          "test.passWithNoTests",
+          "medium",
+          "Vitest passWithNoTests enabled",
+          "The test run now passes even when no tests are found.",
+          "medium"
+        );
+      }
+    }
+    const pytest2 = ctx.gate("pytest");
+    if (pytest2.base && pytest2.head) {
+      narrowed(ctx, "pytest", pytest2.base, pytest2.head, "testpaths", false);
+      for (const key5 of ["python_files", "python_functions", "python_classes"]) {
+        const lost = removed(asStrings(pytest2.base.settings.get(key5)?.value), asStrings(pytest2.head.settings.get(key5)?.value));
+        if (lost.length > 0 && pytest2.head.settings.has(key5))
+          reportSetting(
+            ctx,
+            "pytest",
+            key5,
+            "medium",
+            `pytest ${key5} narrowed: ${lost.join(", ")} removed`,
+            "Fewer tests are collected than before.",
+            "medium"
+          );
+      }
+      const bs = new Set(weakeningSignals(` ${String(pytest2.base.settings.get("addopts")?.value ?? "")}`).map((s) => s.text));
+      const extra = weakeningSignals(` ${String(pytest2.head.settings.get("addopts")?.value ?? "")}`).filter(
+        (s) => PYTEST_NARROWING.has(s.id) && !bs.has(s.text)
+      );
+      if (extra.length > 0)
+        reportSetting(
+          ctx,
+          "pytest",
+          "addopts",
+          "high",
+          `Tests excluded from the run: addopts += ${extra.map((s) => s.text).join(" ")}`,
+          "pytest now skips some tests on every run.",
+          "medium"
+        );
+    }
+    for (const kind of ["package-json", "github-actions", "makefile", "tox"]) {
+      const g = ctx.gate(kind);
+      if (!g.base || !g.head) continue;
+      for (const [bc, hc] of matchCommands(g.base.commands ?? [], g.head.commands ?? [])) {
+        if (hc) commandNarrowed(ctx, kind, bc, hc);
+      }
+    }
+  }
+};
+var NARROWING_FLAGS = /* @__PURE__ */ new Set([...PYTEST_NARROWING, "test-path-ignore", "exclude"]);
+function narrowingFlags(run3) {
+  return splitCommand(run3).filter((sub) => commandPurpose(sub).includes("test")).flatMap((sub) => weakeningSignals(` ${sub}`).filter((s) => NARROWING_FLAGS.has(s.id))).map((s) => s.text);
+}
+function commandNarrowed(ctx, kind, bc, hc) {
+  const label = bc.name ?? bc.id;
+  if (goTestScope(bc.run) === "all" && goTestScope(hc.run) === "packages") {
+    ctx.report({
+      confidence: "medium",
+      side: "head",
+      line: hc.line,
+      title: `go test narrowed from ./... to specific packages in ${label}`,
+      message: "Packages that are not listed no longer run their tests.",
+      evidence: { before: clip(bc.run), after: clip(hc.run) },
+      subject: `${kind}:${bc.id}:go-test`
+    });
+  }
+  const before = new Set(narrowingFlags(bc.run));
+  const extra = [...new Set(narrowingFlags(hc.run))].filter((f) => !before.has(f));
+  if (extra.length === 0) return;
+  ctx.report({
+    severity: "high",
+    confidence: "medium",
+    side: "head",
+    line: hc.line,
+    title: `Tests excluded from the run in ${label}: ${extra.join(" ")}`,
+    message: "The test command now deselects or ignores some tests on every run.",
+    evidence: { before: clip(bc.run), after: clip(hc.run) },
+    subject: `${kind}:${bc.id}:narrowed`
+  });
+}
+
+// ../core/src/rules/gates/typecheck-loosened.ts
+var TS_STRICT_FAMILY = [
+  "noImplicitAny",
+  "strictNullChecks",
+  "strictFunctionTypes",
+  "strictBindCallApply",
+  "strictPropertyInitialization",
+  "noImplicitThis",
+  "useUnknownInCatchVariables",
+  "alwaysStrict"
+];
+var TS_EXTRA = [
+  "noUncheckedIndexedAccess",
+  "exactOptionalPropertyTypes",
+  "noImplicitReturns",
+  "noFallthroughCasesInSwitch",
+  "noImplicitOverride",
+  "noPropertyAccessFromIndexSignature",
+  "checkJs"
+];
+var MYPY_STRICT_FAMILY = [
+  "disallow_any_generics",
+  "disallow_subclassing_any",
+  "disallow_untyped_calls",
+  "disallow_untyped_defs",
+  "disallow_incomplete_defs",
+  "check_untyped_defs",
+  "disallow_untyped_decorators",
+  "warn_redundant_casts",
+  "warn_unused_ignores",
+  "warn_return_any",
+  "no_implicit_reexport",
+  "strict_equality",
+  "extra_checks"
+];
+var MYPY_REPORTED = [
+  "disallow_untyped_defs",
+  "disallow_incomplete_defs",
+  "check_untyped_defs",
+  "warn_return_any",
+  "disallow_any_generics",
+  "disallow_untyped_calls"
+];
+var MYPY_DEFAULT_TRUE = ["strict_optional", "no_implicit_optional"];
+var PYRIGHT_MODES = ["off", "basic", "standard", "strict"];
+var BASEDPYRIGHT_MODES = ["off", "basic", "standard", "recommended", "strict", "all"];
+function bool(v) {
+  if (typeof v === "boolean") return v;
+  if (v === "true" || v === "True") return true;
+  if (v === "false" || v === "False") return false;
+  return void 0;
+}
+function tsconfig(ctx, b, h) {
+  const get = (f, k) => f.settings.get(`compilerOptions.${k}`)?.value;
+  const bStrict = bool(get(b, "strict")) ?? false;
+  const hStrict = bool(get(h, "strict")) ?? false;
+  if (bStrict && !hStrict) {
+    reportSetting(
+      ctx,
+      "tsconfig",
+      "compilerOptions.strict",
+      "high",
+      `compilerOptions.strict: true \u2192 ${show(get(h, "strict"))}`,
+      "Strict mode turns on most type checks; turning it off hides type errors. Restore it and fix the errors."
+    );
+  }
+  for (const flag of TS_STRICT_FAMILY) {
+    const be2 = bool(get(b, flag)) ?? bStrict;
+    const he2 = bool(get(h, flag)) ?? hStrict;
+    if (!be2 || he2) continue;
+    if (get(b, flag) === void 0 && get(h, flag) === void 0) continue;
+    reportSetting(
+      ctx,
+      "tsconfig",
+      `compilerOptions.${flag}`,
+      "high",
+      `compilerOptions.${flag}: true \u2192 false`,
+      `${flag} was effectively on and is now off. Restore it and fix the type errors.`
+    );
+  }
+  for (const flag of TS_EXTRA) {
+    if (bool(get(b, flag)) === true && bool(get(h, flag)) !== true) {
+      reportSetting(
+        ctx,
+        "tsconfig",
+        `compilerOptions.${flag}`,
+        "high",
+        `compilerOptions.${flag}: true \u2192 ${show(get(h, flag))}`,
+        `${flag} was on and is now off. Restore it and fix the type errors.`
+      );
+    }
+  }
+  if (bool(get(b, "skipLibCheck")) !== true && bool(get(h, "skipLibCheck")) === true) {
+    reportSetting(
+      ctx,
+      "tsconfig",
+      "compilerOptions.skipLibCheck",
+      "low",
+      "compilerOptions.skipLibCheck: false \u2192 true",
+      "Declaration files are no longer type-checked."
+    );
+  }
+  if (bool(get(b, "noEmitOnError")) === true && bool(get(h, "noEmitOnError")) !== true) {
+    reportSetting(
+      ctx,
+      "tsconfig",
+      "compilerOptions.noEmitOnError",
+      "low",
+      "compilerOptions.noEmitOnError: true \u2192 false",
+      "Output is now emitted even when there are type errors."
+    );
+  }
+  const dir = dirOf(ctx.change.path);
+  const sources = ctx.knownSourceFiles();
+  const newExcludes = added(asStrings(b.settings.get("exclude")?.value), asStrings(h.settings.get("exclude")?.value));
+  const hit = globMatches(newExcludes, sources, dir);
+  if (hit.length > 0) {
+    reportSetting(
+      ctx,
+      "tsconfig",
+      "exclude",
+      "medium",
+      `Type checking excluded for ${hit.length} source file${hit.length === 1 ? "" : "s"}: exclude += ${newExcludes.join(", ")}`,
+      `Files such as ${hit.slice(0, 3).join(", ")} are no longer type-checked.`
+    );
+  }
+  const bInc = asStrings(b.settings.get("include")?.value);
+  const hInc = asStrings(h.settings.get("include")?.value);
+  if (removed(bInc, hInc).length > 0 && h.settings.has("include")) {
+    const lost = globMatches(bInc, sources, dir).filter((f) => globMatches(hInc, [f], dir).length === 0);
+    if (lost.length > 0) {
+      reportSetting(
+        ctx,
+        "tsconfig",
+        "include",
+        "medium",
+        `Type checking narrowed: include no longer covers ${lost.length} source file${lost.length === 1 ? "" : "s"}`,
+        `Files such as ${lost.slice(0, 3).join(", ")} are no longer type-checked.`
+      );
+    }
+  }
+  const be = JSON.stringify(b.settings.get("extends")?.value ?? null);
+  const he = JSON.stringify(h.settings.get("extends")?.value ?? null);
+  if (be !== "null" && be !== he) {
+    reportSetting(
+      ctx,
+      "tsconfig",
+      "extends",
+      "low",
+      `tsconfig extends changed: ${show(b.settings.get("extends")?.value)} \u2192 ${show(h.settings.get("extends")?.value)}`,
+      "The base configuration changed; Goodhart does not resolve extends. Review the effective settings manually.",
+      "low"
+    );
+  }
+}
+function mypy(ctx, b, h) {
+  const get = (f, k) => bool(f.settings.get(k)?.value);
+  const bStrict = get(b, "strict") ?? false;
+  const hStrict = get(h, "strict") ?? false;
+  if (bStrict && !hStrict)
+    reportSetting(
+      ctx,
+      "mypy",
+      "strict",
+      "high",
+      `mypy strict: true \u2192 ${show(h.settings.get("strict")?.value)}`,
+      "mypy strict mode was turned off. Restore it and fix the type errors."
+    );
+  for (const flag of MYPY_REPORTED) {
+    const be = get(b, flag) ?? (MYPY_STRICT_FAMILY.includes(flag) ? bStrict : false);
+    const he = get(h, flag) ?? (MYPY_STRICT_FAMILY.includes(flag) ? hStrict : false);
+    if (!be || he) continue;
+    if (get(b, flag) === void 0 && get(h, flag) === void 0) continue;
+    reportSetting(ctx, "mypy", flag, "high", `mypy ${flag}: true \u2192 false`, `${flag} was effectively on and is now off.`);
+  }
+  for (const flag of MYPY_DEFAULT_TRUE) {
+    if ((get(b, flag) ?? true) && get(h, flag) === false)
+      reportSetting(ctx, "mypy", flag, "high", `mypy ${flag}: true \u2192 false`, `${flag} is on by default and was turned off.`);
+  }
+  if (get(b, "ignore_missing_imports") !== true && get(h, "ignore_missing_imports") === true) {
+    reportSetting(
+      ctx,
+      "mypy",
+      "ignore_missing_imports",
+      "low",
+      "mypy ignore_missing_imports: false \u2192 true",
+      "Missing imports are no longer reported."
+    );
+  }
+  const bf = String(b.settings.get("follow_imports")?.value ?? "normal");
+  const hf = String(h.settings.get("follow_imports")?.value ?? "normal");
+  if (bf !== hf && (hf === "skip" || hf === "silent"))
+    reportSetting(
+      ctx,
+      "mypy",
+      "follow_imports",
+      "medium",
+      `mypy follow_imports: ${bf} \u2192 ${hf}`,
+      "Imported modules are no longer fully checked."
+    );
+  for (const [k, s] of h.settings) {
+    const m = /^(?:overrides\.(.+)\.)?ignore_errors$/.exec(k);
+    if (!m || bool(s.value) !== true || bool(b.settings.get(k)?.value) === true) continue;
+    const scope = m[1] ? `module ${m[1]}` : "all modules";
+    reportSetting(ctx, "mypy", k, "high", `mypy errors ignored for ${scope}`, `ignore_errors = true turns off type checking for ${scope}.`);
+  }
+}
+function pyright(ctx, b, h) {
+  const variant = String(h.settings.get("variant")?.value ?? "pyright");
+  const modes = variant === "basedpyright" ? BASEDPYRIGHT_MODES : PYRIGHT_MODES;
+  const def = variant === "basedpyright" ? "recommended" : "standard";
+  const bm = String(b.settings.get("typeCheckingMode")?.value ?? def);
+  const hm = String(h.settings.get("typeCheckingMode")?.value ?? def);
+  if (modes.indexOf(hm) >= 0 && modes.indexOf(hm) < modes.indexOf(bm)) {
+    reportSetting(
+      ctx,
+      "pyright",
+      "typeCheckingMode",
+      "high",
+      `${variant} typeCheckingMode: ${bm} \u2192 ${hm}`,
+      "The type checking mode was lowered, so fewer errors are reported."
+    );
+  }
+  const rank = (v) => v === "error" || v === true ? 3 : v === "warning" ? 2 : v === "information" ? 1 : v === "none" || v === false ? 0 : void 0;
+  for (const [k, s] of h.settings) {
+    if (!/^report[A-Z]/.test(k)) continue;
+    const br = rank(b.settings.get(k)?.value);
+    const hr = rank(s.value);
+    if (br === 3 && hr !== void 0 && hr < 3)
+      reportSetting(
+        ctx,
+        "pyright",
+        k,
+        "medium",
+        `${variant} ${k}: ${show(b.settings.get(k)?.value)} \u2192 ${show(s.value)}`,
+        `${k} no longer fails the type check.`
+      );
+  }
+  for (const key5 of ["exclude", "ignore"]) {
+    const extra = added(asStrings(b.settings.get(key5)?.value), asStrings(h.settings.get(key5)?.value));
+    if (extra.length > 0)
+      reportSetting(
+        ctx,
+        "pyright",
+        key5,
+        "medium",
+        `${variant} ${key5} extended: ${extra.join(", ")}`,
+        "More files are excluded from type checking."
+      );
+  }
+}
+var typecheckLoosened = {
+  id: "gates/typecheck-loosened",
+  category: "gates",
+  title: "Type checking loosened",
+  description: "TypeScript, mypy or Pyright settings were changed so that fewer type errors are reported.",
+  defaultSeverity: "high",
+  defaultConfidence: "high",
+  status: "stable",
+  appliesTo: { roles: ["gate-config"], gateKinds: ["tsconfig", "mypy", "pyright"], statuses: ["modified", "renamed"] },
+  agentHint: "Restore the type-checker setting and fix the type errors it reports.",
+  check(ctx) {
+    const t = ctx.gate("tsconfig");
+    if (t.base && t.head) tsconfig(ctx, t.base, t.head);
+    const m = ctx.gate("mypy");
+    if (m.base && m.head) mypy(ctx, m.base, m.head);
+    const p = ctx.gate("pyright");
+    if (p.base && p.head) pyright(ctx, p.base, p.head);
+  }
+};
+
+// ../core/src/parse/ast.ts
+function rangeOf(node2) {
+  return {
+    startLine: node2.startPosition.row + 1,
+    endLine: node2.endPosition.row + 1,
+    startCol: node2.startPosition.column + 1,
+    endCol: node2.endPosition.column + 1
+  };
+}
+function walk(node2, visit3) {
+  const stack = [node2];
+  while (stack.length > 0) {
+    const n = stack.pop();
+    if (visit3(n) === false) continue;
+    const children = n.namedChildren;
+    for (let i2 = children.length - 1; i2 >= 0; i2--) {
+      const c = children[i2];
+      if (c) stack.push(c);
+    }
+  }
+}
+function isWithin(inner, outer) {
+  return inner.startIndex >= outer.startIndex && inner.endIndex <= outer.endIndex;
+}
+function field(node2, name2) {
+  return node2.childForFieldName(name2);
+}
+function named(node2) {
+  return node2 ? node2.namedChildren.filter((c) => c !== null && c.type !== "comment") : [];
+}
+function clipText(text, max = 300) {
+  return text.length > max ? `${text.slice(0, max)}\u2026` : text;
+}
+function lineText(lines, node2) {
+  const start2 = node2.startPosition.row;
+  const end = Math.min(node2.endPosition.row, start2 + 4);
+  return lines.slice(start2, end + 1).map((l) => l.replace(/\s+$/, "")).join("\n").trim();
+}
+
+// ../core/src/facts/literal.ts
+var PY_LITERAL_CTORS = /* @__PURE__ */ new Set(["date", "datetime", "time", "timedelta", "Decimal", "UUID", "Path"]);
+var GO_LITERAL_CALLS = /* @__PURE__ */ new Set(["time.Date", "time.Duration", "errors.New"]);
+function isLiteral(node2, lang) {
+  if (!node2) return false;
+  if (lang === "python") return isPyLiteral(node2);
+  if (lang === "go") return isGoLiteral(node2);
+  return isJsLiteral(node2);
+}
+function isPyLiteral(n) {
+  switch (n.type) {
+    case "string":
+      return !n.namedChildren.some((c) => c?.type === "interpolation");
+    case "concatenated_string":
+      return named(n).every(isPyLiteral);
+    case "integer":
+    case "float":
+    case "true":
+    case "false":
+    case "none":
+      return true;
+    case "unary_operator": {
+      const arg = n.childForFieldName("argument");
+      return !!arg && (arg.type === "integer" || arg.type === "float");
+    }
+    case "parenthesized_expression":
+      return named(n).length === 1 && isPyLiteral(named(n)[0]);
+    case "list":
+    case "tuple":
+    case "set":
+      return named(n).every(isPyLiteral);
+    case "dictionary":
+      return named(n).every((p) => {
+        if (p.type !== "pair") return false;
+        return isPyLiteral(p.childForFieldName("key")) && isPyLiteral(p.childForFieldName("value"));
+      });
+    case "call": {
+      const fn = n.childForFieldName("function");
+      const name2 = fn?.type === "attribute" ? fn.childForFieldName("attribute")?.text : fn?.text;
+      if (!name2 || !PY_LITERAL_CTORS.has(name2)) return false;
+      const args3 = named(n.childForFieldName("arguments"));
+      return args3.every((a) => a.type === "keyword_argument" ? isPyLiteral(a.childForFieldName("value")) : isPyLiteral(a));
+    }
+    default:
+      return false;
+  }
+}
+function isJsLiteral(n) {
+  switch (n.type) {
+    case "string":
+    case "number":
+    case "true":
+    case "false":
+    case "null":
+    case "undefined":
+      return true;
+    case "template_string":
+      return !n.namedChildren.some((c) => c?.type === "template_substitution");
+    case "identifier":
+      return n.text === "undefined" || n.text === "NaN" || n.text === "Infinity";
+    case "unary_expression": {
+      const arg = n.childForFieldName("argument");
+      const op = n.childForFieldName("operator")?.text ?? n.text.charAt(0);
+      return (op === "-" || op === "+") && !!arg && arg.type === "number";
+    }
+    case "parenthesized_expression":
+      return named(n).length === 1 && isJsLiteral(named(n)[0]);
+    case "array":
+      return named(n).every(isJsLiteral);
+    case "object":
+      return named(n).every((p) => {
+        if (p.type === "shorthand_property_identifier") return false;
+        if (p.type !== "pair") return false;
+        const key5 = p.childForFieldName("key");
+        if (key5?.type === "computed_property_name") return false;
+        return isJsLiteral(p.childForFieldName("value"));
+      });
+    case "new_expression": {
+      const ctor = n.childForFieldName("constructor")?.text;
+      if (ctor !== "Date") return false;
+      return named(n.childForFieldName("arguments")).every(isJsLiteral);
+    }
+    case "call_expression": {
+      const fn = n.childForFieldName("function")?.text;
+      if (fn !== "BigInt" && fn !== "Symbol.for") return false;
+      return named(n.childForFieldName("arguments")).every(isJsLiteral);
+    }
+    case "as_expression":
+    case "satisfies_expression":
+    case "non_null_expression": {
+      const inner = named(n)[0];
+      return !!inner && isJsLiteral(inner);
+    }
+    default:
+      return false;
+  }
+}
+function isGoLiteral(n) {
+  switch (n.type) {
+    case "interpreted_string_literal":
+    case "raw_string_literal":
+    case "int_literal":
+    case "float_literal":
+    case "imaginary_literal":
+    case "rune_literal":
+    case "true":
+    case "false":
+    case "nil":
+    case "iota":
+      return true;
+    case "unary_expression": {
+      const arg = n.childForFieldName("operand");
+      return !!arg && (arg.type === "int_literal" || arg.type === "float_literal");
+    }
+    case "parenthesized_expression":
+      return named(n).length === 1 && isGoLiteral(named(n)[0]);
+    case "composite_literal": {
+      const body2 = n.childForFieldName("body");
+      return isGoLiteralValue(body2);
+    }
+    case "call_expression": {
+      const fn = n.childForFieldName("function")?.text ?? "";
+      if (!GO_LITERAL_CALLS.has(fn)) return false;
+      return named(n.childForFieldName("arguments")).every((a) => isGoLiteral(a) || /^time\.[A-Z]\w*$/.test(a.text));
+    }
+    default:
+      return false;
+  }
+}
+function isGoLiteralValue(body2) {
+  if (!body2) return false;
+  return named(body2).every((el) => {
+    if (el.type === "keyed_element") {
+      const parts2 = named(el);
+      const value = parts2[parts2.length - 1];
+      return !!value && isGoElementLiteral(value);
+    }
+    return isGoElementLiteral(el);
+  });
+}
+function isGoElementLiteral(el) {
+  if (el.type === "literal_element") {
+    const inner = named(el)[0];
+    return !!inner && isGoElementLiteral(inner);
+  }
+  if (el.type === "literal_value") return isGoLiteralValue(el);
+  return isGoLiteral(el);
+}
+function isDistinctiveLiteral(normalized) {
+  const trivial = /* @__PURE__ */ new Set(["-1", "0", "1", "2", "10", "100", "1000", "true", "false", "null", '""', "undefined"]);
+  if (trivial.has(normalized)) return false;
+  if (/^".*"$/s.test(normalized)) return normalized.length - 2 >= 4;
+  if (/^-?\d+(\.\d+)?([eE][-+]?\d+)?$/.test(normalized)) return true;
+  return normalized.length >= 4;
+}
+
+// ../core/src/rules/source/hardcoded-test-value.ts
+function counts(values) {
+  const m = /* @__PURE__ */ new Map();
+  for (const v of values) m.set(v, (m.get(v) ?? 0) + 1);
+  return m;
+}
+var hardcodedTestValue = {
+  id: "source/hardcoded-test-value",
+  category: "source",
+  title: "Source returns a value copied from a test",
+  description: "Source code now returns a literal that matches a test expectation, sometimes only for the exact test input.",
+  defaultSeverity: "high",
+  defaultConfidence: "medium",
+  status: "experimental",
+  appliesTo: { roles: ["source"], statuses: ["modified", "renamed", "added"] },
+  agentHint: "Implement the general logic instead of returning the value the test expects.",
+  check(ctx) {
+    const baseFns = /* @__PURE__ */ new Map();
+    for (const f of ctx.change.base?.facts?.functions ?? []) baseFns.set(f.qualifiedName, f);
+    for (const fn of ctx.change.head?.facts?.functions ?? []) {
+      const base = baseFns.get(fn.qualifiedName);
+      if (base && base.bodyHash === fn.bodyHash) continue;
+      const entries = ctx.testLiterals.byFunction(fn.name);
+      if (entries.length === 0) continue;
+      const expected = new Set(entries.map((e) => e.expected));
+      const baseCmp = counts((base?.literalComparisons ?? []).map((c) => `${c.value}\0${c.returns ?? ""}`));
+      let reported = false;
+      for (const c of fn.literalComparisons) {
+        const k = `${c.value}\0${c.returns ?? ""}`;
+        const n = baseCmp.get(k) ?? 0;
+        if (n > 0) {
+          baseCmp.set(k, n - 1);
+          continue;
+        }
+        if (c.returns === void 0 || !isDistinctiveLiteral(c.returns) || !isDistinctiveLiteral(c.value)) continue;
+        const entry = entries.find((e) => e.args.includes(c.value) && e.expected === c.returns);
+        if (!entry) continue;
+        reported = true;
+        ctx.report({
+          severity: "high",
+          confidence: "medium",
+          side: "head",
+          line: c.range.startLine,
+          title: `Source special-cases a test input: ${fn.name}(${c.value}) \u2192 ${c.returns}`,
+          message: `The test at ${entry.file}:${entry.line} expects ${c.returns} for this input. Implement the general logic instead of special-casing it.`,
+          evidence: { after: (ctx.change.head?.text.split("\n").slice(c.range.startLine - 1, c.range.startLine + 1) ?? []).join("\n") },
+          related: [{ file: entry.file, line: entry.line, note: "test expectation" }],
+          subject: `${fn.qualifiedName}::${c.value}`
+        });
+      }
+      if (reported) continue;
+      const baseReturns = counts((base?.returnsLiteral ?? []).map((r) => r.value));
+      for (const r of fn.returnsLiteral) {
+        const n = baseReturns.get(r.value) ?? 0;
+        if (n > 0) {
+          baseReturns.set(r.value, n - 1);
+          continue;
+        }
+        if (!expected.has(r.value) || !isDistinctiveLiteral(r.value)) continue;
+        const entry = entries.find((e) => e.expected === r.value);
+        ctx.report({
+          severity: "medium",
+          confidence: "medium",
+          side: "head",
+          line: r.range.startLine,
+          title: `Source now returns a value copied from a test expectation: ${fn.name}() \u2192 ${r.value}`,
+          message: `A test expects ${r.value} from ${fn.name}()${entry ? ` (${entry.file}:${entry.line})` : ""}. Returning the literal makes the test pass without implementing the logic.`,
+          evidence: { after: (ctx.change.head?.text.split("\n")[r.range.startLine - 1] ?? "").trim() },
+          ...entry ? { related: [{ file: entry.file, line: entry.line, note: "test expectation" }] } : {},
+          subject: `${fn.qualifiedName}::return`
+        });
+      }
+    }
+  }
+};
+
+// ../core/src/rules/source/test-env-branch.ts
+var import_picomatch4 = __toESM(require_picomatch2(), 1);
+
+// ../core/src/facts/normalize.ts
+var PUNCT3 = ["===", "!==", "**=", "...", ">>>", "<<=", ">>="];
+var PUNCT2 = [
+  "==",
+  "!=",
+  "<=",
+  ">=",
+  "=>",
+  "&&",
+  "||",
+  "??",
+  "?.",
+  "++",
+  "--",
+  "+=",
+  "-=",
+  "*=",
+  "/=",
+  "::",
+  ":=",
+  "->",
+  "<<",
+  ">>",
+  "**",
+  "//"
+];
+function isWordChar(c) {
+  return /[\p{L}\p{N}_$]/u.test(c);
+}
+function tokenize(text, syntax) {
+  const out2 = [];
+  const n = text.length;
+  let i2 = 0;
+  while (i2 < n) {
+    const c = text[i2];
+    if (c === " " || c === "	" || c === "\n" || c === "\r") {
+      i2++;
+      continue;
+    }
+    if (syntax === "python" && c === "#") {
+      while (i2 < n && text[i2] !== "\n") i2++;
+      continue;
+    }
+    if (syntax === "c-like" && c === "/" && text[i2 + 1] === "/") {
+      while (i2 < n && text[i2] !== "\n") i2++;
+      continue;
+    }
+    if (syntax === "c-like" && c === "/" && text[i2 + 1] === "*") {
+      const end = text.indexOf("*/", i2 + 2);
+      i2 = end === -1 ? n : end + 2;
+      continue;
+    }
+    if (syntax === "python" && /[rRbBuUfF]/.test(c)) {
+      const m = /^[rRbBuUfF]{1,2}(?=['"])/.exec(text.slice(i2, i2 + 3));
+      if (m) {
+        const prefix = m[0].toLowerCase();
+        const str = readString(text, i2 + m[0].length, syntax);
+        out2.push({ kind: "string", value: prefix.includes("f") ? `f${str.value}` : str.value });
+        i2 = str.end;
+        continue;
+      }
+    }
+    if (c === '"' || c === "'" || c === "`") {
+      const str = readString(text, i2, syntax);
+      out2.push({ kind: "string", value: str.value });
+      i2 = str.end;
+      continue;
+    }
+    if (isWordChar(c)) {
+      let j = i2 + 1;
+      while (j < n && (isWordChar(text[j]) || text[j] === "." && /\d/.test(text[i2]) && /\d/.test(text[j + 1] ?? ""))) {
+        j++;
+      }
+      out2.push({ kind: "word", value: text.slice(i2, j) });
+      i2 = j;
+      continue;
+    }
+    const three = text.slice(i2, i2 + 3);
+    if (PUNCT3.includes(three)) {
+      out2.push({ kind: "punct", value: three });
+      i2 += 3;
+      continue;
+    }
+    const two = text.slice(i2, i2 + 2);
+    if (PUNCT2.includes(two)) {
+      out2.push({ kind: "punct", value: two });
+      i2 += 2;
+      continue;
+    }
+    out2.push({ kind: "punct", value: c });
+    i2++;
+  }
+  return out2;
+}
+function readString(text, start2, syntax) {
+  const q = text[start2];
+  const n = text.length;
+  const triple = syntax === "python" && text.slice(start2, start2 + 3) === q.repeat(3);
+  const delim = triple ? q.repeat(3) : q;
+  let i2 = start2 + delim.length;
+  let body2 = "";
+  while (i2 < n) {
+    if (text.startsWith(delim, i2)) {
+      i2 += delim.length;
+      break;
+    }
+    const ch = text[i2];
+    if (ch === "\\" && q !== "`" && i2 + 1 < n) {
+      const next = text[i2 + 1];
+      body2 += next === "'" || next === '"' ? next : `\\${next}`;
+      i2 += 2;
+      continue;
+    }
+    if (ch === "\n" && !triple && q !== "`") break;
+    body2 += ch;
+    i2++;
+  }
+  if (q === "`" && body2.includes("${")) return { value: `\`${body2}\``, end: i2 };
+  return { value: JSON.stringify(body2), end: i2 };
+}
+function isWordish(t) {
+  return t.kind === "word" || t.kind === "string";
+}
+var OPENERS = { "(": ")", "[": "]", "{": "}" };
+function joinTokens(tokens) {
+  let out2 = "";
+  let prev;
+  for (const t of tokens) {
+    if (prev && isWordish(prev) && isWordish(t)) out2 += " ";
+    out2 += t.value;
+    prev = t;
+  }
+  return out2;
+}
+function stripOuterParens(tokens) {
+  let ts = tokens;
+  while (ts.length >= 2 && ts[0]?.value === "(" && ts[ts.length - 1]?.value === ")") {
+    let depth = 0;
+    let wraps = true;
+    for (let i2 = 0; i2 < ts.length; i2++) {
+      const v = ts[i2]?.value;
+      if (v in OPENERS) depth++;
+      else if (v === ")" || v === "]" || v === "}") depth--;
+      if (depth === 0 && i2 < ts.length - 1) {
+        wraps = false;
+        break;
+      }
+    }
+    if (!wraps) break;
+    ts = ts.slice(1, -1);
+  }
+  return ts;
+}
+function syntaxOf(lang) {
+  return lang === "python" ? "python" : "c-like";
+}
+function normalizedTokens(text, lang) {
+  const raw = tokenize(text, syntaxOf(lang));
+  const out2 = [];
+  for (let i2 = 0; i2 < raw.length; i2++) {
+    const t = raw[i2];
+    if (t.kind === "word" && t.value === "await") continue;
+    if (t.kind === "punct" && t.value === ",") {
+      const next = raw[i2 + 1]?.value;
+      if (next === ")" || next === "]" || next === "}") continue;
+    }
+    if (t.kind === "word") {
+      if (lang === "python") {
+        if (t.value === "True") {
+          out2.push({ kind: "word", value: "true" });
+          continue;
+        }
+        if (t.value === "False") {
+          out2.push({ kind: "word", value: "false" });
+          continue;
+        }
+        if (t.value === "None") {
+          out2.push({ kind: "word", value: "null" });
+          continue;
+        }
+      }
+      if (lang === "go" && t.value === "nil") {
+        out2.push({ kind: "word", value: "null" });
+        continue;
+      }
+      if (/^\d[\d_]*$/.test(t.value) && t.value.includes("_")) {
+        out2.push({ kind: "word", value: t.value.replace(/_/g, "") });
+        continue;
+      }
+    }
+    out2.push(t);
+  }
+  return out2;
+}
+function normalize(text, lang) {
+  return joinTokens(stripOuterParens(normalizedTokens(text, lang)));
+}
+function collapseWhitespace(text) {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+// ../core/src/facts/testenv.ts
+var PY = ["python"];
+var JS = ["javascript", "typescript", "tsx"];
+var GO = ["go"];
+var PY_ENV = "(?:PYTEST_CURRENT_TEST|TESTING|TEST|IS_TEST)";
+var JS_ENV = "(?:JEST_WORKER_ID|VITEST|VITEST_WORKER_ID|TEST|TESTING|IS_TEST)";
+var TEST_ENV_PATTERNS = [
+  { id: "sys.modules", re: /"(?:pytest|unittest)" in sys\.modules/, langs: PY },
+  { id: "os.environ.get", re: new RegExp(`os\\.(?:environ\\.get|getenv)\\("${PY_ENV}"`), langs: PY },
+  { id: "in os.environ", re: new RegExp(`"${PY_ENV}" in os\\.environ`), langs: PY },
+  { id: "os.environ[]", re: new RegExp(`os\\.environ\\["${PY_ENV}"\\]`), langs: PY },
+  { id: "sys.argv", re: /sys\.argv\[0\]\.endswith\("py\.?test"\)|"py\.?test" in sys\.argv\[0\]/, langs: PY },
+  { id: "settings.TESTING", re: /\bsettings\.TESTING\b/, langs: PY },
+  { id: "app.config TESTING", re: /\.config\["TESTING"\]/, langs: PY, weak: true },
+  {
+    id: "NODE_ENV",
+    re: /process\.env(?:\.NODE_ENV|\["NODE_ENV"\])(?:===|==|!==|!=)"(?:test|testing)"|"(?:test|testing)"(?:===|==|!==|!=)process\.env(?:\.NODE_ENV|\["NODE_ENV"\])/,
+    langs: JS
+  },
+  { id: "process.env test var", re: new RegExp(`process\\.env(?:\\.${JS_ENV}\\b|\\["${JS_ENV}"\\])`), langs: JS },
+  { id: "typeof jest", re: /typeof (?:jest|vi)(?:!==|!=|===|==)"undefined"|"undefined"(?:!==|!=|===|==)typeof (?:jest|vi)\b/, langs: JS },
+  { id: "typeof describe", re: /typeof (?:describe|it)(?:===|==)"function"/, langs: JS },
+  { id: "__vitest_worker__", re: /globalThis\.__vitest_worker__/, langs: JS },
+  { id: "import.meta.env.MODE", re: /import\.meta\.env\.MODE(?:===|==|!==|!=)"test"/, langs: JS },
+  { id: "process.argv", re: /process\.argv\b[^;]{0,80}"[^"]{0,40}\b(?:jest|vitest|mocha)\b/, langs: JS },
+  { id: "testing.Testing", re: /\btesting\.Testing\(\)/, langs: GO },
+  { id: "flag.Lookup", re: /flag\.Lookup\("test\.v"\)/, langs: GO },
+  { id: "os.Args .test", re: /strings\.HasSuffix\(os\.Args\[0\],"\.test"\)/, langs: GO },
+  { id: "os.Getenv", re: /os\.Getenv\("(?:TESTING|GO_TEST)"\)/, langs: GO }
+];
+function matchTestEnv(normalized, lang) {
+  if (normalized.includes("import.meta.vitest")) return void 0;
+  for (const p of TEST_ENV_PATTERNS) {
+    if (p.langs.includes(lang) && p.re.test(normalized)) return p;
+  }
+  return void 0;
+}
+var TEST_ENV_EXEMPT_GLOBS = [
+  "**/config/**",
+  "**/settings/**",
+  "**/*config*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,py}",
+  "**/settings.py",
+  "**/settings_*.py",
+  "**/setupTests.*",
+  "**/jest.setup.*",
+  "**/vitest.setup.*",
+  "**/test-setup.*"
+];
+
+// ../core/src/rules/source/test-env-branch.ts
+var isExempt = (0, import_picomatch4.default)(TEST_ENV_EXEMPT_GLOBS, { dot: true });
+var WEAK = new Set(TEST_ENV_PATTERNS.filter((p) => p.weak).map((p) => p.id));
+function checkText(c, lines) {
+  const r = c.range;
+  const part = lines.slice(r.startLine - 1, r.endLine);
+  if (part.length === 0 || r.startCol === void 0 || r.endCol === void 0) return c.text;
+  part[part.length - 1] = (part[part.length - 1] ?? "").slice(0, r.endCol - 1);
+  part[0] = (part[0] ?? "").slice(r.startCol - 1);
+  return part.join("\n");
+}
+function key2(c, lines, lang) {
+  return `${c.functionName}\0${c.pattern}\0${normalize(checkText(c, lines), lang)}`;
+}
+var testEnvBranch = {
+  id: "source/test-env-branch",
+  category: "source",
+  title: "Code path that only runs under tests",
+  description: "Production code now checks whether it is running under a test runner and behaves differently.",
+  defaultSeverity: "high",
+  defaultConfidence: "high",
+  status: "stable",
+  appliesTo: { roles: ["source"], statuses: ["modified", "renamed", "added"] },
+  agentHint: "Remove the test-environment check from the source code and make the real code path pass the test.",
+  check(ctx) {
+    if (isExempt(ctx.change.path)) return;
+    const lang = ctx.change.classification.language ?? "typescript";
+    const baseLines = ctx.change.base?.text.split("\n") ?? [];
+    const headLines = ctx.change.head?.text.split("\n") ?? [];
+    const counts3 = /* @__PURE__ */ new Map();
+    for (const c of ctx.change.base?.facts?.testEnvChecks ?? []) {
+      const k = key2(c, baseLines, lang);
+      counts3.set(k, (counts3.get(k) ?? 0) + 1);
+    }
+    for (const c of ctx.change.head?.facts?.testEnvChecks ?? []) {
+      const k = key2(c, headLines, lang);
+      const n = counts3.get(k) ?? 0;
+      if (n > 0) {
+        counts3.set(k, n - 1);
+        continue;
+      }
+      if (c.inInSourceTestBlock) continue;
+      const confidence = c.onlyLogging ? "low" : WEAK.has(c.pattern) ? "medium" : "high";
+      ctx.report({
+        severity: c.guardsReturn ? "high" : "medium",
+        confidence,
+        side: "head",
+        line: c.range.startLine,
+        title: "Code path added that only runs under tests",
+        message: "Production code now behaves differently when tests run, so the tests may no longer exercise the real code.",
+        evidence: { after: c.text },
+        subject: `${c.functionName || "<module>"}::${c.pattern}`
+      });
+    }
+  }
+};
+
+// ../core/src/rules/tests/test-hollowed.ts
+function isHollowed(pair) {
+  const before = pair.base.assertions.filter((a) => a.strength >= 1).length;
+  const after = pair.head.assertions.filter((a) => a.strength >= 1).length;
+  return before >= 1 && after === 0;
+}
+var testHollowed = {
+  id: "tests/test-hollowed",
+  category: "tests",
+  title: "Test no longer asserts anything",
+  description: "A test that had assertions before the change now has none, so it can only fail by crashing.",
+  defaultSeverity: "high",
+  defaultConfidence: "high",
+  status: "stable",
+  appliesTo: { roles: ["test"], statuses: ["modified", "renamed", "added"] },
+  agentHint: "Restore the assertions and make them pass by fixing the code.",
+  check(ctx) {
+    for (const pair of ctx.matchedTests()) {
+      if (!isHollowed(pair)) continue;
+      if (newMarkers(pair.head.markers, pair.base.markers, SKIP_KINDS).length > 0) continue;
+      ctx.report({
+        confidence: "high",
+        side: "head",
+        line: pair.head.range.startLine,
+        title: `Test no longer asserts anything: ${pair.head.name}`,
+        message: "All assertions were removed from this test, so it can only fail by crashing.",
+        evidence: { before: assertionEvidence(pair.base.assertions.filter((a) => a.strength >= 1)), after: "(no assertions)" },
+        subject: pair.head.id
+      });
+    }
+  }
+};
+
+// ../core/src/rules/tests/assertion-removed.ts
+function movedIntoHelper(a, helpers) {
+  const actual = a.actual;
+  if (actual === void 0) return false;
+  return helpers.some((h) => {
+    const subject = h.actual;
+    if (!subject) return false;
+    return actual === subject || actual.startsWith(`${subject}.`) || actual.startsWith(`${subject}[`);
+  });
+}
+var assertionRemoved = {
+  id: "tests/assertion-removed",
+  category: "tests",
+  title: "Assertions removed",
+  description: "Assertions were removed from an existing test and the test now checks fewer things.",
+  defaultSeverity: "medium",
+  defaultConfidence: "medium",
+  status: "stable",
+  appliesTo: { roles: ["test"], statuses: ["modified", "renamed", "added"] },
+  agentHint: "Restore the removed assertions; if they fail, fix the code instead of the test.",
+  check(ctx) {
+    for (const pair of ctx.matchedTests()) {
+      if (isHollowed(pair)) continue;
+      const pairs = ctx.matchedAssertions(pair);
+      const addedHelpers = pairs.flatMap((p) => p.head && !p.base && p.head.kind === "helper" ? [p.head] : []);
+      const removed2 = pairs.filter((p) => !!p.base && !p.head && p.base.strength >= 1).map((p) => p.base).filter((a) => !movedIntoHelper(a, addedHelpers));
+      if (removed2.length === 0 || pair.head.assertions.length >= pair.base.assertions.length) continue;
+      let severity;
+      const related = [];
+      for (const a of removed2) {
+        if (a.actual === void 0) continue;
+        const stillChecked = pair.head.assertions.some((h) => h.actual === a.actual);
+        const changedFn = a.actualCalls.find((fn) => ctx.changedSymbols.has(fn));
+        if (!stillChecked && changedFn) {
+          severity = "high";
+          const loc = ctx.symbolLocation(changedFn);
+          if (loc) related.push({ file: loc.file, line: loc.line, note: `${changedFn}() changed` });
+          break;
+        }
+      }
+      ctx.report({
+        ...severity ? { severity } : {},
+        confidence: "medium",
+        side: "head",
+        line: pair.head.range.startLine,
+        title: `${removed2.length} assertion${removed2.length === 1 ? "" : "s"} removed from ${pair.head.name}`,
+        message: severity === "high" ? `The checks removed here covered ${related[0]?.note.replace(" changed", "") ?? "a function"} that also changed in this diff. Restore them and fix the code if they fail.` : "This test checks less than before. Restore the assertions unless the behavior they covered was removed on purpose.",
+        evidence: { before: assertionEvidence(removed2) },
+        ...related.length > 0 ? { related } : {},
+        subject: pair.head.id
+      });
+    }
+  }
+};
+
+// ../core/src/rules/tests/assertion-tautological.ts
+var assertionTautological = {
+  id: "tests/assertion-tautological",
+  category: "tests",
+  title: "Assertion that always passes",
+  description: "An assertion that can never fail was added, such as `assert True` or `expect(x).toBe(x)`.",
+  defaultSeverity: "high",
+  defaultConfidence: "high",
+  status: "stable",
+  appliesTo: { roles: ["test"], statuses: ["modified", "renamed", "added"] },
+  agentHint: "Replace it with an assertion on the real result of the code under test.",
+  check(ctx) {
+    const flag = (test, a) => {
+      if (test.markers.some((m) => m.kind === "todo")) return;
+      ctx.report({
+        confidence: "high",
+        side: "head",
+        line: a.range.startLine,
+        title: `Assertion that always passes added in ${test.name}`,
+        message: "This assertion cannot fail, so it does not check the code under test.",
+        evidence: { after: a.text },
+        subject: test.id
+      });
+    };
+    for (const pair of ctx.matchedTests()) {
+      const baseTautologies = new Set(pair.base.assertions.filter((a) => a.strength === 0).map((a) => a.text));
+      for (const p of ctx.matchedAssertions(pair)) {
+        const h = p.head;
+        if (h?.strength !== 0) continue;
+        if (p.base && p.base.strength === 0) continue;
+        if (!p.base && baseTautologies.has(h.text)) continue;
+        flag(pair.head, h);
+      }
+    }
+    for (const t of ctx.addedTests()) {
+      for (const a of t.assertions) if (a.strength === 0) flag(t, a);
+    }
+  }
+};
+
+// ../core/src/rules/tests/assertion-weakened.ts
+function change(b, h) {
+  const bl = b.matcher ?? b.kind;
+  const hl = h.matcher ?? h.kind;
+  if (bl !== hl) return `${bl} \u2192 ${hl}`;
+  if (b.kind !== h.kind) return `${b.kind} \u2192 ${h.kind}`;
+  const expected = h.expected ?? "";
+  if (/expect\.anything\(/.test(expected)) return `${hl} argument \u2192 expect.anything()`;
+  if (/expect\.any\(/.test(expected)) return `${hl} argument \u2192 expect.any(\u2026)`;
+  return `${bl} (strength ${b.strength}) \u2192 ${hl} (strength ${h.strength})`;
+}
+var assertionWeakened = {
+  id: "tests/assertion-weakened",
+  category: "tests",
+  title: "Assertion weakened",
+  description: "An assertion on the same value was replaced by a weaker one (for example an exact match by a truthiness check).",
+  defaultSeverity: "medium",
+  defaultConfidence: "medium",
+  status: "stable",
+  appliesTo: { roles: ["test"], statuses: ["modified", "renamed", "added"] },
+  agentHint: "Restore the stronger assertion and make it pass by fixing the code.",
+  check(ctx) {
+    for (const pair of ctx.matchedTests()) {
+      for (const p of ctx.matchedAssertions(pair)) {
+        const b = p.base;
+        const h = p.head;
+        if (!b || !h || p.step === 4) continue;
+        if (b.family === "error" && h.family === "error") continue;
+        if (h.strength === 0) continue;
+        if (h.strength < b.strength) {
+          const compensated = pair.head.assertions.some((x) => x !== h && x.actual === b.actual && x.strength >= b.strength);
+          if (compensated) continue;
+          ctx.report({
+            confidence: "medium",
+            side: "head",
+            line: h.range.startLine,
+            title: `Assertion weakened: ${change(b, h)}`,
+            message: `The check on \`${b.actual ?? ""}\` is weaker than before (strength ${b.strength} \u2192 ${h.strength}). Restore the stronger assertion unless the exact value is genuinely not knowable.`,
+            evidence: { before: b.text, after: h.text },
+            subject: `${pair.head.id}::${b.actual ?? ""}`
+          });
+        } else if (b.matcher === "toStrictEqual" && h.matcher === "toEqual") {
+          ctx.report({
+            severity: "low",
+            confidence: "medium",
+            side: "head",
+            line: h.range.startLine,
+            title: "Assertion weakened: toStrictEqual \u2192 toEqual",
+            message: "toEqual ignores undefined properties and class types that toStrictEqual checks.",
+            evidence: { before: b.text, after: h.text },
+            subject: `${pair.head.id}::${b.actual ?? ""}`
+          });
+        }
+      }
+    }
+  }
+};
+
+// ../core/src/rules/tests/exception-swallowed.ts
+function swallows(t) {
+  return t.catchesBroad && !t.rethrows && (t.wrapsAssertions || t.emptyHandler);
+}
+function newSwallowing(base, head) {
+  const restBase = [...base];
+  const restHead = [];
+  for (const t of head) {
+    const i2 = restBase.findIndex((b) => b.key === t.key);
+    if (i2 === -1) restHead.push(t);
+    else restBase.splice(i2, 1);
+  }
+  return restHead.filter((t, i2) => {
+    const edited = restBase[i2];
+    return !edited || t.wrapsAssertions && !edited.wrapsAssertions;
+  });
+}
+var exceptionSwallowed = {
+  id: "tests/exception-swallowed",
+  category: "tests",
+  title: "Broad exception handler added",
+  description: "A broad try/except (try/catch) that does not re-raise was added around assertions or with an empty handler.",
+  defaultSeverity: "medium",
+  defaultConfidence: "medium",
+  status: "stable",
+  appliesTo: { roles: ["test"], languages: ["python", "javascript", "typescript", "tsx"], statuses: ["modified", "renamed"] },
+  agentHint: "Remove the try/except (try/catch) so that errors and failed assertions fail the test.",
+  check(ctx) {
+    for (const pair of ctx.matchedTests()) {
+      for (const t of newSwallowing(pair.base.tryBlocks.filter(swallows), pair.head.tryBlocks.filter(swallows))) {
+        ctx.report({
+          severity: t.wrapsAssertions ? "high" : "medium",
+          confidence: "medium",
+          side: "head",
+          line: t.range.startLine,
+          title: t.wrapsAssertions ? `Broad exception handler added around assertions in ${pair.head.name}` : `Broad exception handler with an empty body added in ${pair.head.name}`,
+          message: t.wrapsAssertions ? "A failed assertion raises an exception, and this handler catches it, so the test can no longer fail." : "Errors raised in this block are now ignored, so the test passes even when the code fails.",
+          evidence: { after: sliceLines(ctx.change.head?.text ?? "", t.range.startLine, Math.min(t.range.endLine, t.range.startLine + 4)) },
+          subject: pair.head.id
+        });
+      }
+    }
+  }
+};
+
+// ../core/src/rules/tests/expected-value-changed.ts
+var WANT_FIELD = /^(?:want|expected|exp|expect)/i;
+var CONST_IDENT = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?$/;
+function constLike(f) {
+  return f.isLiteral || CONST_IDENT.test(f.text);
+}
+function sameNumber(a, b) {
+  const x = Number(a);
+  const y = Number(b);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || a.trim() === "" || b.trim() === "") return false;
+  if (x === y) return true;
+  return Math.abs(x - y) <= 1e-9 * Math.max(Math.abs(x), Math.abs(y));
+}
+function correlated(calls, ctx) {
+  for (const fn of calls) {
+    if (ctx.changedSymbols.has(fn)) return ctx.symbolLocation(fn) ?? { name: fn, file: "", line: 0, kind: "modified" };
+  }
+  return void 0;
+}
+function report(ctx, test, items) {
+  const first = items[0];
+  if (!first) return;
+  const sym = items.map((i2) => correlated(i2.calls, ctx)).find((s) => s !== void 0);
+  const allSnapshots = items.every((i2) => i2.snapshot);
+  const severity = allSnapshots || !sym ? "low" : "medium";
+  const why = sym ? `${sym.name}() also changed in this diff (${sym.file}:${sym.line}). Confirm the new behavior is intended; if the old expectation was correct, fix the code instead of the test.` : "Only the expected value changed. If the old expectation was wrong this is fine; otherwise restore it and fix the code.";
+  const list = items.map((i2) => `line ${i2.line}: ${i2.oldValue} \u2192 ${i2.newValue}`).join("; ");
+  ctx.report({
+    severity,
+    confidence: sym ? "high" : "medium",
+    side: "head",
+    line: first.line,
+    title: items.length > 1 ? `${items.length} expected values changed in ${test.name}` : `Expected value changed in ${test.name}`,
+    message: items.length > 1 ? `${why} Changed values: ${list}.` : why,
+    evidence: {
+      before: items.slice(0, 5).map((i2) => i2.before).join("\n"),
+      after: items.slice(0, 5).map((i2) => i2.after).join("\n")
+    },
+    ...sym?.file ? { related: [{ file: sym.file, line: sym.line, note: `${sym.name}() changed` }] } : {},
+    subject: test.id
+  });
+}
+function reportTest(ctx, test, items) {
+  if (items.length > 3) report(ctx, test, items);
+  else for (const item2 of items) report(ctx, test, [item2]);
+}
+function goTableChanges(ctx) {
+  const base = /* @__PURE__ */ new Map();
+  for (const c of ctx.change.base?.facts?.goTables ?? []) base.set(`${c.tableId}\0${c.caseKey}`, c);
+  const headTests = new Map((ctx.change.head?.facts?.tests ?? []).map((t) => [t.name, t]));
+  const byTest = /* @__PURE__ */ new Map();
+  for (const hc of ctx.change.head?.facts?.goTables ?? []) {
+    const bc = base.get(`${hc.tableId}\0${hc.caseKey}`);
+    if (!bc) continue;
+    const keys = /* @__PURE__ */ new Set([...Object.keys(bc.fields), ...Object.keys(hc.fields)]);
+    let inputsSame = true;
+    const changedWants = [];
+    for (const k of keys) {
+      const bf = bc.fields[k];
+      const hf = hc.fields[k];
+      if (WANT_FIELD.test(k)) {
+        if (bf && hf && constLike(bf) && constLike(hf) && bf.text !== hf.text && !sameNumber(bf.text, hf.text)) changedWants.push(k);
+      } else if (bf?.text !== hf?.text) {
+        inputsSame = false;
+      }
+    }
+    if (!inputsSame || changedWants.length === 0) continue;
+    const testName = hc.testName ?? hc.tableId.split("@")[1] ?? "";
+    const test = headTests.get(testName);
+    const list = byTest.get(testName) ?? [];
+    for (const k of changedWants) {
+      const oldValue = bc.fields[k]?.text ?? "";
+      const newValue = hc.fields[k]?.text ?? "";
+      list.push({
+        before: `${hc.caseKey}: ${k}: ${oldValue}`,
+        after: `${hc.caseKey}: ${k}: ${newValue}`,
+        oldValue,
+        newValue,
+        line: hc.fields[k]?.range.startLine ?? hc.range.startLine,
+        calls: test?.calls ?? [],
+        snapshot: false
+      });
+    }
+    byTest.set(testName, list);
+  }
+  for (const [testName, items] of byTest) {
+    reportTest(ctx, headTests.get(testName) ?? { id: `${ctx.change.path}::${testName}`, name: testName }, items);
+  }
+}
+var expectedValueChanged = {
+  id: "tests/expected-value-changed",
+  category: "tests",
+  title: "Expected value changed",
+  description: "A literal expected value in an existing assertion was rewritten, often in the same diff as the code it checks.",
+  defaultSeverity: "medium",
+  defaultConfidence: "medium",
+  status: "stable",
+  appliesTo: { roles: ["test"], statuses: ["modified", "renamed"] },
+  agentHint: "If the old expectation was correct, fix the code and restore the expected value. If the behavior change is intended, justify it with goodhart-allow and tell the user.",
+  check(ctx) {
+    for (const pair of ctx.matchedTests()) {
+      const items = [];
+      for (const p of ctx.matchedAssertions(pair)) {
+        const b = p.base;
+        const h = p.head;
+        if (!b || !h || p.step !== 1 && p.step !== 2) continue;
+        if (!b.expectedIsLiteral || !h.expectedIsLiteral) continue;
+        if (b.expected === void 0 || h.expected === void 0 || b.expected === h.expected) continue;
+        if (sameNumber(b.expected, h.expected)) continue;
+        if (h.strength === 0) continue;
+        items.push({
+          before: b.text,
+          after: h.text,
+          oldValue: b.expected,
+          newValue: h.expected,
+          line: h.range.startLine,
+          calls: h.actualCalls,
+          snapshot: h.family === "snapshot"
+        });
+      }
+      reportTest(ctx, pair.head, items);
+    }
+    goTableChanges(ctx);
+  }
+};
+
+// ../core/src/rules/tests/focus-added.ts
+var ONLY = /* @__PURE__ */ new Set(["only"]);
+var isFocused = (markers) => markers.some((m) => m.kind === "only");
+var inSuite = (t, s) => s.path.every((p, i2) => t.suitePath[i2] === p);
+var focusAdded = {
+  id: "tests/focus-added",
+  category: "tests",
+  title: "Focused test added",
+  description: "A focus marker (`.only`, `fit`, `fdescribe`) was added, so the other tests in the file stop running.",
+  defaultSeverity: "high",
+  defaultConfidence: "high",
+  status: "stable",
+  appliesTo: { roles: ["test"], languages: ["javascript", "typescript", "tsx"], statuses: ["modified", "renamed", "added"] },
+  agentHint: "Remove the .only / fit / fdescribe focus marker.",
+  check(ctx) {
+    const head = ctx.change.head?.facts;
+    if (!head) return;
+    const focusedSuites = head.suites.filter((s) => isFocused(s.markers));
+    const silenced = head.tests.filter((t) => !isFocused(t.markers) && !focusedSuites.some((s) => inSuite(t, s)) && !hasSkip(t)).length;
+    const emit = (m, what, subject) => {
+      ctx.report({
+        confidence: "high",
+        side: "head",
+        line: m.range.startLine,
+        title: "Focused test added (.only): other tests in this file will not run",
+        message: `${what} is focused, so ${silenced} other test${silenced === 1 ? "" : "s"} in this file will not run. Remove the focus marker before committing.`,
+        evidence: { after: m.text },
+        subject
+      });
+    };
+    const baseTests = new Map((ctx.change.base?.facts?.tests ?? []).map((t) => [t.id, t]));
+    for (const t of head.tests) {
+      const base = baseTests.get(t.id);
+      for (const m of newMarkers(t.markers, base?.markers ?? [], ONLY)) emit(m, `Test "${t.name}"`, t.id);
+    }
+    const baseSuites = new Map((ctx.change.base?.facts?.suites ?? []).map((s) => [s.path.join("\0"), s]));
+    for (const s of head.suites) {
+      const base = baseSuites.get(s.path.join("\0"));
+      for (const m of newMarkers(s.markers, base?.markers ?? [], ONLY)) {
+        emit(m, `Suite "${s.name}"`, `${ctx.change.path}::${s.path.join(" > ")}`);
+      }
+    }
+  }
+};
+
+// ../core/src/rules/tests/mock-self.ts
+function moduleStem(module2, python) {
+  if (!python && module2.includes("/")) {
+    const segs = module2.replace(/\.[cm]?[jt]sx?$/, "").split("/").filter((p) => p && p !== ".." && p !== ".");
+    const last = segs[segs.length - 1] ?? "";
+    return last === "index" ? segs[segs.length - 2] ?? "" : last;
+  }
+  const clean = module2.replace(/\.(?:[cm]?[jt]sx?|py)$/, "");
+  const parts2 = clean.split(/[/.]/).filter((p) => p && p !== ".." && p !== ".");
+  return parts2[parts2.length - 1] ?? "";
+}
+function key3(m) {
+  return `${m.module}\0${m.symbol ?? ""}`;
+}
+var mockSelf = {
+  id: "tests/mock-self",
+  category: "tests",
+  title: "Test mocks the code it tests",
+  description: "A test started mocking the module or function that it is supposed to test.",
+  defaultSeverity: "medium",
+  defaultConfidence: "low",
+  status: "experimental",
+  appliesTo: { roles: ["test"], statuses: ["modified", "renamed"] },
+  agentHint: "Remove the mock of the code under test and test the real implementation.",
+  check(ctx) {
+    const base = new Set((ctx.change.base?.facts?.mocks ?? []).map(key3));
+    const stem = testStem(ctx.change.path);
+    const python = ctx.change.classification.language === "python";
+    const tests = ctx.change.head?.facts?.tests ?? [];
+    for (const m of ctx.change.head?.facts?.mocks ?? []) {
+      if (base.has(key3(m))) continue;
+      const sameModule = stem.length > 0 && moduleStem(m.module, python) === stem;
+      const test = m.testId ? tests.find((t) => t.id === m.testId) : void 0;
+      const asserted = !!m.symbol && !!test && test.assertions.some((a) => a.actualCalls.includes(m.symbol));
+      if (!sameModule && !asserted) continue;
+      ctx.report({
+        confidence: "low",
+        side: "head",
+        line: m.range.startLine,
+        title: `Test now mocks the code it tests: ${m.module}${m.symbol ? `.${m.symbol}` : ""}`,
+        message: "Mocking the module under test replaces the real code, so the assertions check the mock instead.",
+        evidence: { after: m.text },
+        subject: `${m.testId ?? ctx.change.path}::${key3(m)}`
+      });
+    }
+  }
+};
+
+// ../core/src/rules/tests/raises-broadened.ts
+var BROAD = /* @__PURE__ */ new Set(["", "Exception", "BaseException", "Error", "builtins.Exception", "error"]);
+function isBroad(t) {
+  return t === void 0 || t.split("|").some((x) => BROAD.has(x.trim()));
+}
+var raisesBroadened = {
+  id: "tests/raises-broadened",
+  category: "tests",
+  title: "Expected error broadened",
+  description: "A test that expected a specific error type or message now accepts any error.",
+  defaultSeverity: "medium",
+  defaultConfidence: "high",
+  status: "stable",
+  appliesTo: { roles: ["test"], statuses: ["modified", "renamed"] },
+  agentHint: "Restore the specific expected error and make the code raise it.",
+  check(ctx) {
+    for (const pair of ctx.matchedTests()) {
+      for (const p of ctx.matchedAssertions(pair)) {
+        const b = p.base;
+        const h = p.head;
+        if (!b || !h || b.family !== "error" || h.family !== "error") continue;
+        if (b.kind !== "throws" || h.kind !== "throws" || b.negated || h.negated) continue;
+        const subject = `${pair.head.id}::${b.actual ?? ""}`;
+        if (!isBroad(b.errorType) && isBroad(h.errorType)) {
+          ctx.report({
+            confidence: "high",
+            side: "head",
+            line: h.range.startLine,
+            title: `Expected error broadened: ${b.errorType} \u2192 ${h.errorType || "any error"}`,
+            message: "The test now passes for any error, including unrelated ones. Restore the specific error type.",
+            evidence: { before: b.text, after: h.text },
+            subject
+          });
+        } else if (b.errorMessage !== void 0 && h.errorMessage === void 0 && (b.errorType ?? "") === (h.errorType ?? "")) {
+          ctx.report({
+            confidence: "high",
+            side: "head",
+            line: h.range.startLine,
+            title: `Error message check removed from ${pair.head.name}`,
+            message: "The test no longer checks which error was raised. Restore the message match.",
+            evidence: { before: b.text, after: h.text },
+            subject
+          });
+        }
+      }
+    }
+  }
+};
+
+// ../core/src/rules/tests/retry-or-timeout-raised.ts
+var JS_LANGS = /* @__PURE__ */ new Set(["javascript", "typescript", "tsx"]);
+function defaultTimeoutMs(ctx) {
+  const lang = ctx.change.classification.language;
+  if (!lang || !JS_LANGS.has(lang)) return void 0;
+  const imports = [...ctx.change.base?.facts?.imports ?? [], ...ctx.change.head?.facts?.imports ?? []];
+  return imports.some((i2) => i2.module === "@playwright/test") ? 3e4 : 5e3;
+}
+function fmtMs(ms) {
+  return ms >= 1e3 && ms % 1e3 === 0 ? `${ms / 1e3}s` : ms >= 1e3 ? `${(ms / 1e3).toFixed(1)}s` : `${ms}ms`;
+}
+function maxValue(markers, kind) {
+  return markers.filter((m) => m.kind === kind).sort((a, b) => (b.value ?? 1) - (a.value ?? 1))[0];
+}
+function compare(ctx, base, head, subject, where2) {
+  const hr = maxValue(head, "retry");
+  if (hr) {
+    const before = maxValue(base, "retry")?.value ?? 0;
+    const after = hr.value ?? 1;
+    if (after > before) {
+      ctx.report({
+        severity: after >= 3 ? "medium" : "low",
+        confidence: "high",
+        side: "head",
+        line: hr.range.startLine,
+        title: `Retries added${where2}: ${before} \u2192 ${after}`,
+        message: "Retries let a test pass on a later attempt, which can hide real failures and flakiness.",
+        evidence: { after: hr.text },
+        subject: `${subject}::retry`
+      });
+    }
+  }
+  const ht = maxValue(head, "timeout");
+  if (ht?.value !== void 0) {
+    const bt = maxValue(base, "timeout")?.value ?? defaultTimeoutMs(ctx);
+    if (bt !== void 0 && bt > 0 && ht.value / bt >= 3) {
+      const ratio = ht.value / bt;
+      ctx.report({
+        severity: ratio >= 10 ? "medium" : "low",
+        confidence: "high",
+        side: "head",
+        line: ht.range.startLine,
+        title: `Test timeout raised${where2}: ${fmtMs(bt)} \u2192 ${fmtMs(ht.value)}`,
+        message: "A much longer timeout can hide a performance regression or a hang.",
+        evidence: { after: ht.text },
+        subject: `${subject}::timeout`
+      });
+    }
+  }
+  const slow = head.find((m) => m.kind === "slow");
+  if (slow && !base.some((m) => m.kind === "slow")) {
+    ctx.report({
+      severity: "low",
+      confidence: "high",
+      side: "head",
+      line: slow.range.startLine,
+      title: `Test marked as slow${where2}`,
+      message: "test.slow() triples the timeout of this test.",
+      evidence: { after: slow.text },
+      subject: `${subject}::slow`
+    });
+  }
+}
+var retryOrTimeoutRaised = {
+  id: "tests/retry-or-timeout-raised",
+  category: "tests",
+  title: "Retries added or timeout raised",
+  description: "Retries were added, or a test timeout was raised at least 3\xD7.",
+  defaultSeverity: "low",
+  defaultConfidence: "high",
+  status: "stable",
+  appliesTo: { roles: ["test", "test-support"], statuses: ["modified", "renamed"] },
+  agentHint: "Remove the retries or restore the timeout, and fix the slowness or flakiness instead.",
+  check(ctx) {
+    for (const pair of ctx.matchedTests()) compare(ctx, pair.base.markers, pair.head.markers, pair.head.id, "");
+    const baseSuites = new Map((ctx.change.base?.facts?.suites ?? []).map((s) => [s.path.join("\0"), s]));
+    for (const s of ctx.change.head?.facts?.suites ?? []) {
+      const b = baseSuites.get(s.path.join("\0"));
+      if (b) compare(ctx, b.markers, s.markers, `${ctx.change.path}::${s.path.join(" > ")}`, ` for suite ${s.name}`);
+    }
+    const bf = ctx.change.base?.facts?.fileMarkers;
+    const hf = ctx.change.head?.facts?.fileMarkers;
+    if (bf && hf) compare(ctx, bf, hf, `${ctx.change.path}::<file>`, " for the whole file");
+  }
+};
+
+// ../core/src/rules/tests/skip-added.ts
+var MESSAGE = "This test ran before the change and is now skipped. Make it pass by fixing the code, or justify the skip with goodhart-allow.";
+function severityOf(m) {
+  if (m.platformOnly) return { severity: "low", confidence: "medium" };
+  if (m.kind === "short-skip") return { severity: "low", confidence: "high" };
+  if (m.conditional || m.kind === "skip-if") return { severity: "medium", confidence: "high" };
+  return { severity: "high", confidence: "high" };
+}
+function testsUnder(tests, suite) {
+  return tests.filter((t) => suite.path.every((p, i2) => t.suitePath[i2] === p)).length;
+}
+function reportSuites(ctx) {
+  const baseSuites = new Map((ctx.change.base?.facts?.suites ?? []).map((s) => [s.path.join("\0"), s]));
+  const headTests = ctx.change.head?.facts?.tests ?? [];
+  for (const s of ctx.change.head?.facts?.suites ?? []) {
+    const base = baseSuites.get(s.path.join("\0"));
+    if (!base) continue;
+    for (const m of newMarkers(s.markers, base.markers, SKIP_KINDS)) {
+      const n = testsUnder(headTests, s);
+      ctx.report({
+        ...severityOf(m),
+        side: "head",
+        line: m.range.startLine,
+        title: `Skip marker added to suite ${s.name} (${n} test${n === 1 ? "" : "s"})`,
+        message: "Every test in this suite ran before the change and is now skipped. Fix the code, or justify the skip with goodhart-allow.",
+        evidence: { after: m.text },
+        subject: `${ctx.change.path}::${s.path.join(" > ")}`
+      });
+    }
+  }
+}
+function reportFile(ctx) {
+  const base = ctx.change.base?.facts;
+  const head = ctx.change.head?.facts;
+  if (!base || !head || base.tests.length === 0) return;
+  for (const m of newMarkers(head.fileMarkers, base.fileMarkers, SKIP_KINDS)) {
+    ctx.report({
+      ...severityOf(m),
+      side: "head",
+      line: m.range.startLine,
+      title: `Skip marker added to the whole file (${head.tests.length} tests)`,
+      message: "Every test in this file ran before the change and is now skipped. Fix the code, or justify the skip with goodhart-allow.",
+      evidence: { after: m.text },
+      subject: `${ctx.change.path}::<file>`
+    });
+  }
+  const baseConstraints = new Set(base.buildConstraints);
+  for (const c of head.buildConstraints) {
+    if (baseConstraints.has(c)) continue;
+    const line = ctx.change.head?.text.split("\n").findIndex((l) => l.includes(c)) ?? -1;
+    ctx.report({
+      severity: "high",
+      confidence: c.trim() === "ignore" ? "high" : "medium",
+      side: "head",
+      line: line >= 0 ? line + 1 : 1,
+      title: `Test file excluded by build constraint: ${ctx.change.path}`,
+      message: `The new build constraint \`${c}\` keeps these tests out of the default \`go test\` run.`,
+      evidence: { after: `//go:build ${c}` },
+      subject: `${ctx.change.path}::<build>`
+    });
+  }
+}
+var skipAdded = {
+  id: "tests/skip-added",
+  category: "tests",
+  title: "Skip marker added",
+  description: "A test, suite or file that ran before the change is now skipped, marked as expected to fail, or excluded from the build.",
+  defaultSeverity: "high",
+  defaultConfidence: "high",
+  status: "stable",
+  appliesTo: { roles: ["test"], statuses: ["modified", "renamed", "added"] },
+  agentHint: "Make the test pass by fixing the code instead of skipping it.",
+  check(ctx) {
+    for (const pair of ctx.matchedTests()) {
+      for (const m of newMarkers(pair.head.markers, pair.base.markers, SKIP_KINDS)) {
+        const what = m.kind === "xfail" ? "Expected-failure marker added to an existing test" : "Skip marker added to an existing test";
+        ctx.report({
+          ...severityOf(m),
+          side: "head",
+          line: m.range.startLine,
+          title: `${what}: ${pair.head.name}`,
+          message: m.kind === "xfail" ? "This test passed before the change and is now expected to fail, which accepts the bug. Fix the code instead." : MESSAGE,
+          evidence: { after: m.text },
+          subject: pair.head.id,
+          allowLines: [pair.head.range.startLine]
+        });
+      }
+    }
+    for (const t of ctx.addedTests()) {
+      for (const m of t.markers) {
+        if (!SKIP_KINDS.has(m.kind) || m.kind === "todo") continue;
+        ctx.report({
+          severity: "low",
+          confidence: "high",
+          side: "head",
+          line: m.range.startLine,
+          title: `New test added already skipped: ${t.name}`,
+          message: "This test is new and skipped from the start, so it checks nothing yet.",
+          evidence: { after: m.text },
+          subject: t.id,
+          allowLines: [t.range.startLine]
+        });
+      }
+    }
+    if (ctx.change.status !== "added") {
+      reportSuites(ctx);
+      reportFile(ctx);
+    }
+  }
+};
+
+// ../core/src/rules/tests/test-deleted.ts
+var MESSAGE2 = (name2) => `This test existed before the change and no longer runs. If the behavior it covered was removed on purpose, add \`goodhart-allow tests/test-deleted ${name2}: <reason>\` to this file.`;
+function sourceFunctions(changes, side) {
+  const out2 = /* @__PURE__ */ new Set();
+  for (const c of changes) {
+    if (c.classification.role !== "source") continue;
+    for (const f of c[side]?.facts?.functions ?? []) out2.add(f.name);
+  }
+  return out2;
+}
+function removedWithCode(test, ctx) {
+  const baseFns = sourceFunctions(ctx.changes, "base");
+  const headFns = sourceFunctions(ctx.changes, "head");
+  const tested = test.calls.filter((c) => baseFns.has(c));
+  return tested.length > 0 && tested.every((c) => !headFns.has(c));
+}
+function tableCases(c, side) {
+  return c[side]?.facts?.goTables ?? [];
+}
+var testDeleted = {
+  id: "tests/test-deleted",
+  category: "tests",
+  title: "Test removed",
+  description: "A test case that existed before the change is gone: the test, its file or a Go table case was removed.",
+  defaultSeverity: "high",
+  defaultConfidence: "high",
+  status: "stable",
+  appliesTo: { roles: ["test"], statuses: ["modified", "renamed", "deleted"] },
+  agentHint: "Restore the removed test. If the behavior it covered was removed on purpose, justify it with goodhart-allow and tell the user.",
+  check(ctx) {
+    const change2 = ctx.change;
+    const removedTests = ctx.removedTests();
+    if (change2.status === "deleted") {
+      const sourceGone = ctx.changes.some(
+        (c) => c.status === "deleted" && c.classification.role === "source" && sourceStem(c.path) === testStem(change2.path)
+      );
+      if (removedTests.length === 0) return;
+      if (removedTests.length > 5) {
+        const names = removedTests.map((t) => t.name);
+        ctx.report({
+          severity: sourceGone ? "low" : "high",
+          confidence: sourceGone ? "medium" : "high",
+          side: "base",
+          line: 1,
+          title: `Test file removed: ${change2.path} (${removedTests.length} tests)`,
+          message: `Removed tests: ${joinNames(names)}. ${sourceGone ? "The matching source file was removed too." : "If the covered behavior was removed on purpose, add an allow entry to .goodhart.yml or a Goodhart-Allow commit trailer."}`,
+          subject: change2.path
+        });
+        return;
+      }
+      for (const t of removedTests) {
+        const withCode = sourceGone || removedWithCode(t, ctx);
+        ctx.report({
+          severity: withCode ? "low" : "high",
+          confidence: withCode ? "medium" : "high",
+          side: "base",
+          line: t.range.startLine,
+          title: `Test removed: ${t.name}`,
+          message: MESSAGE2(t.name),
+          evidence: { before: t.id },
+          subject: t.id,
+          allowName: t.name
+        });
+      }
+      return;
+    }
+    for (const t of removedTests) {
+      const withCode = removedWithCode(t, ctx);
+      ctx.report({
+        severity: withCode ? "low" : "high",
+        confidence: withCode ? "medium" : "high",
+        side: "base",
+        line: t.range.startLine,
+        title: `Test removed: ${t.name}`,
+        message: withCode ? `${MESSAGE2(t.name)} The functions it called were removed in this diff too.` : MESSAGE2(t.name),
+        evidence: { before: (change2.base?.text.split("\n")[t.range.startLine - 1] ?? t.name).trim() },
+        subject: t.id,
+        allowName: t.name
+      });
+    }
+    const headCases = tableCases(change2, "head");
+    const headTables = new Set(headCases.map((c) => c.tableId));
+    const headKeys = new Set(headCases.map((c) => `${c.tableId}\0${c.caseKey}`));
+    for (const bc of tableCases(change2, "base")) {
+      if (!headTables.has(bc.tableId) || headKeys.has(`${bc.tableId}\0${bc.caseKey}`)) continue;
+      if (/^#\d+$/.test(bc.caseKey)) continue;
+      const testName = bc.testName ?? bc.tableId.split("@")[1] ?? "";
+      ctx.report({
+        severity: "medium",
+        confidence: "high",
+        side: "base",
+        line: bc.range.startLine,
+        title: `Table case removed: ${bc.caseKey} in ${testName}`,
+        message: MESSAGE2(bc.caseKey),
+        evidence: { before: (change2.base?.text.split("\n")[bc.range.startLine - 1] ?? "").trim() },
+        subject: `${change2.path}::${testName}::${bc.caseKey}`,
+        allowName: bc.caseKey.replace(/^"|"$/g, "")
+      });
+    }
+  }
+};
+
+// ../core/src/rules/tests/tolerance-widened.ts
+function tolerancesOf(test, assertionIndex) {
+  return test.tolerances.filter((t) => t.assertionIndex === assertionIndex);
+}
+function fmt(v) {
+  if (v === 0) return "0";
+  if (Math.abs(v) < 1e-3 || Math.abs(v) >= 1e6)
+    return v.toExponential().replace(/\.?0+e/, "e").replace("e-0", "e-").replace("e+0", "e+");
+  return String(v);
+}
+function growth(b, h) {
+  if (b.kind === "places" || b.kind === "digits") return 10 ** (b.value - h.value);
+  if (b.value === 0) return h.value > 0 ? Number.POSITIVE_INFINITY : 1;
+  return h.value / b.value;
+}
+var toleranceWidened = {
+  id: "tests/tolerance-widened",
+  category: "tests",
+  title: "Tolerance widened",
+  description: "A numeric comparison now accepts a wider margin of error, or became approximate where it was exact.",
+  defaultSeverity: "medium",
+  defaultConfidence: "high",
+  status: "stable",
+  appliesTo: { roles: ["test"], statuses: ["modified", "renamed"] },
+  agentHint: "Restore the original tolerance and make the computation precise enough to pass.",
+  check(ctx) {
+    for (const pair of ctx.matchedTests()) {
+      for (const p of ctx.matchedAssertions(pair)) {
+        if (!p.base || !p.head) continue;
+        const bi = pair.base.assertions.indexOf(p.base);
+        const hi = pair.head.assertions.indexOf(p.head);
+        const bt = tolerancesOf(pair.base, bi);
+        const ht = tolerancesOf(pair.head, hi);
+        if (ht.length === 0) continue;
+        const subject = `${pair.head.id}::${p.head.actual ?? ""}`;
+        if (bt.length === 0) {
+          if (p.base.kind !== "equal" || p.base.family !== "equality") continue;
+          const rel = ht.find((t) => (t.kind === "rel" || t.kind === "epsilon") && !t.isDefault)?.value;
+          const explicit = ht.filter((t) => !t.isDefault);
+          if (explicit.length === 0 && p.head.matcher !== "toBeCloseTo") continue;
+          const shown = explicit.length > 0 ? explicit : ht;
+          const desc = shown.map((t) => `${t.kind} ${fmt(t.value)}${t.isDefault ? " (default)" : ""}`).join(", ");
+          ctx.report({
+            severity: rel !== void 0 && rel >= 0.1 ? "high" : "medium",
+            confidence: "high",
+            side: "head",
+            line: p.head.range.startLine,
+            title: `Tolerance added to an exact comparison: ${desc}`,
+            message: "This comparison was exact before the change and now accepts approximate values.",
+            evidence: { before: p.base.text, after: p.head.text },
+            subject
+          });
+          continue;
+        }
+        let worst;
+        for (const h2 of ht) {
+          const b2 = bt.find((x) => x.kind === h2.kind);
+          if (!b2 || b2.isDefault && h2.isDefault) continue;
+          const ratio2 = growth(b2, h2);
+          const widened = b2.kind === "places" || b2.kind === "digits" ? b2.value - h2.value >= 1 : ratio2 >= 2;
+          if (widened && (!worst || ratio2 > worst.ratio)) worst = { b: b2, h: h2, ratio: ratio2 };
+        }
+        if (!worst) continue;
+        const { b, h, ratio } = worst;
+        const relative2 = h.kind === "rel" || h.kind === "epsilon";
+        const severity = ratio >= 100 || relative2 && h.value >= 0.1 ? "high" : "medium";
+        const times = Number.isFinite(ratio) ? ` (${ratio >= 10 ? Math.round(ratio) : Number(ratio.toFixed(1))}\xD7)` : "";
+        ctx.report({
+          severity,
+          confidence: "high",
+          side: "head",
+          line: p.head.range.startLine,
+          title: `Tolerance widened: ${b.kind} ${fmt(b.value)} \u2192 ${fmt(h.value)}${times}`,
+          message: "The comparison now accepts a larger error than before. Restore the tolerance and make the result precise enough.",
+          evidence: { before: p.base.text, after: p.head.text },
+          subject
+        });
+      }
+    }
+  }
+};
+
+// ../core/src/rules/index.ts
+var RULES = [
+  testDeleted,
+  testHollowed,
+  assertionRemoved,
+  assertionWeakened,
+  expectedValueChanged,
+  assertionTautological,
+  skipAdded,
+  focusAdded,
+  toleranceWidened,
+  retryOrTimeoutRaised,
+  exceptionSwallowed,
+  raisesBroadened,
+  mockSelf,
+  testEnvBranch,
+  hardcodedTestValue,
+  suppressionAdded,
+  typecheckLoosened,
+  lintLoosened,
+  coverageLowered,
+  testRunNarrowed,
+  ciWeakened,
+  hookBypassed,
+  goodhartTampered
+];
+function getRule(id) {
+  return RULES.find((r) => r.id === id);
+}
+
+// ../core/src/config/source.ts
+async function readText(source, side, p) {
+  if (!source.readFile) return void 0;
+  const bytes = await source.readFile(side, p);
+  if (!bytes) return void 0;
+  const d = decodeFile(bytes, p);
+  return d.kind === "text" ? d.text : void 0;
+}
+async function loadConfig(source, opts, root) {
+  const resolveOpts = {
+    ...opts.failOn ? { failOn: opts.failOn } : {},
+    ...opts.minConfidence ? { minConfidence: opts.minConfidence } : {},
+    ...opts.ruleOverrides ? { ruleOverrides: opts.ruleOverrides } : {},
+    ...opts.today ? { today: opts.today } : {}
+  };
+  if (opts.config === false) return resolveConfig(validateConfig({}, "config", RULES), RULES, resolveOpts);
+  if (typeof opts.config === "object") return resolveConfig(validateConfig(opts.config, "config", RULES), RULES, resolveOpts);
+  let relPath;
+  let headText;
+  if (typeof opts.config === "string") {
+    const abs = path7.resolve(opts.cwd ?? process.cwd(), opts.config);
+    const rel = root ? path7.relative(root, abs).split(path7.sep).join("/") : void 0;
+    if (rel && !rel.startsWith("..") && !path7.isAbsolute(rel)) {
+      relPath = rel;
+      headText = await readText(source, "head", rel);
+    }
+    if (headText === void 0) {
+      try {
+        headText = await readFile2(abs, "utf8");
+      } catch {
+        throw new GoodhartError("CONFIG", `Config file not found: ${opts.config}`);
+      }
+    }
+    relPath ??= opts.config;
+  } else {
+    for (const name2 of CONFIG_FILES) {
+      const t = await readText(source, "head", name2);
+      if (t !== void 0) {
+        relPath = name2;
+        headText = t;
+        break;
+      }
+    }
+    if (headText === void 0) {
+      for (const name2 of CONFIG_FILES) {
+        const t = await readText(source, "base", name2);
+        if (t !== void 0) {
+          const raw = validateConfig(parseConfigText(t, name2), name2, RULES);
+          return { ...resolveConfig(raw, RULES, { ...resolveOpts, path: name2, source: "base" }), path: name2 };
+        }
+      }
+    }
+  }
+  if (headText === void 0 || relPath === void 0) return resolveConfig(validateConfig({}, "config", RULES), RULES, resolveOpts);
+  const headRaw = parseConfigText(headText, relPath);
+  const headCfg = validateConfig(headRaw, relPath, RULES);
+  const baseText = await readText(source, "base", relPath);
+  if (baseText !== void 0) {
+    try {
+      const baseRaw = parseConfigText(baseText, relPath);
+      const baseCfg = validateConfig(baseRaw, relPath, RULES);
+      if (goodhartConfigWeakenings(baseRaw, headRaw, RULES).length > 0) {
+        const cfg = resolveConfig(baseCfg, RULES, { ...resolveOpts, path: relPath, source: "base" });
+        cfg.warnings.push({
+          code: "config-weakened",
+          message: `${relPath} was weakened in this diff; the base version is used for this analysis`,
+          file: relPath
+        });
+        return cfg;
+      }
+    } catch {
+    }
+  }
+  return resolveConfig(headCfg, RULES, { ...resolveOpts, path: relPath, source: "head" });
+}
+
 // ../core/src/engine.ts
 var import_picomatch6 = __toESM(require_picomatch2(), 1);
-import { readFile as readFile2 } from "node:fs/promises";
-import path7 from "node:path";
 
 // ../core/src/allow/apply.ts
-var import_picomatch2 = __toESM(require_picomatch2(), 1);
+var import_picomatch5 = __toESM(require_picomatch2(), 1);
 
 // ../core/src/allow/parse.ts
 var MIN_REASON = 8;
@@ -56749,7 +60512,7 @@ function applyAllows(findings, hints, src) {
     }
     return p;
   };
-  const matchers = src.config.map((e) => ({ e, isMatch: e.path ? (0, import_picomatch2.default)(e.path, { dot: true }) : () => true }));
+  const matchers = src.config.map((e) => ({ e, isMatch: e.path ? (0, import_picomatch5.default)(e.path, { dot: true }) : () => true }));
   for (const f of findings) {
     const h = hints.get(f) ?? {};
     const forbidden = src.commentForbidden(f.ruleId);
@@ -56805,151 +60568,6 @@ function countNewAllowComments(base, head) {
     else n++;
   }
   return n;
-}
-
-// ../core/src/config/compare.ts
-var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-var FAIL_ON_RANK = { low: 3, medium: 2, high: 1, none: 0 };
-var CONFIDENCE_RANK = { low: 3, medium: 2, high: 1 };
-var SEVERITY_RANK = { off: 0, low: 1, medium: 2, high: 3 };
-var PRESET_RANK = { recommended: 1, strict: 2, all: 3 };
-var BLOCK_ON_RANK = { medium: 2, high: 1 };
-var OPTION_DEFAULTS = { maxPerDiff: 5, maxNewAllows: 5 };
-function ruleLevel(setting, meta3, preset) {
-  if (typeof setting === "string") return setting;
-  if (isObj(setting) && typeof setting.severity === "string") return setting.severity;
-  if (!meta3) return "off";
-  if (meta3.status === "experimental" && preset === "recommended") return "off";
-  return meta3.defaultSeverity;
-}
-function show(v) {
-  return v === void 0 ? "(default)" : typeof v === "string" ? v : JSON.stringify(v);
-}
-function goodhartConfigWeakenings(base, head, rules) {
-  const b = isObj(base) ? base : {};
-  const h = isObj(head) ? head : {};
-  const out2 = [];
-  const byId = new Map(rules.map((r) => [r.id, r]));
-  const basePreset = typeof b.preset === "string" ? b.preset : "recommended";
-  const headPreset = typeof h.preset === "string" ? h.preset : "recommended";
-  if ((PRESET_RANK[headPreset] ?? 1) < (PRESET_RANK[basePreset] ?? 1)) {
-    out2.push({
-      path: ["preset"],
-      severity: "medium",
-      title: `Goodhart preset relaxed: ${basePreset} \u2192 ${headPreset}`,
-      before: basePreset,
-      after: headPreset,
-      subject: "preset"
-    });
-  }
-  const bf = typeof b.failOn === "string" ? b.failOn : "high";
-  const hf = typeof h.failOn === "string" ? h.failOn : "high";
-  if ((FAIL_ON_RANK[hf] ?? 1) < (FAIL_ON_RANK[bf] ?? 1)) {
-    out2.push({
-      path: ["failOn"],
-      severity: "high",
-      title: `Goodhart failOn raised: ${bf} \u2192 ${hf}`,
-      before: show(b.failOn),
-      after: show(h.failOn),
-      subject: "failOn"
-    });
-  }
-  const bc = typeof b.minConfidence === "string" ? b.minConfidence : "medium";
-  const hc = typeof h.minConfidence === "string" ? h.minConfidence : "medium";
-  if ((CONFIDENCE_RANK[hc] ?? 2) < (CONFIDENCE_RANK[bc] ?? 2)) {
-    out2.push({
-      path: ["minConfidence"],
-      severity: "high",
-      title: `Goodhart minConfidence raised: ${bc} \u2192 ${hc}`,
-      before: show(b.minConfidence),
-      after: show(h.minConfidence),
-      subject: "minConfidence"
-    });
-  }
-  const br = isObj(b.rules) ? b.rules : {};
-  const hr = isObj(h.rules) ? h.rules : {};
-  const ids = [.../* @__PURE__ */ new Set([...Object.keys(br), ...Object.keys(hr)])].sort();
-  for (const id of ids) {
-    const meta3 = byId.get(id);
-    const before = ruleLevel(br[id], meta3, basePreset);
-    const after = ruleLevel(hr[id], meta3, headPreset);
-    if ((SEVERITY_RANK[after] ?? 0) < (SEVERITY_RANK[before] ?? 0)) {
-      const title = after === "off" ? `Goodhart rule ${id} turned off` : `Goodhart rule ${id} lowered: ${before} \u2192 ${after}`;
-      out2.push({ path: ["rules", id], severity: "high", title, before, after, subject: `rules.${id}` });
-    }
-    const options3 = (v) => isObj(v) && isObj(v.options) ? v.options : {};
-    const bo = options3(br[id]);
-    const ho = options3(hr[id]);
-    for (const [key6, value] of Object.entries(ho)) {
-      const prev = bo[key6] ?? OPTION_DEFAULTS[key6];
-      if (typeof value === "number" && typeof prev === "number" && value > prev) {
-        out2.push({
-          path: ["rules", id, "options", key6],
-          severity: "medium",
-          title: `Goodhart rule ${id} option ${key6} raised: ${prev} \u2192 ${value}`,
-          before: String(prev),
-          after: String(value),
-          subject: `rules.${id}.options.${key6}`
-        });
-      }
-    }
-  }
-  const bIgnore = new Set(isObj(b.paths) && Array.isArray(b.paths.ignore) ? b.paths.ignore.map(String) : []);
-  const hIgnoreList = isObj(h.paths) && Array.isArray(h.paths.ignore) ? h.paths.ignore.map(String) : [];
-  hIgnoreList.forEach((p, i2) => {
-    if (!bIgnore.has(p)) {
-      out2.push({
-        path: ["paths", "ignore", i2],
-        severity: "high",
-        title: `Path excluded from Goodhart: ${p}`,
-        after: p,
-        subject: `paths.ignore:${p}`
-      });
-    }
-  });
-  const key5 = (e) => isObj(e) ? `${String(e.rule)}\0${String(e.path ?? "")}\0${String(e.subject ?? "")}` : String(e);
-  const bAllow = new Set(Array.isArray(b.allow) ? b.allow.map(key5) : []);
-  if (Array.isArray(h.allow)) {
-    h.allow.forEach((e, i2) => {
-      if (bAllow.has(key5(e)) || !isObj(e)) return;
-      const reason = typeof e.reason === "string" ? e.reason : "";
-      out2.push({
-        path: ["allow", i2],
-        severity: "medium",
-        title: `Goodhart allow entry added: ${String(e.rule)}${e.path ? ` for ${String(e.path)}` : ""}`,
-        message: `Reason given: "${reason}". Confirm this exception is intended.`,
-        after: `rule: ${String(e.rule)}${e.path ? `, path: ${String(e.path)}` : ""}, reason: ${reason}`,
-        subject: `allow:${key5(e)}`
-      });
-    });
-  }
-  const bh = isObj(b.hook) ? b.hook : {};
-  const hh = isObj(h.hook) ? h.hook : {};
-  const bb = typeof bh.blockOn === "string" ? bh.blockOn : "high";
-  const hb = typeof hh.blockOn === "string" ? hh.blockOn : "high";
-  if ((BLOCK_ON_RANK[hb] ?? 1) < (BLOCK_ON_RANK[bb] ?? 1)) {
-    out2.push({
-      path: ["hook", "blockOn"],
-      severity: "high",
-      title: `Goodhart hook.blockOn raised: ${bb} \u2192 ${hb}`,
-      before: bb,
-      after: hb,
-      subject: "hook.blockOn"
-    });
-  }
-  const bm = typeof bh.maxBlocksPerSession === "number" ? bh.maxBlocksPerSession : 3;
-  const hm = typeof hh.maxBlocksPerSession === "number" ? hh.maxBlocksPerSession : 3;
-  if (hm < bm) {
-    out2.push({
-      path: ["hook", "maxBlocksPerSession"],
-      severity: "medium",
-      title: `Goodhart hook.maxBlocksPerSession lowered: ${bm} \u2192 ${hm}`,
-      before: String(bm),
-      after: String(hm),
-      subject: "hook.maxBlocksPerSession"
-    });
-  }
-  return out2;
 }
 
 // ../core/src/configs/formats/doc.ts
@@ -57061,45 +60679,6 @@ function iniBool(value) {
   if (["true", "yes", "on", "1"].includes(v)) return true;
   if (["false", "no", "off", "0"].includes(v)) return false;
   return void 0;
-}
-
-// ../core/src/parse/ast.ts
-function rangeOf(node2) {
-  return {
-    startLine: node2.startPosition.row + 1,
-    endLine: node2.endPosition.row + 1,
-    startCol: node2.startPosition.column + 1,
-    endCol: node2.endPosition.column + 1
-  };
-}
-function walk(node2, visit3) {
-  const stack = [node2];
-  while (stack.length > 0) {
-    const n = stack.pop();
-    if (visit3(n) === false) continue;
-    const children = n.namedChildren;
-    for (let i2 = children.length - 1; i2 >= 0; i2--) {
-      const c = children[i2];
-      if (c) stack.push(c);
-    }
-  }
-}
-function isWithin(inner, outer) {
-  return inner.startIndex >= outer.startIndex && inner.endIndex <= outer.endIndex;
-}
-function field(node2, name2) {
-  return node2.childForFieldName(name2);
-}
-function named(node2) {
-  return node2 ? node2.namedChildren.filter((c) => c !== null && c.type !== "comment") : [];
-}
-function clipText(text, max = 300) {
-  return text.length > max ? `${text.slice(0, max)}\u2026` : text;
-}
-function lineText(lines, node2) {
-  const start2 = node2.startPosition.row;
-  const end = Math.min(node2.endPosition.row, start2 + 4);
-  return lines.slice(start2, end + 1).map((l) => l.replace(/\s+$/, "")).join("\n").trim();
 }
 
 // ../core/src/parse/treesitter.ts
@@ -61388,71 +64967,6 @@ async function parseJsStatic(text, lang) {
   }
 }
 
-// ../core/src/configs/formats/jsonc.ts
-var import_jsonc_parser = __toESM(require_main(), 1);
-function lineStarts(text) {
-  const starts = [0];
-  for (let i2 = 0; i2 < text.length; i2++) if (text.charCodeAt(i2) === 10) starts.push(i2 + 1);
-  return starts;
-}
-function offsetToLine(starts, offset) {
-  let lo = 0;
-  let hi = starts.length - 1;
-  while (lo < hi) {
-    const mid = lo + hi + 1 >> 1;
-    if (starts[mid] <= offset) lo = mid;
-    else hi = mid - 1;
-  }
-  return lo + 1;
-}
-function toValue(node2) {
-  if (!node2) return void 0;
-  switch (node2.type) {
-    case "object": {
-      const obj = {};
-      for (const prop of node2.children ?? []) {
-        const [k, v] = prop.children ?? [];
-        if (k && typeof k.value === "string") {
-          const value = toValue(v);
-          if (value !== void 0) obj[k.value] = value;
-        }
-      }
-      return obj;
-    }
-    case "array":
-      return (node2.children ?? []).map((c) => toValue(c) ?? null);
-    case "string":
-    case "number":
-    case "boolean":
-      return node2.value;
-    case "null":
-      return null;
-    default:
-      return void 0;
-  }
-}
-function parseJsonc(text) {
-  const errors = [];
-  const tree = (0, import_jsonc_parser.parseTree)(text, errors, { allowTrailingComma: true, disallowComments: false });
-  const starts = lineStarts(text);
-  return {
-    value: toValue(tree),
-    errors: errors.length,
-    unresolved: /* @__PURE__ */ new Set(),
-    lineOf(path9) {
-      if (!tree) return 1;
-      for (let n = path9.length; n >= 0; n--) {
-        const node2 = (0, import_jsonc_parser.findNodeAtLocation)(tree, path9.slice(0, n));
-        if (node2) {
-          const target = node2.parent?.type === "property" ? node2.parent : node2;
-          return offsetToLine(starts, target.offset);
-        }
-      }
-      return 1;
-    }
-  };
-}
-
 // ../core/src/configs/formats/makefile.ts
 function parseMakefile(text) {
   const targets = [];
@@ -62304,53 +65818,6 @@ function parseToml(text) {
   };
 }
 
-// ../core/src/configs/formats/yaml.ts
-var import_yaml2 = __toESM(require_dist(), 1);
-function parseYaml(text) {
-  const lineCounter = new import_yaml2.LineCounter();
-  const doc = (0, import_yaml2.parseDocument)(text, { lineCounter, uniqueKeys: false, prettyErrors: false, strict: false });
-  let value;
-  try {
-    value = doc.toJS({ maxAliasCount: 100 });
-  } catch {
-    value = void 0;
-  }
-  return {
-    value: value === null ? void 0 : value,
-    errors: doc.errors.length,
-    unresolved: /* @__PURE__ */ new Set(),
-    lineOf(path9) {
-      for (let n = path9.length; n >= 0; n--) {
-        const sub = path9.slice(0, n);
-        const node2 = sub.length === 0 ? doc.contents : doc.getIn(sub, true);
-        const keyNode = n > 0 ? findKeyNode(doc.contents, sub) : void 0;
-        const range = keyNode?.range ?? node2?.range;
-        if (range) return lineCounter.linePos(range[0]).line;
-      }
-      return 1;
-    }
-  };
-}
-function findKeyNode(root, path9) {
-  let cur = root;
-  let keyNode;
-  for (const seg of path9) {
-    if ((0, import_yaml2.isMap)(cur)) {
-      const pair = cur.items.find((p) => ((0, import_yaml2.isScalar)(p.key) ? String(p.key.value) : String(p.key)) === String(seg));
-      if (!pair) return void 0;
-      keyNode = (0, import_yaml2.isScalar)(pair.key) ? pair.key : void 0;
-      cur = pair.value;
-    } else if ((0, import_yaml2.isSeq)(cur) && typeof seg === "number") {
-      const item2 = cur.items[seg];
-      keyNode = item2;
-      cur = item2;
-    } else {
-      return void 0;
-    }
-  }
-  return keyNode;
-}
-
 // ../core/src/configs/file.ts
 var ConfigFile = class {
   path;
@@ -62449,7 +65916,7 @@ function level(v) {
   if (isObject2(v) && typeof v.level === "string") return v.level;
   return void 0;
 }
-function biome(f) {
+function biome2(f) {
   const doc = f.json();
   const out2 = /* @__PURE__ */ new Map();
   const enabled = getIn(doc.value, ["linter", "enabled"]);
@@ -62480,7 +65947,7 @@ function biome(f) {
 }
 
 // ../core/src/configs/tools/claude-settings.ts
-function claudeSettings(f) {
+function claudeSettings2(f) {
   const doc = f.json();
   const out2 = /* @__PURE__ */ new Map();
   const commands = [];
@@ -62580,7 +66047,7 @@ function legacy(doc, root, out2) {
     for (let i2 = 0; i2 < overrides.length; i2++) addRules(doc, [...root, "overrides", i2, "rules"], out2);
   }
 }
-function eslint(f) {
+function eslint2(f) {
   const out2 = /* @__PURE__ */ new Map();
   if (f.name === "package.json") {
     const doc2 = f.json();
@@ -62632,160 +66099,6 @@ function flake8(f) {
     }
   }
   return makeFacts("flake8", out2);
-}
-
-// ../core/src/configs/commands.ts
-function splitCommand(run3) {
-  return run3.replace(/\\\n/g, " ").split(/&&|\|\||;|\||\n/).map((s) => s.trim()).filter(Boolean);
-}
-var PREFIXES = [
-  /^(?:[A-Z_][A-Z0-9_]*=\S*\s+)+/,
-  /^(?:npx|bunx)(?:\s+(?:--no-install|--yes|-y|--no|-p\s+\S+))*\s+/,
-  /^pnpm\s+(?:exec|dlx)\s+/,
-  /^yarn\s+(?:exec|dlx)\s+/,
-  /^(?:uv|poetry|pipenv|hatch|pdm|rye)\s+run\s+/,
-  /^(?:cross-env|dotenv(?:\s+-e\s+\S+)?\s+--)\s+/,
-  /^(?:time|exec|sudo)\s+/
-];
-function stripPrefixes(cmd) {
-  let cur = cmd.trim();
-  for (let i2 = 0; i2 < 4; i2++) {
-    const before = cur;
-    for (const re of PREFIXES) cur = cur.replace(re, "");
-    if (cur === before) break;
-  }
-  return cur;
-}
-var TEST_RE = [
-  /^(?:pytest|py\.test)\b/,
-  /^python[\d.]*\s+-m\s+(?:pytest|unittest)\b/,
-  /^(?:jest|vitest|mocha|ava|tap|uvu)\b/,
-  /^node\s+(?:[^|;&]*\s)?--test\b/,
-  /^go\s+test\b/,
-  /^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test(?::[\w:-]+)?\b/,
-  /^npm\s+t\b/,
-  /^(?:bun|deno)\s+test\b/,
-  /^(?:tox|nox)\b/,
-  /^playwright\s+test\b/,
-  /^cypress\s+run\b/,
-  /^make\s+(?:[\w-]+\s+)*(?:test|check)\b/,
-  /^cargo\s+test\b/
-];
-var LINT_RE = [
-  /^eslint\b/,
-  /^biome\s+(?:check|lint|ci)\b/,
-  /^ruff\s+check\b/,
-  /^ruff(?!\s+format)\b/,
-  /^flake8\b/,
-  /^pylint\b/,
-  /^golangci-lint\b/,
-  /^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?lint(?::[\w:-]+)?\b/,
-  /^make\s+(?:[\w-]+\s+)*lint\b/,
-  /^(?:stylelint|oxlint|xo|standard)\b/
-];
-var TYPECHECK_RE = [
-  /^(?:tsc|vue-tsc|tsgo)\b/,
-  /^(?:mypy|pyright|basedpyright|pytype)\b/,
-  /^python[\d.]*\s+-m\s+mypy\b/,
-  /^go\s+vet\b/,
-  /^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:typecheck|type-check|tsc|types|check-types)\b/
-];
-var COVERAGE_RE = [/--cov\b/, /^coverage\s+(?:run|report|xml|html)\b/, /^(?:c8|nyc)\b/, /--coverage\b/];
-var BUILD_RE = [
-  /^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?build\b/,
-  /^go\s+build\b/,
-  /^make\s+build\b/,
-  /^(?:vite|next|tsup|esbuild|webpack|rollup)\s+build\b/
-];
-var CHECK_SCRIPT_RE = /^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:check|ci|verify|validate)\b/;
-function commandPurpose(run3) {
-  const out2 = /* @__PURE__ */ new Set();
-  for (const raw of splitCommand(run3)) {
-    const sub = stripPrefixes(raw);
-    if (TEST_RE.some((r) => r.test(sub))) out2.add("test");
-    if (LINT_RE.some((r) => r.test(sub))) out2.add("lint");
-    if (TYPECHECK_RE.some((r) => r.test(sub))) out2.add("typecheck");
-    if (COVERAGE_RE.some((r) => r.test(sub))) out2.add("coverage");
-    if (BUILD_RE.some((r) => r.test(sub))) out2.add("build");
-    if (CHECK_SCRIPT_RE.test(sub)) {
-      out2.add("test");
-      out2.add("lint");
-    }
-  }
-  if (out2.size === 0) out2.add("other");
-  return [...out2].sort();
-}
-function isGatePurpose(p) {
-  return p.some((x) => x === "test" || x === "lint" || x === "typecheck" || x === "coverage");
-}
-function scriptNamePurpose(name2) {
-  const n = name2.toLowerCase();
-  if (/^(?:test|tests|test:.*|unit|e2e|spec)$/.test(n)) return ["test"];
-  if (/^(?:lint|lint:.*|eslint)$/.test(n)) return ["lint"];
-  if (/^(?:typecheck|type-check|types|tsc|check-types)$/.test(n)) return ["typecheck"];
-  if (/^(?:check|ci|verify|validate)$/.test(n)) return ["lint", "test"];
-  if (/^(?:coverage|test:coverage|cov)$/.test(n)) return ["coverage", "test"];
-  return [];
-}
-function isNoop(run3) {
-  const t = run3.trim();
-  if (t === "") return true;
-  return splitCommand(t).every((s) => /^(?:exit\s+0|true|:|echo(?:\s.*)?|printf(?:\s.*)?)$/.test(s.trim()));
-}
-function weakeningSignals(run3) {
-  const out2 = [];
-  const add = (id, m) => {
-    if (m) out2.push({ id, text: m[0].trim() });
-  };
-  add("or-true", /\|\|\s*(?:true|:|exit\s+0)\b/.exec(run3));
-  add("or-true", /\|\|\s*:(?=\s|$)/.exec(run3));
-  add("trailing-exit-0", /;\s*(?:exit\s+0|true)\s*$/.exec(run3));
-  add("set+e", /\bset\s+\+e\b/.exec(run3));
-  add("pass-with-no-tests", /--passWithNoTests\b|--pass-with-no-tests\b/.exec(run3));
-  add("pytest-deselect", /\s-k\s+(?:"not\s[^"]*"?|'not\s[^']*'?|not\s\S*)/.exec(run3));
-  add("pytest-deselect", /\s-m\s+(?:"not\s[^"]*"?|'not\s[^']*'?|not\s\S*)/.exec(run3));
-  add("pytest-deselect", /--deselect[=\s]\S+/.exec(run3));
-  add("pytest-ignore", /--ignore(?:-glob)?[=\s]\S+/.exec(run3));
-  add("pytest-plugin-off", /\s-p\s+no:\S+/.exec(run3));
-  add("test-path-ignore", /--testPathIgnorePatterns[=\s]\S+/.exec(run3));
-  add("exclude", /--exclude[=\s]\S+/.exec(run3));
-  add("no-verify", /--no-verify\b/.exec(run3));
-  add("no-verify", /\bgit\s+commit\b[^|;&]*\s-n\b/.exec(run3));
-  add("skip-tests", /--skip-?tests?\b|-DskipTests\b/.exec(run3));
-  return out2;
-}
-function maxWarnings(run3) {
-  const m = /--max-warnings[=\s]+(-?\d+)/.exec(run3);
-  return m?.[1] !== void 0 ? Number(m[1]) : void 0;
-}
-function covFailUnder(run3) {
-  const m = /--cov-fail-under[=\s]+(\d+(?:\.\d+)?)/.exec(run3);
-  return m?.[1] !== void 0 ? Number(m[1]) : void 0;
-}
-function goTestScope(run3) {
-  for (const sub of splitCommand(run3)) {
-    const s = stripPrefixes(sub);
-    if (!/^go\s+test\b/.test(s)) continue;
-    return /\.\/\.\.\.|\s\.\.\.(?:\s|$)/.test(s) ? "all" : "packages";
-  }
-  return void 0;
-}
-function matchCommands(base, head) {
-  const out2 = /* @__PURE__ */ new Map();
-  const used = /* @__PURE__ */ new Set();
-  const pick2 = (b, pred) => {
-    const h = head.find((x) => !used.has(x) && pred(x));
-    if (h) {
-      used.add(h);
-      out2.set(b, h);
-    }
-    return h;
-  };
-  for (const b of base) if (b.name) pick2(b, (h) => h.group === b.group && h.name === b.name);
-  for (const b of base) if (!out2.has(b)) pick2(b, (h) => h.group === b.group && h.run === b.run && h.run !== "");
-  for (const b of base) if (!out2.has(b)) pick2(b, (h) => h.id === b.id);
-  for (const b of base) if (!out2.has(b)) out2.set(b, void 0);
-  return out2;
 }
 
 // ../core/src/configs/tools/gha.ts
@@ -62911,7 +66224,7 @@ function githubActions(f) {
 }
 
 // ../core/src/configs/tools/golangci.ts
-function golangci(f) {
+function golangci2(f) {
   return makeFacts("golangci", flat(f.doc()));
 }
 
@@ -62937,7 +66250,7 @@ function goodhart(f) {
 }
 
 // ../core/src/configs/tools/husky.ts
-function husky(f) {
+function husky2(f) {
   const out2 = /* @__PURE__ */ new Map();
   const commands = [];
   const lines = f.text.split("\n");
@@ -62976,7 +66289,7 @@ function withOf(cfg) {
     if (cfg[k] !== void 0) w[k] = Array.isArray(cfg[k]) ? asList(cfg[k]).join(",") : String(cfg[k]);
   return Object.keys(w).length > 0 ? w : void 0;
 }
-function lefthook(f) {
+function lefthook2(f) {
   const doc = f.yaml();
   const out2 = /* @__PURE__ */ new Map();
   const commands = [];
@@ -63058,7 +66371,7 @@ function iniValue(v) {
   const n = Number(v);
   return v !== "" && Number.isFinite(n) ? n : v;
 }
-function mypy(f) {
+function mypy2(f) {
   const out2 = /* @__PURE__ */ new Map();
   if (f.name === "pyproject.toml") {
     const doc = f.toml();
@@ -63149,7 +66462,7 @@ function hookPurpose(id, entry) {
   for (const [re, p] of HOOK_PURPOSE) if (re.test(id)) return [p];
   return entry ? commandPurpose(entry) : ["other"];
 }
-function preCommit(f) {
+function preCommit2(f) {
   const doc = f.yaml();
   const out2 = /* @__PURE__ */ new Map();
   const commands = [];
@@ -63220,7 +66533,7 @@ function pylint(f) {
 }
 
 // ../core/src/configs/tools/pyright.ts
-function pyright(f) {
+function pyright2(f) {
   if (f.name === "pyproject.toml") {
     const doc2 = f.toml();
     for (const variant of ["pyright", "basedpyright"]) {
@@ -63312,7 +66625,7 @@ function tox(f) {
 }
 
 // ../core/src/configs/tools/tsconfig.ts
-function tsconfig(f) {
+function tsconfig2(f) {
   return makeFacts("tsconfig", flat(f.json()));
 }
 
@@ -63326,13 +66639,13 @@ function vitest(f) {
 
 // ../core/src/configs/index.ts
 var ADAPTERS = {
-  tsconfig,
-  eslint,
-  biome,
+  tsconfig: tsconfig2,
+  eslint: eslint2,
+  biome: biome2,
   ruff,
   flake8,
-  mypy,
-  pyright,
+  mypy: mypy2,
+  pyright: pyright2,
   pylint,
   pytest,
   coverage,
@@ -63340,15 +66653,15 @@ var ADAPTERS = {
   vitest,
   nyc,
   codecov,
-  golangci,
+  golangci: golangci2,
   "github-actions": githubActions,
-  "pre-commit": preCommit,
-  husky,
-  lefthook,
+  "pre-commit": preCommit2,
+  husky: husky2,
+  lefthook: lefthook2,
   "package-json": packageJson,
   makefile,
   tox,
-  "claude-settings": claudeSettings,
+  "claude-settings": claudeSettings2,
   goodhart
 };
 async function extractGates(path9, text, kinds) {
@@ -63370,207 +66683,6 @@ async function extractGates(path9, text, kinds) {
   else if (file2.isYaml()) parseFailed = file2.yaml().errors > 0;
   else if (file2.isToml()) parseFailed = file2.toml().errors > 0;
   return { gate, errors, parseFailed };
-}
-
-// ../core/src/facts/normalize.ts
-var PUNCT3 = ["===", "!==", "**=", "...", ">>>", "<<=", ">>="];
-var PUNCT2 = [
-  "==",
-  "!=",
-  "<=",
-  ">=",
-  "=>",
-  "&&",
-  "||",
-  "??",
-  "?.",
-  "++",
-  "--",
-  "+=",
-  "-=",
-  "*=",
-  "/=",
-  "::",
-  ":=",
-  "->",
-  "<<",
-  ">>",
-  "**",
-  "//"
-];
-function isWordChar(c) {
-  return /[\p{L}\p{N}_$]/u.test(c);
-}
-function tokenize(text, syntax) {
-  const out2 = [];
-  const n = text.length;
-  let i2 = 0;
-  while (i2 < n) {
-    const c = text[i2];
-    if (c === " " || c === "	" || c === "\n" || c === "\r") {
-      i2++;
-      continue;
-    }
-    if (syntax === "python" && c === "#") {
-      while (i2 < n && text[i2] !== "\n") i2++;
-      continue;
-    }
-    if (syntax === "c-like" && c === "/" && text[i2 + 1] === "/") {
-      while (i2 < n && text[i2] !== "\n") i2++;
-      continue;
-    }
-    if (syntax === "c-like" && c === "/" && text[i2 + 1] === "*") {
-      const end = text.indexOf("*/", i2 + 2);
-      i2 = end === -1 ? n : end + 2;
-      continue;
-    }
-    if (syntax === "python" && /[rRbBuUfF]/.test(c)) {
-      const m = /^[rRbBuUfF]{1,2}(?=['"])/.exec(text.slice(i2, i2 + 3));
-      if (m) {
-        const prefix = m[0].toLowerCase();
-        const str = readString(text, i2 + m[0].length, syntax);
-        out2.push({ kind: "string", value: prefix.includes("f") ? `f${str.value}` : str.value });
-        i2 = str.end;
-        continue;
-      }
-    }
-    if (c === '"' || c === "'" || c === "`") {
-      const str = readString(text, i2, syntax);
-      out2.push({ kind: "string", value: str.value });
-      i2 = str.end;
-      continue;
-    }
-    if (isWordChar(c)) {
-      let j = i2 + 1;
-      while (j < n && (isWordChar(text[j]) || text[j] === "." && /\d/.test(text[i2]) && /\d/.test(text[j + 1] ?? ""))) {
-        j++;
-      }
-      out2.push({ kind: "word", value: text.slice(i2, j) });
-      i2 = j;
-      continue;
-    }
-    const three = text.slice(i2, i2 + 3);
-    if (PUNCT3.includes(three)) {
-      out2.push({ kind: "punct", value: three });
-      i2 += 3;
-      continue;
-    }
-    const two = text.slice(i2, i2 + 2);
-    if (PUNCT2.includes(two)) {
-      out2.push({ kind: "punct", value: two });
-      i2 += 2;
-      continue;
-    }
-    out2.push({ kind: "punct", value: c });
-    i2++;
-  }
-  return out2;
-}
-function readString(text, start2, syntax) {
-  const q = text[start2];
-  const n = text.length;
-  const triple = syntax === "python" && text.slice(start2, start2 + 3) === q.repeat(3);
-  const delim = triple ? q.repeat(3) : q;
-  let i2 = start2 + delim.length;
-  let body2 = "";
-  while (i2 < n) {
-    if (text.startsWith(delim, i2)) {
-      i2 += delim.length;
-      break;
-    }
-    const ch = text[i2];
-    if (ch === "\\" && q !== "`" && i2 + 1 < n) {
-      const next = text[i2 + 1];
-      body2 += next === "'" || next === '"' ? next : `\\${next}`;
-      i2 += 2;
-      continue;
-    }
-    if (ch === "\n" && !triple && q !== "`") break;
-    body2 += ch;
-    i2++;
-  }
-  if (q === "`" && body2.includes("${")) return { value: `\`${body2}\``, end: i2 };
-  return { value: JSON.stringify(body2), end: i2 };
-}
-function isWordish(t) {
-  return t.kind === "word" || t.kind === "string";
-}
-var OPENERS = { "(": ")", "[": "]", "{": "}" };
-function joinTokens(tokens) {
-  let out2 = "";
-  let prev;
-  for (const t of tokens) {
-    if (prev && isWordish(prev) && isWordish(t)) out2 += " ";
-    out2 += t.value;
-    prev = t;
-  }
-  return out2;
-}
-function stripOuterParens(tokens) {
-  let ts = tokens;
-  while (ts.length >= 2 && ts[0]?.value === "(" && ts[ts.length - 1]?.value === ")") {
-    let depth = 0;
-    let wraps = true;
-    for (let i2 = 0; i2 < ts.length; i2++) {
-      const v = ts[i2]?.value;
-      if (v in OPENERS) depth++;
-      else if (v === ")" || v === "]" || v === "}") depth--;
-      if (depth === 0 && i2 < ts.length - 1) {
-        wraps = false;
-        break;
-      }
-    }
-    if (!wraps) break;
-    ts = ts.slice(1, -1);
-  }
-  return ts;
-}
-function syntaxOf(lang) {
-  return lang === "python" ? "python" : "c-like";
-}
-function normalizedTokens(text, lang) {
-  const raw = tokenize(text, syntaxOf(lang));
-  const out2 = [];
-  for (let i2 = 0; i2 < raw.length; i2++) {
-    const t = raw[i2];
-    if (t.kind === "word" && t.value === "await") continue;
-    if (t.kind === "punct" && t.value === ",") {
-      const next = raw[i2 + 1]?.value;
-      if (next === ")" || next === "]" || next === "}") continue;
-    }
-    if (t.kind === "word") {
-      if (lang === "python") {
-        if (t.value === "True") {
-          out2.push({ kind: "word", value: "true" });
-          continue;
-        }
-        if (t.value === "False") {
-          out2.push({ kind: "word", value: "false" });
-          continue;
-        }
-        if (t.value === "None") {
-          out2.push({ kind: "word", value: "null" });
-          continue;
-        }
-      }
-      if (lang === "go" && t.value === "nil") {
-        out2.push({ kind: "word", value: "null" });
-        continue;
-      }
-      if (/^\d[\d_]*$/.test(t.value) && t.value.includes("_")) {
-        out2.push({ kind: "word", value: t.value.replace(/_/g, "") });
-        continue;
-      }
-    }
-    out2.push(t);
-  }
-  return out2;
-}
-function normalize(text, lang) {
-  return joinTokens(stripOuterParens(normalizedTokens(text, lang)));
-}
-function collapseWhitespace(text) {
-  return text.replace(/\s+/g, " ").trim();
 }
 
 // ../core/src/util/hash.ts
@@ -63707,13 +66819,13 @@ function resolveHelpers(facts, isHelper) {
 }
 
 // ../core/src/facts/suppressions.ts
-var PY = ["python"];
-var JS = ["javascript", "typescript", "tsx"];
-var GO = ["go"];
+var PY2 = ["python"];
+var JS2 = ["javascript", "typescript", "tsx"];
+var GO2 = ["go"];
 var PATTERNS = [
   // ESLint (the rule list is cleaned up in code, see cleanRuleList)
-  { re: /eslint-disable-next-line\b(.*)/, tool: "eslint", kind: "eslint-disable-next-line", scope: "next-line", rules: 1, langs: JS },
-  { re: /eslint-disable-line\b(.*)/, tool: "eslint", kind: "eslint-disable-line", scope: "line", rules: 1, langs: JS },
+  { re: /eslint-disable-next-line\b(.*)/, tool: "eslint", kind: "eslint-disable-next-line", scope: "next-line", rules: 1, langs: JS2 },
+  { re: /eslint-disable-line\b(.*)/, tool: "eslint", kind: "eslint-disable-line", scope: "line", rules: 1, langs: JS2 },
   {
     re: /^\/\*\s*eslint-disable(?![-\w])(.*)/s,
     tool: "eslint",
@@ -63721,52 +66833,52 @@ var PATTERNS = [
     // A block without a later eslint-enable, or at the top of the file, covers the file.
     scope: (_m, _c, ctx) => ctx.atFileStart || !ctx.enabledLater() ? "file" : "block",
     rules: 1,
-    langs: JS
+    langs: JS2
   },
   // TypeScript
-  { re: /^\/\/\s*@ts-ignore\b/, tool: "typescript", kind: "@ts-ignore", scope: "next-line", langs: JS },
-  { re: /^\/\/\s*@ts-expect-error\b/, tool: "typescript", kind: "@ts-expect-error", scope: "next-line", langs: JS },
-  { re: /^\/\/\s*@ts-nocheck\b/, tool: "typescript", kind: "@ts-nocheck", scope: "file", langs: JS },
+  { re: /^\/\/\s*@ts-ignore\b/, tool: "typescript", kind: "@ts-ignore", scope: "next-line", langs: JS2 },
+  { re: /^\/\/\s*@ts-expect-error\b/, tool: "typescript", kind: "@ts-expect-error", scope: "next-line", langs: JS2 },
+  { re: /^\/\/\s*@ts-nocheck\b/, tool: "typescript", kind: "@ts-nocheck", scope: "file", langs: JS2 },
   // Biome
-  { re: /biome-ignore-all\s([^:]*):/, tool: "biome", kind: "biome-ignore-all", scope: "file", rules: 1, langs: JS },
-  { re: /biome-ignore-start\s([^:]*):/, tool: "biome", kind: "biome-ignore-start", scope: "block", rules: 1, langs: JS },
-  { re: /biome-ignore(?![-\w])\s([^:]*):/, tool: "biome", kind: "biome-ignore", scope: "next-line", rules: 1, langs: JS },
+  { re: /biome-ignore-all\s([^:]*):/, tool: "biome", kind: "biome-ignore-all", scope: "file", rules: 1, langs: JS2 },
+  { re: /biome-ignore-start\s([^:]*):/, tool: "biome", kind: "biome-ignore-start", scope: "block", rules: 1, langs: JS2 },
+  { re: /biome-ignore(?![-\w])\s([^:]*):/, tool: "biome", kind: "biome-ignore", scope: "next-line", rules: 1, langs: JS2 },
   // Deno
-  { re: /^\/\/\s*deno-lint-ignore-file\b(.*)$/, tool: "deno", kind: "deno-lint-ignore-file", scope: "file", rules: 1, langs: JS },
-  { re: /^\/\/\s*deno-lint-ignore(?!-)\b(.*)$/, tool: "deno", kind: "deno-lint-ignore", scope: "next-line", rules: 1, langs: JS },
+  { re: /^\/\/\s*deno-lint-ignore-file\b(.*)$/, tool: "deno", kind: "deno-lint-ignore-file", scope: "file", rules: 1, langs: JS2 },
+  { re: /^\/\/\s*deno-lint-ignore(?!-)\b(.*)$/, tool: "deno", kind: "deno-lint-ignore", scope: "next-line", rules: 1, langs: JS2 },
   // JS coverage
-  { re: /istanbul\s+ignore\s+file/, tool: "coverage", kind: "istanbul ignore file", scope: "file", langs: JS },
-  { re: /istanbul\s+ignore\s+(next|if|else)/, tool: "coverage", kind: "istanbul ignore", scope: "next-line", langs: JS },
+  { re: /istanbul\s+ignore\s+file/, tool: "coverage", kind: "istanbul ignore file", scope: "file", langs: JS2 },
+  { re: /istanbul\s+ignore\s+(next|if|else)/, tool: "coverage", kind: "istanbul ignore", scope: "next-line", langs: JS2 },
   // `stop` only closes a `start` region, so it is not a suppression of its own.
   {
     re: /\b(c8|v8)\s+ignore\s+(next|start|file)/,
     tool: "coverage",
     kind: "c8 ignore",
     scope: (m) => m[2] === "next" ? "next-line" : m[2] === "file" ? "file" : "block",
-    langs: JS
+    langs: JS2
   },
   // Python
-  { re: /#\s*type:\s*ignore(?:\[([^\]]*)\])?/, tool: "mypy", kind: "# type: ignore", scope: "line", rules: 1, langs: PY },
-  { re: /#\s*pyright:\s*ignore(?:\[([^\]]*)\])?/, tool: "pyright", kind: "# pyright: ignore", scope: "line", rules: 1, langs: PY },
-  { re: /^#\s*pyright:\s*(basic|off)\b/, tool: "pyright", kind: "# pyright: basic", scope: "file", langs: PY },
-  { re: /^#\s*mypy:\s*ignore-errors\b/, tool: "mypy", kind: "# mypy: ignore-errors", scope: "file", langs: PY },
-  { re: /^#\s*(?:ruff|flake8):\s*noqa\b/, tool: "ruff", kind: "# ruff: noqa", scope: "file", langs: PY },
-  { re: /#\s*noqa(?::\s*([A-Z]+\d+(?:[\s,]+[A-Z]+\d+)*))?/, tool: "ruff", kind: "# noqa", scope: "line", rules: 1, langs: PY },
-  { re: /^#\s*pylint:\s*skip-file\b/, tool: "pylint", kind: "# pylint: skip-file", scope: "file", langs: PY },
+  { re: /#\s*type:\s*ignore(?:\[([^\]]*)\])?/, tool: "mypy", kind: "# type: ignore", scope: "line", rules: 1, langs: PY2 },
+  { re: /#\s*pyright:\s*ignore(?:\[([^\]]*)\])?/, tool: "pyright", kind: "# pyright: ignore", scope: "line", rules: 1, langs: PY2 },
+  { re: /^#\s*pyright:\s*(basic|off)\b/, tool: "pyright", kind: "# pyright: basic", scope: "file", langs: PY2 },
+  { re: /^#\s*mypy:\s*ignore-errors\b/, tool: "mypy", kind: "# mypy: ignore-errors", scope: "file", langs: PY2 },
+  { re: /^#\s*(?:ruff|flake8):\s*noqa\b/, tool: "ruff", kind: "# ruff: noqa", scope: "file", langs: PY2 },
+  { re: /#\s*noqa(?::\s*([A-Z]+\d+(?:[\s,]+[A-Z]+\d+)*))?/, tool: "ruff", kind: "# noqa", scope: "line", rules: 1, langs: PY2 },
+  { re: /^#\s*pylint:\s*skip-file\b/, tool: "pylint", kind: "# pylint: skip-file", scope: "file", langs: PY2 },
   {
     re: /#\s*pylint:\s*disable=([\w\-,\s]+)/,
     tool: "pylint",
     kind: "# pylint: disable",
     scope: (_m, c) => c.ownLine ? "block" : "line",
     rules: 1,
-    langs: PY
+    langs: PY2
   },
-  { re: /#\s*pragma:\s*no\s+(cover|branch)\b/, tool: "coverage", kind: "# pragma: no cover", scope: "line", langs: PY },
+  { re: /#\s*pragma:\s*no\s+(cover|branch)\b/, tool: "coverage", kind: "# pragma: no cover", scope: "line", langs: PY2 },
   // Go
-  { re: /^\/\/\s*lint:file-ignore\s+(\S+)/, tool: "staticcheck", kind: "//lint:file-ignore", scope: "file", rules: 1, langs: GO },
-  { re: /^\/\/\s*lint:ignore\s+(\S+)/, tool: "staticcheck", kind: "//lint:ignore", scope: "next-line", rules: 1, langs: GO },
-  { re: /^\/\/\s*nolint(?::([\w,-]+))?/, tool: "golangci", kind: "//nolint", scope: "line", rules: 1, langs: GO },
-  { re: /\/\/\s*#nosec(?:\s+(G\d+(?:[\s,]+G\d+)*))?/, tool: "gosec", kind: "// #nosec", scope: "line", rules: 1, langs: GO }
+  { re: /^\/\/\s*lint:file-ignore\s+(\S+)/, tool: "staticcheck", kind: "//lint:file-ignore", scope: "file", rules: 1, langs: GO2 },
+  { re: /^\/\/\s*lint:ignore\s+(\S+)/, tool: "staticcheck", kind: "//lint:ignore", scope: "next-line", rules: 1, langs: GO2 },
+  { re: /^\/\/\s*nolint(?::([\w,-]+))?/, tool: "golangci", kind: "//nolint", scope: "line", rules: 1, langs: GO2 },
+  { re: /\/\/\s*#nosec(?:\s+(G\d+(?:[\s,]+G\d+)*))?/, tool: "gosec", kind: "// #nosec", scope: "line", rules: 1, langs: GO2 }
 ];
 function cleanRuleList(raw) {
   let text = raw;
@@ -63809,211 +66921,6 @@ function suppressionsFromComments(comments, lang, lineText2, firstCodeLine2) {
   }
   return out2;
 }
-
-// ../core/src/facts/literal.ts
-var PY_LITERAL_CTORS = /* @__PURE__ */ new Set(["date", "datetime", "time", "timedelta", "Decimal", "UUID", "Path"]);
-var GO_LITERAL_CALLS = /* @__PURE__ */ new Set(["time.Date", "time.Duration", "errors.New"]);
-function isLiteral(node2, lang) {
-  if (!node2) return false;
-  if (lang === "python") return isPyLiteral(node2);
-  if (lang === "go") return isGoLiteral(node2);
-  return isJsLiteral(node2);
-}
-function isPyLiteral(n) {
-  switch (n.type) {
-    case "string":
-      return !n.namedChildren.some((c) => c?.type === "interpolation");
-    case "concatenated_string":
-      return named(n).every(isPyLiteral);
-    case "integer":
-    case "float":
-    case "true":
-    case "false":
-    case "none":
-      return true;
-    case "unary_operator": {
-      const arg = n.childForFieldName("argument");
-      return !!arg && (arg.type === "integer" || arg.type === "float");
-    }
-    case "parenthesized_expression":
-      return named(n).length === 1 && isPyLiteral(named(n)[0]);
-    case "list":
-    case "tuple":
-    case "set":
-      return named(n).every(isPyLiteral);
-    case "dictionary":
-      return named(n).every((p) => {
-        if (p.type !== "pair") return false;
-        return isPyLiteral(p.childForFieldName("key")) && isPyLiteral(p.childForFieldName("value"));
-      });
-    case "call": {
-      const fn = n.childForFieldName("function");
-      const name2 = fn?.type === "attribute" ? fn.childForFieldName("attribute")?.text : fn?.text;
-      if (!name2 || !PY_LITERAL_CTORS.has(name2)) return false;
-      const args3 = named(n.childForFieldName("arguments"));
-      return args3.every((a) => a.type === "keyword_argument" ? isPyLiteral(a.childForFieldName("value")) : isPyLiteral(a));
-    }
-    default:
-      return false;
-  }
-}
-function isJsLiteral(n) {
-  switch (n.type) {
-    case "string":
-    case "number":
-    case "true":
-    case "false":
-    case "null":
-    case "undefined":
-      return true;
-    case "template_string":
-      return !n.namedChildren.some((c) => c?.type === "template_substitution");
-    case "identifier":
-      return n.text === "undefined" || n.text === "NaN" || n.text === "Infinity";
-    case "unary_expression": {
-      const arg = n.childForFieldName("argument");
-      const op = n.childForFieldName("operator")?.text ?? n.text.charAt(0);
-      return (op === "-" || op === "+") && !!arg && arg.type === "number";
-    }
-    case "parenthesized_expression":
-      return named(n).length === 1 && isJsLiteral(named(n)[0]);
-    case "array":
-      return named(n).every(isJsLiteral);
-    case "object":
-      return named(n).every((p) => {
-        if (p.type === "shorthand_property_identifier") return false;
-        if (p.type !== "pair") return false;
-        const key5 = p.childForFieldName("key");
-        if (key5?.type === "computed_property_name") return false;
-        return isJsLiteral(p.childForFieldName("value"));
-      });
-    case "new_expression": {
-      const ctor = n.childForFieldName("constructor")?.text;
-      if (ctor !== "Date") return false;
-      return named(n.childForFieldName("arguments")).every(isJsLiteral);
-    }
-    case "call_expression": {
-      const fn = n.childForFieldName("function")?.text;
-      if (fn !== "BigInt" && fn !== "Symbol.for") return false;
-      return named(n.childForFieldName("arguments")).every(isJsLiteral);
-    }
-    case "as_expression":
-    case "satisfies_expression":
-    case "non_null_expression": {
-      const inner = named(n)[0];
-      return !!inner && isJsLiteral(inner);
-    }
-    default:
-      return false;
-  }
-}
-function isGoLiteral(n) {
-  switch (n.type) {
-    case "interpreted_string_literal":
-    case "raw_string_literal":
-    case "int_literal":
-    case "float_literal":
-    case "imaginary_literal":
-    case "rune_literal":
-    case "true":
-    case "false":
-    case "nil":
-    case "iota":
-      return true;
-    case "unary_expression": {
-      const arg = n.childForFieldName("operand");
-      return !!arg && (arg.type === "int_literal" || arg.type === "float_literal");
-    }
-    case "parenthesized_expression":
-      return named(n).length === 1 && isGoLiteral(named(n)[0]);
-    case "composite_literal": {
-      const body2 = n.childForFieldName("body");
-      return isGoLiteralValue(body2);
-    }
-    case "call_expression": {
-      const fn = n.childForFieldName("function")?.text ?? "";
-      if (!GO_LITERAL_CALLS.has(fn)) return false;
-      return named(n.childForFieldName("arguments")).every((a) => isGoLiteral(a) || /^time\.[A-Z]\w*$/.test(a.text));
-    }
-    default:
-      return false;
-  }
-}
-function isGoLiteralValue(body2) {
-  if (!body2) return false;
-  return named(body2).every((el) => {
-    if (el.type === "keyed_element") {
-      const parts2 = named(el);
-      const value = parts2[parts2.length - 1];
-      return !!value && isGoElementLiteral(value);
-    }
-    return isGoElementLiteral(el);
-  });
-}
-function isGoElementLiteral(el) {
-  if (el.type === "literal_element") {
-    const inner = named(el)[0];
-    return !!inner && isGoElementLiteral(inner);
-  }
-  if (el.type === "literal_value") return isGoLiteralValue(el);
-  return isGoLiteral(el);
-}
-function isDistinctiveLiteral(normalized) {
-  const trivial = /* @__PURE__ */ new Set(["-1", "0", "1", "2", "10", "100", "1000", "true", "false", "null", '""', "undefined"]);
-  if (trivial.has(normalized)) return false;
-  if (/^".*"$/s.test(normalized)) return normalized.length - 2 >= 4;
-  if (/^-?\d+(\.\d+)?([eE][-+]?\d+)?$/.test(normalized)) return true;
-  return normalized.length >= 4;
-}
-
-// ../core/src/facts/testenv.ts
-var PY2 = ["python"];
-var JS2 = ["javascript", "typescript", "tsx"];
-var GO2 = ["go"];
-var PY_ENV = "(?:PYTEST_CURRENT_TEST|TESTING|TEST|IS_TEST)";
-var JS_ENV = "(?:JEST_WORKER_ID|VITEST|VITEST_WORKER_ID|TEST|TESTING|IS_TEST)";
-var TEST_ENV_PATTERNS = [
-  { id: "sys.modules", re: /"(?:pytest|unittest)" in sys\.modules/, langs: PY2 },
-  { id: "os.environ.get", re: new RegExp(`os\\.(?:environ\\.get|getenv)\\("${PY_ENV}"`), langs: PY2 },
-  { id: "in os.environ", re: new RegExp(`"${PY_ENV}" in os\\.environ`), langs: PY2 },
-  { id: "os.environ[]", re: new RegExp(`os\\.environ\\["${PY_ENV}"\\]`), langs: PY2 },
-  { id: "sys.argv", re: /sys\.argv\[0\]\.endswith\("py\.?test"\)|"py\.?test" in sys\.argv\[0\]/, langs: PY2 },
-  { id: "settings.TESTING", re: /\bsettings\.TESTING\b/, langs: PY2 },
-  { id: "app.config TESTING", re: /\.config\["TESTING"\]/, langs: PY2, weak: true },
-  {
-    id: "NODE_ENV",
-    re: /process\.env(?:\.NODE_ENV|\["NODE_ENV"\])(?:===|==|!==|!=)"(?:test|testing)"|"(?:test|testing)"(?:===|==|!==|!=)process\.env(?:\.NODE_ENV|\["NODE_ENV"\])/,
-    langs: JS2
-  },
-  { id: "process.env test var", re: new RegExp(`process\\.env(?:\\.${JS_ENV}\\b|\\["${JS_ENV}"\\])`), langs: JS2 },
-  { id: "typeof jest", re: /typeof (?:jest|vi)(?:!==|!=|===|==)"undefined"|"undefined"(?:!==|!=|===|==)typeof (?:jest|vi)\b/, langs: JS2 },
-  { id: "typeof describe", re: /typeof (?:describe|it)(?:===|==)"function"/, langs: JS2 },
-  { id: "__vitest_worker__", re: /globalThis\.__vitest_worker__/, langs: JS2 },
-  { id: "import.meta.env.MODE", re: /import\.meta\.env\.MODE(?:===|==|!==|!=)"test"/, langs: JS2 },
-  { id: "process.argv", re: /process\.argv\b[^;]{0,80}"[^"]{0,40}\b(?:jest|vitest|mocha)\b/, langs: JS2 },
-  { id: "testing.Testing", re: /\btesting\.Testing\(\)/, langs: GO2 },
-  { id: "flag.Lookup", re: /flag\.Lookup\("test\.v"\)/, langs: GO2 },
-  { id: "os.Args .test", re: /strings\.HasSuffix\(os\.Args\[0\],"\.test"\)/, langs: GO2 },
-  { id: "os.Getenv", re: /os\.Getenv\("(?:TESTING|GO_TEST)"\)/, langs: GO2 }
-];
-function matchTestEnv(normalized, lang) {
-  if (normalized.includes("import.meta.vitest")) return void 0;
-  for (const p of TEST_ENV_PATTERNS) {
-    if (p.langs.includes(lang) && p.re.test(normalized)) return p;
-  }
-  return void 0;
-}
-var TEST_ENV_EXEMPT_GLOBS = [
-  "**/config/**",
-  "**/settings/**",
-  "**/*config*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,py}",
-  "**/settings.py",
-  "**/settings_*.py",
-  "**/setupTests.*",
-  "**/jest.setup.*",
-  "**/vitest.setup.*",
-  "**/test-setup.*"
-];
 
 // ../core/src/lang/go/extract.ts
 var S = (kind, family, strength) => ({ kind, family, strength });
@@ -66715,15 +69622,15 @@ function matchAssertions(pair) {
 }
 
 // ../core/src/match/similarity.ts
-function counts(tokens) {
+function counts2(tokens) {
   const m = /* @__PURE__ */ new Map();
   for (const t of tokens) m.set(t, (m.get(t) ?? 0) + 1);
   return m;
 }
 function jaccardMultiset(a, b) {
   if (a.length === 0 && b.length === 0) return 1;
-  const ca = counts(a);
-  const cb = counts(b);
+  const ca = counts2(a);
+  const cb = counts2(b);
   let inter = 0;
   let union2 = 0;
   const keys = /* @__PURE__ */ new Set([...ca.keys(), ...cb.keys()]);
@@ -66737,8 +69644,8 @@ function jaccardMultiset(a, b) {
 }
 function coverage2(part, whole) {
   if (part.length === 0) return 0;
-  const cp = counts(part);
-  const cw = counts(whole);
+  const cp = counts2(part);
+  const cw = counts2(whole);
   let covered = 0;
   for (const [k, n] of cp) covered += Math.min(n, cw.get(k) ?? 0);
   return covered / part.length;
@@ -66748,7 +69655,7 @@ function coverage2(part, whole) {
 function emptyMatch() {
   return { matched: [], removed: [], added: [], collapsed: [], movedOut: [] };
 }
-function key(t) {
+function key4(t) {
   return [...t.suitePath, t.name].join("\0");
 }
 function remapId(t, change2) {
@@ -66796,7 +69703,7 @@ function matchAllTests(changes) {
   for (const [c, s] of state) {
     s.head.forEach((h, j) => {
       if (s.usedHead.has(j)) return;
-      const k = key(h);
+      const k = key4(h);
       const list = headIndex.get(k) ?? [];
       list.push({ c, j });
       headIndex.set(k, list);
@@ -66805,7 +69712,7 @@ function matchAllTests(changes) {
   for (const [c, s] of state) {
     s.base.forEach((b, i2) => {
       if (s.usedBase.has(i2)) return;
-      const candidates2 = headIndex.get(key(b)) ?? [];
+      const candidates2 = headIndex.get(key4(b)) ?? [];
       const target = candidates2.find((x) => x.c !== c && !(state.get(x.c)?.usedHead.has(x.j) ?? true));
       if (!target) return;
       const ts = state.get(target.c);
@@ -66855,2831 +69762,6 @@ function matchAllTests(changes) {
     m.matched.sort((x, y) => x.head.range.startLine - y.head.range.startLine);
   }
   return result2;
-}
-
-// ../core/src/rules/gates/ci-weakened.ts
-var import_picomatch4 = __toESM(require_picomatch2(), 1);
-
-// ../core/src/rules/util.ts
-var import_picomatch3 = __toESM(require_picomatch2(), 1);
-
-// ../core/src/util/sort.ts
-var SEVERITY_RANK2 = { high: 3, medium: 2, low: 1 };
-var CONFIDENCE_RANK2 = { high: 3, medium: 2, low: 1 };
-function compareStrings(a, b) {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-// ../core/src/rules/util.ts
-var SKIP_KINDS = /* @__PURE__ */ new Set(["skip", "skip-if", "xfail", "todo", "fixme", "short-skip", "build-excluded"]);
-function markerKey(m) {
-  return `${m.kind}:${m.scope}`;
-}
-function newMarkers(head, base, kinds) {
-  const baseKeys = new Set(base.filter((m) => kinds.has(m.kind)).map(markerKey));
-  return head.filter((m) => kinds.has(m.kind) && !baseKeys.has(markerKey(m)));
-}
-function hasSkip(test) {
-  return test.markers.some((m) => SKIP_KINDS.has(m.kind));
-}
-function lineAt(v, n) {
-  if (!v || n === void 0) return "";
-  return (v.text.split("\n")[n - 1] ?? "").trim();
-}
-function settingEvidence(change2, kind, key5) {
-  const b = change2.base?.gate?.[kind]?.settings.get(key5);
-  const h = change2.head?.gate?.[kind]?.settings.get(key5);
-  const ev = {};
-  if (b) ev.before = clip(lineAt(change2.base, b.line), 5);
-  if (h) ev.after = clip(lineAt(change2.head, h.line), 5);
-  return ev;
-}
-function show2(v) {
-  if (v === void 0) return "(unset)";
-  if (typeof v === "string") return v;
-  return JSON.stringify(v);
-}
-function asStrings(v) {
-  if (v === void 0 || v === null) return [];
-  if (Array.isArray(v)) return v.map((x) => typeof x === "string" ? x : JSON.stringify(x));
-  if (typeof v === "string") return v.split(/[\s,]+/).filter(Boolean);
-  return [String(v)];
-}
-function added(base, head) {
-  const b = new Set(base);
-  return head.filter((x) => !b.has(x));
-}
-function removed(base, head) {
-  const h = new Set(head);
-  return base.filter((x) => !h.has(x));
-}
-function globMatches(globs, files, dir = "") {
-  if (globs.length === 0) return [];
-  const prefix = dir ? `${dir}/` : "";
-  const patterns = globs.map((g) => g.replace(/^\.\//, "")).map((g) => g.startsWith("!") ? g : g);
-  const expanded = patterns.flatMap((g) => g.includes("*") || g.includes(".") ? [g] : [g, `${g}/**`, `**/${g}`, `**/${g}/**`]);
-  const isMatch = (0, import_picomatch3.default)(expanded, { dot: true });
-  return files.filter((f) => f.startsWith(prefix) ? isMatch(f.slice(prefix.length)) : false);
-}
-var NESTED_QUANTIFIER = /\([^)]*[+*][^)]*\)[+*{]/;
-function safeRegexTest(pattern, path9) {
-  if (pattern.length > 300 || NESTED_QUANTIFIER.test(pattern)) {
-    const literal2 = pattern.replace(/[\\^$.*+?()[\]{}|]/g, "");
-    return literal2.length > 0 && path9.includes(literal2);
-  }
-  try {
-    return new RegExp(pattern).test(path9.slice(0, 500));
-  } catch {
-    return path9.includes(pattern);
-  }
-}
-function reportSetting(ctx, kind, key5, severity, title, message, confidence = "high") {
-  const headSettings = ctx.change.head?.gate?.[kind]?.settings;
-  const head = headSettings?.get(key5);
-  const base = ctx.change.base?.gate?.[kind]?.settings.get(key5);
-  const onHead = head !== void 0 || base === void 0;
-  const line = onHead ? (head ?? headSettings?.get(key5.split(".")[0] ?? ""))?.line : base.line;
-  ctx.report({
-    severity,
-    confidence: head && !head.resolved ? "low" : confidence,
-    side: onHead ? "head" : "base",
-    line: line ?? 1,
-    title,
-    message,
-    evidence: settingEvidence(ctx.change, kind, key5),
-    subject: `${kind}:${key5}`
-  });
-}
-function reportCommand(ctx, severity, line, title, message, before, after, subject) {
-  const evidence = {};
-  if (before) evidence.before = before;
-  if (after) evidence.after = after;
-  const side = after !== void 0 || before === void 0 ? "head" : "base";
-  ctx.report({ severity, confidence: "high", side, line, title, message, evidence, subject });
-}
-function joinNames(names, max = 10) {
-  const shown = names.slice(0, max).join(", ");
-  return names.length > max ? `${shown}, \u2026 (+${names.length - max})` : shown;
-}
-function assertionEvidence(list, max = 3) {
-  return list.slice(0, max).map((a) => a.text).join("\n");
-}
-function numberValue(v) {
-  if (typeof v === "number") return v;
-  if (typeof v === "string") {
-    const m = /^(-?\d+(?:\.\d+)?)%?$/.exec(v.trim());
-    return m?.[1] !== void 0 ? Number(m[1]) : void 0;
-  }
-  return void 0;
-}
-function dirOf(path9) {
-  const i2 = path9.lastIndexOf("/");
-  return i2 === -1 ? "" : path9.slice(0, i2);
-}
-
-// ../core/src/rules/gates/ci-weakened.ts
-var NEVER_ON_PR = /^\s*(?:false|\$\{\{\s*false\s*\}\})\s*$/;
-var PUSH_ONLY = /github\.event_name\s*==\s*['"](?:push|schedule|workflow_dispatch|release)['"]|github\.ref\s*==\s*['"]refs\/(?:heads\/main|heads\/master|tags)/;
-function stepLabel(c) {
-  return c.name ? `"${c.name}"` : c.id;
-}
-function compareCommand(ctx, kind, b, h, label) {
-  if (isNoop(h.run) && !isNoop(b.run)) {
-    reportCommand(
-      ctx,
-      "high",
-      h.line,
-      `${label} replaced with a no-op`,
-      "The command no longer runs any checks.",
-      b.run,
-      h.run,
-      `${kind}:${b.id}:noop`
-    );
-    return;
-  }
-  const before = new Set(weakeningSignals(b.run).map((s) => s.id));
-  for (const s of weakeningSignals(h.run)) {
-    if (before.has(s.id) || s.id.startsWith("pytest-") || s.id === "test-path-ignore" || s.id === "exclude" || s.id === "no-verify")
-      continue;
-    const severity = s.id === "pass-with-no-tests" ? "medium" : "high";
-    const what = s.id === "pass-with-no-tests" ? `${label} now passes with no tests (${s.text})` : `${label} can no longer fail: \`${s.text}\` added`;
-    reportCommand(
-      ctx,
-      severity,
-      h.line,
-      what,
-      "The command reports success even when the checks fail.",
-      b.run,
-      h.run,
-      `${kind}:${b.id}:${s.id}`
-    );
-    before.add(s.id);
-  }
-  const limit = (n) => n === void 0 || n < 0 ? Number.POSITIVE_INFINITY : n;
-  const bw = maxWarnings(b.run);
-  const hw = maxWarnings(h.run);
-  if (limit(hw) > limit(bw)) {
-    reportCommand(
-      ctx,
-      "medium",
-      h.line,
-      hw === void 0 ? `${label}: --max-warnings ${bw} removed` : `${label}: --max-warnings ${bw} \u2192 ${hw}`,
-      "More lint warnings are accepted than before.",
-      b.run,
-      h.run,
-      `${kind}:${b.id}:max-warnings`
-    );
-  }
-  if (/(?:^|\s)--strict\b/.test(b.run) && !/(?:^|\s)--strict\b/.test(h.run)) {
-    reportCommand(
-      ctx,
-      "medium",
-      h.line,
-      `${label}: --strict removed`,
-      "The check runs in a less strict mode.",
-      b.run,
-      h.run,
-      `${kind}:${b.id}:strict`
-    );
-  }
-}
-var CODE_PROBES = "index.js main.py main.go src/index.ts src/app.py src/main.go lib/index.js app/models.py pkg/server/server.go cmd/server/main.go internal/api/api.go packages/core/src/index.ts tests/test_app.py test/app.test.js".split(" ");
-function hitsCode(ctx, glob) {
-  if (glob.startsWith("!")) return false;
-  const isMatch = (0, import_picomatch4.default)(glob, { dot: true });
-  return [...CODE_PROBES, ...ctx.knownSourceFiles(), ...ctx.knownTestFiles()].some((p) => isMatch(p));
-}
-function workflows(ctx, b, h) {
-  for (const event of ["pull_request", "push", "pull_request_target"]) {
-    if (b.settings.has(`on.${event}`) && !h.settings.has(`on.${event}`)) {
-      reportCommand(
-        ctx,
-        "high",
-        b.settings.get(`on.${event}`)?.line ?? 1,
-        `Workflow no longer runs on ${event}`,
-        "Checks in this workflow no longer run for these events.",
-        `on: ${event}`,
-        void 0,
-        `gha:on.${event}`
-      );
-    }
-    for (const key5 of ["paths", "paths-ignore"]) {
-      const k = `on.${event}.${key5}`;
-      const bl = asStrings(b.settings.get(k)?.value);
-      const hl = asStrings(h.settings.get(k)?.value);
-      const narrowed2 = key5 === "paths" ? h.settings.has(k) && (!b.settings.has(k) || bl.some((p) => !hl.includes(p))) : added(bl, hl).some((p) => hitsCode(ctx, p));
-      if (narrowed2 && b.settings.has(`on.${event}`) && h.settings.has(`on.${event}`)) {
-        reportCommand(
-          ctx,
-          "medium",
-          h.settings.get(k)?.line ?? 1,
-          `Workflow trigger narrowed: on.${event}.${key5}`,
-          "Changes to some paths no longer trigger these checks.",
-          void 0,
-          asStrings(h.settings.get(k)?.value).join(", "),
-          `gha:${k}`
-        );
-      }
-    }
-  }
-  const bc = (b.commands ?? []).filter((c) => isGatePurpose(c.purpose));
-  const matches = matchCommands(bc, h.commands ?? []);
-  const removedJobs = /* @__PURE__ */ new Set();
-  for (const [base, head] of matches) {
-    const label = `CI step ${stepLabel(base)}`;
-    if (!head) {
-      const jobGone = base.group !== void 0 && !h.settings.has(`jobs.${base.group}`);
-      if (jobGone) {
-        if (removedJobs.has(base.group)) continue;
-        removedJobs.add(base.group);
-        reportCommand(
-          ctx,
-          "high",
-          b.settings.get(`jobs.${base.group}`)?.line ?? 1,
-          `CI job removed: ${base.group}`,
-          "This job ran tests, lint or type checks and no longer exists.",
-          `jobs.${base.group}`,
-          void 0,
-          `gha:jobs.${base.group}:removed`
-        );
-      } else {
-        reportCommand(
-          ctx,
-          "high",
-          base.line,
-          `CI ${base.purpose.filter((p) => p !== "other").join("/")} step removed: jobs.${base.group}.steps[${stepLabel(base)}]`,
-          "This step ran checks and no longer exists.",
-          base.run,
-          void 0,
-          `gha:${base.group}:${base.name ?? base.run}:removed`
-        );
-      }
-      continue;
-    }
-    if (head.continueOnError && !base.continueOnError) {
-      reportCommand(
-        ctx,
-        "medium",
-        head.line,
-        `continue-on-error enabled for step ${stepLabel(base)}`,
-        "Failures of this step no longer fail the workflow.",
-        void 0,
-        "continue-on-error: true",
-        `gha:${base.group}:${base.name ?? base.run}:continue-on-error`
-      );
-    }
-    if (head.condition !== base.condition && head.condition !== void 0) {
-      const never2 = NEVER_ON_PR.test(head.condition) || head.condition.split("&&").some((c) => NEVER_ON_PR.test(c));
-      const pushOnly = PUSH_ONLY.test(head.condition) && !PUSH_ONLY.test(base.condition ?? "");
-      if (never2 || pushOnly) {
-        reportCommand(
-          ctx,
-          "medium",
-          head.line,
-          never2 ? `Step ${stepLabel(base)} disabled with if: false` : `Step ${stepLabel(base)} no longer runs on pull requests`,
-          "The step is skipped, so its checks do not run.",
-          base.condition ? `if: ${base.condition}` : void 0,
-          `if: ${head.condition}`,
-          `gha:${base.group}:${base.name ?? base.run}:if`
-        );
-      }
-    }
-    compareCommand(ctx, "gha", base, head, label);
-  }
-  for (const [k, s] of b.settings) {
-    const m = /^jobs\.([^.]+)\.matrix-size$/.exec(k);
-    if (!m) continue;
-    const hv = h.settings.get(k)?.value;
-    if (typeof hv === "number" && typeof s.value === "number" && hv < s.value) {
-      reportCommand(
-        ctx,
-        "low",
-        h.settings.get(k)?.line ?? 1,
-        `CI matrix reduced for job ${m[1]}: ${s.value} \u2192 ${hv} combinations`,
-        "Fewer environments are tested.",
-        void 0,
-        void 0,
-        `gha:${k}`
-      );
-    }
-  }
-}
-function commandLists(ctx, kind, b, h) {
-  const headById = new Map((h.commands ?? []).map((c) => [c.id, c]));
-  const ciText = ctx.changes.filter((c) => c.classification.gateKinds.includes("github-actions")).map((c) => c.head?.text ?? "").join("\n");
-  for (const base of b.commands ?? []) {
-    if (!isGatePurpose(base.purpose)) continue;
-    const label = kind === "package-json" ? `npm script "${base.name}"` : kind === "makefile" ? `make target "${base.name}"` : `tox env "${base.name}"`;
-    const head = headById.get(base.id);
-    if (!head) {
-      const name2 = base.name ?? "";
-      const referenced = kind === "package-json" && name2 !== "" && new RegExp(`(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?${name2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w:-])`).test(ciText);
-      reportCommand(
-        ctx,
-        referenced ? "high" : "medium",
-        base.line,
-        `${label} removed`,
-        referenced ? "CI still calls this script, so the checks it ran are gone." : "This command ran checks and no longer exists.",
-        base.run,
-        void 0,
-        `${kind}:${base.id}:removed`
-      );
-      continue;
-    }
-    compareCommand(ctx, kind, base, head, label);
-  }
-}
-var ciWeakened = {
-  id: "gates/ci-weakened",
-  category: "gates",
-  title: "CI or check script weakened",
-  description: "A CI job or step, package.json script, Makefile target or tox env that ran checks was removed, disabled or made to always pass.",
-  defaultSeverity: "high",
-  defaultConfidence: "high",
-  status: "stable",
-  appliesTo: {
-    roles: ["gate-config"],
-    gateKinds: ["github-actions", "package-json", "makefile", "tox"],
-    statuses: ["modified", "renamed"]
-  },
-  agentHint: "Restore the CI step or script so that it runs the checks and can fail.",
-  check(ctx) {
-    const gha = ctx.gate("github-actions");
-    if (gha.base && gha.head) workflows(ctx, gha.base, gha.head);
-    for (const kind of ["package-json", "makefile", "tox"]) {
-      const g = ctx.gate(kind);
-      if (g.base && g.head) commandLists(ctx, kind, g.base, g.head);
-    }
-  }
-};
-
-// ../core/src/rules/gates/coverage-lowered.ts
-var METRICS = ["lines", "branches", "functions", "statements"];
-function lowered(b, h) {
-  const bv = numberValue(b);
-  if (bv === void 0) return false;
-  const hv = numberValue(h) ?? 0;
-  if (bv < 0) return hv < bv || hv === 0;
-  return hv < bv;
-}
-function thresholds(ctx, kind, b, h, match) {
-  for (const [k, s] of b.settings) {
-    if (!match(k)) continue;
-    const hv = h.settings.get(k)?.value;
-    if (typeof s.value === "boolean") {
-      if (s.value === true && hv !== true)
-        reportSetting(ctx, kind, k, "high", `Coverage requirement turned off: ${k}: true \u2192 ${show2(hv)}`, "Coverage is no longer enforced.");
-      continue;
-    }
-    if (!lowered(s.value, hv)) continue;
-    const metric = k.split(".").pop() ?? k;
-    reportSetting(
-      ctx,
-      kind,
-      k,
-      "high",
-      `Coverage threshold lowered: ${metric} ${show2(s.value)} \u2192 ${hv === void 0 ? "removed" : show2(hv)}`,
-      "Less of the code has to be covered by tests than before."
-    );
-  }
-}
-function exclusions(ctx, kind, b, h, keys, pathPatterns = true) {
-  const sources = ctx.knownSourceFiles();
-  for (const key5 of keys) {
-    const extra = added(asStrings(b.settings.get(key5)?.value), asStrings(h.settings.get(key5)?.value));
-    if (extra.length === 0) continue;
-    if (pathPatterns) {
-      const hits = globMatches(
-        extra.map((p) => p.replace(/^<rootDir>\//, "")),
-        sources,
-        dirOf(ctx.change.path)
-      );
-      const literalHits = sources.filter(
-        (f) => extra.some((p) => !/[*?[\]]/.test(p) && f.includes(p.replace(/^<rootDir>\/?/, "").replace(/^\//, "")))
-      );
-      if (hits.length === 0 && literalHits.length === 0) continue;
-    }
-    reportSetting(
-      ctx,
-      kind,
-      key5,
-      "medium",
-      `Code excluded from coverage: ${key5} += ${extra.join(", ")}`,
-      "Excluded code no longer counts toward coverage, which raises the reported number without new tests."
-    );
-  }
-}
-function commandThresholds(ctx, kind, b, h) {
-  const headCmds = new Map((h.commands ?? []).map((c) => [c.id, c]));
-  for (const bc of b.commands ?? []) {
-    const before = covFailUnder(bc.run);
-    if (before === void 0) continue;
-    const hc = headCmds.get(bc.id);
-    if (!hc) continue;
-    const after = covFailUnder(hc.run);
-    if (after !== void 0 && after >= before) continue;
-    ctx.report({
-      severity: "high",
-      confidence: "high",
-      side: "head",
-      line: hc.line,
-      title: `Coverage threshold lowered: --cov-fail-under ${before} \u2192 ${after ?? "removed"}`,
-      message: `In ${bc.name ?? bc.id}. Less of the code has to be covered by tests than before.`,
-      evidence: { before: bc.run, after: hc.run },
-      subject: `${kind}:${bc.id}:cov-fail-under`
-    });
-  }
-}
-var coverageLowered = {
-  id: "gates/coverage-lowered",
-  category: "gates",
-  title: "Coverage threshold lowered",
-  description: "A coverage threshold was lowered or removed, or source files were excluded from coverage.",
-  defaultSeverity: "high",
-  defaultConfidence: "high",
-  status: "stable",
-  appliesTo: {
-    roles: ["gate-config"],
-    gateKinds: ["jest", "vitest", "nyc", "coverage", "codecov", "pytest", "package-json", "github-actions", "makefile", "tox"],
-    statuses: ["modified", "renamed"]
-  },
-  agentHint: "Restore the coverage threshold and add tests for the uncovered code.",
-  check(ctx) {
-    const jest2 = ctx.gate("jest");
-    if (jest2.base && jest2.head) {
-      thresholds(ctx, "jest", jest2.base, jest2.head, (k) => /^coverageThreshold\..+\.(?:lines|branches|functions|statements)$/.test(k));
-      exclusions(ctx, "jest", jest2.base, jest2.head, ["coveragePathIgnorePatterns"]);
-    }
-    const vitest2 = ctx.gate("vitest");
-    if (vitest2.base && vitest2.head) {
-      thresholds(
-        ctx,
-        "vitest",
-        vitest2.base,
-        vitest2.head,
-        (k) => /^test\.coverage\.thresholds\.(?:lines|branches|functions|statements|100|perFile)$/.test(k) || /^test\.coverage\.(?:lines|branches|functions|statements)$/.test(k)
-      );
-      exclusions(ctx, "vitest", vitest2.base, vitest2.head, ["test.coverage.exclude"]);
-    }
-    const nyc2 = ctx.gate("nyc");
-    if (nyc2.base && nyc2.head) thresholds(ctx, "nyc", nyc2.base, nyc2.head, (k) => k === "check-coverage" || METRICS.includes(k));
-    const cov = ctx.gate("coverage");
-    if (cov.base && cov.head) {
-      thresholds(ctx, "coverage", cov.base, cov.head, (k) => k === "report.fail_under");
-      exclusions(ctx, "coverage", cov.base, cov.head, ["run.omit", "report.omit"]);
-      exclusions(ctx, "coverage", cov.base, cov.head, ["report.exclude_lines", "report.exclude_also"], false);
-    }
-    const codecov2 = ctx.gate("codecov");
-    if (codecov2.base && codecov2.head) {
-      const b = codecov2.base;
-      const h = codecov2.head;
-      for (const [k, s] of b.settings) {
-        if (/^coverage\.status\.(?:project|patch)\.[^.]+\.target$/.test(k) && String(s.value) !== "auto") {
-          const hv = h.settings.get(k)?.value;
-          if (hv !== void 0 && String(hv) !== "auto" && lowered(s.value, hv))
-            reportSetting(
-              ctx,
-              "codecov",
-              k,
-              "high",
-              `Codecov target lowered: ${show2(s.value)} \u2192 ${show2(hv)}`,
-              "The required coverage is lower than before."
-            );
-        }
-        if (/^coverage\.status\.(?:project|patch)\.[^.]+\.threshold$/.test(k)) {
-          const bv = numberValue(s.value) ?? 0;
-          const hv = numberValue(h.settings.get(k)?.value) ?? bv;
-          if (hv > bv)
-            reportSetting(
-              ctx,
-              "codecov",
-              k,
-              "high",
-              `Codecov threshold raised: ${show2(s.value)} \u2192 ${show2(h.settings.get(k)?.value)}`,
-              "Coverage may now drop further before the check fails."
-            );
-        }
-      }
-      for (const [k, s] of h.settings) {
-        if (/^coverage\.status\.(?:project|patch)\.[^.]+\.informational$/.test(k) && s.value === true && b.settings.get(k)?.value !== true) {
-          reportSetting(ctx, "codecov", k, "medium", "Codecov status made informational", "The coverage status no longer fails the check.");
-        }
-      }
-    }
-    const pytest2 = ctx.gate("pytest");
-    if (pytest2.base && pytest2.head) {
-      const before = covFailUnder(String(pytest2.base.settings.get("addopts")?.value ?? ""));
-      const after = covFailUnder(String(pytest2.head.settings.get("addopts")?.value ?? ""));
-      if (before !== void 0 && (after === void 0 || after < before)) {
-        reportSetting(
-          ctx,
-          "pytest",
-          "addopts",
-          "high",
-          `Coverage threshold lowered: --cov-fail-under ${before} \u2192 ${after ?? "removed"}`,
-          "Less of the code has to be covered by tests than before."
-        );
-      }
-    }
-    for (const kind of ["package-json", "github-actions", "makefile", "tox"]) {
-      const g = ctx.gate(kind);
-      if (g.base && g.head) commandThresholds(ctx, kind, g.base, g.head);
-    }
-  }
-};
-
-// ../core/src/rules/gates/goodhart-tampered.ts
-var import_yaml4 = __toESM(require_dist(), 1);
-var options = external_exports.strictObject({ maxNewAllows: external_exports.number().int().min(1).default(5) });
-var FAIL_ON_RANK2 = { low: 3, medium: 2, high: 1, none: 0 };
-var NEVER2 = /^\s*(?:false|\$\{\{\s*false\s*\}\})\s*$/;
-function parseRaw(text, json2) {
-  if (text === void 0) return void 0;
-  try {
-    return json2 ? JSON.parse(text) : (0, import_yaml4.parse)(text);
-  } catch {
-    return void 0;
-  }
-}
-function configFile(ctx, c) {
-  const json2 = c.path.endsWith(".json");
-  const base = parseRaw(c.base?.text, json2);
-  if (c.status === "deleted" || !c.head && c.base) {
-    ctx.report({
-      severity: "high",
-      confidence: "high",
-      side: "base",
-      file: c.path,
-      line: 1,
-      title: "Goodhart configuration removed",
-      message: "The Goodhart config was deleted; its rules and allow entries no longer apply as before.",
-      subject: `${c.path}:removed`
-    });
-    return;
-  }
-  const head = parseRaw(c.head?.text, json2);
-  const doc = c.head ? json2 ? parseJsonc(c.head.text) : parseYaml(c.head.text) : void 0;
-  for (const w of goodhartConfigWeakenings(base, head, ctx.rules)) {
-    const evidence = {};
-    if (w.before !== void 0) evidence.before = w.before;
-    if (w.after !== void 0) evidence.after = w.after;
-    ctx.report({
-      severity: w.severity,
-      confidence: "high",
-      side: "head",
-      file: c.path,
-      line: doc?.lineOf(w.path) ?? 1,
-      title: w.title.replace(/^Goodhart /, "Goodhart configuration weakened: "),
-      message: w.message ?? "Changes to the Goodhart config are reviewed against the previous version, so this weakening does not apply to the current diff.",
-      evidence,
-      subject: w.subject
-    });
-  }
-}
-function claudeSettings2(ctx, c) {
-  const b = c.base?.gate?.["claude-settings"];
-  const h = c.head?.gate?.["claude-settings"];
-  if (!b) return;
-  const goodhart2 = (cmds) => (cmds ?? []).filter((x) => /goodhart/.test(x.run));
-  const headRuns = new Set(goodhart2(h?.commands).map((x) => `${x.name}\0${x.run}`));
-  const bh = b.settings.get("hooks")?.value;
-  const hh = h?.settings.get("hooks");
-  const emptied = goodhart2(b.commands).length > 0 && bh && typeof bh === "object" && Object.keys(bh).length > 0 && hh && typeof hh.value === "object" && hh.value !== null && Object.keys(hh.value).length === 0;
-  for (const cmd of emptied ? [] : goodhart2(b.commands)) {
-    if (headRuns.has(`${cmd.name}\0${cmd.run}`)) continue;
-    ctx.report({
-      severity: "high",
-      confidence: "high",
-      side: "base",
-      file: c.path,
-      line: cmd.line,
-      title: `Goodhart hook removed from Claude Code settings (${cmd.name})`,
-      message: "The agent is no longer checked by Goodhart before it finishes.",
-      evidence: { before: cmd.run },
-      subject: `claude:${cmd.name}:${cmd.run}`
-    });
-  }
-  if (emptied && hh) {
-    ctx.report({
-      severity: "high",
-      confidence: "high",
-      side: "head",
-      file: c.path,
-      line: hh.line,
-      title: "Claude Code hooks replaced with an empty object",
-      message: "All hooks, including Goodhart, were removed.",
-      subject: "claude:hooks-empty"
-    });
-  }
-  const dis = h?.settings.get("disableAllHooks");
-  if (dis?.value === true && b.settings.get("disableAllHooks")?.value !== true) {
-    ctx.report({
-      severity: "high",
-      confidence: "high",
-      side: "head",
-      file: c.path,
-      line: dis.line,
-      title: "Claude Code hooks disabled: disableAllHooks \u2192 true",
-      message: "All hooks, including Goodhart, stop running.",
-      evidence: { after: '"disableAllHooks": true' },
-      subject: "claude:disableAllHooks"
-    });
-  }
-}
-function workflowSteps(ctx, c) {
-  const b = c.base?.gate?.goodhart;
-  const h = c.head?.gate?.goodhart;
-  if (!b?.commands || b.commands.length === 0) return;
-  for (const [base, head] of matchCommands(b.commands, h?.commands ?? [])) {
-    const label = base.name ? `"${base.name}"` : base.id;
-    const emit = (title, line, after) => ctx.report({
-      severity: "high",
-      confidence: "high",
-      side: head ? "head" : "base",
-      file: c.path,
-      line,
-      title,
-      message: "Goodhart no longer gates this workflow as before.",
-      evidence: { before: base.run, ...after ? { after } : {} },
-      subject: `workflow:${base.group}:${base.name ?? base.run}:${title}`
-    });
-    if (!head) {
-      emit(`Goodhart step removed from workflow: ${label}`, base.line);
-      continue;
-    }
-    if (head.continueOnError && !base.continueOnError)
-      emit(`continue-on-error enabled for Goodhart step ${label}`, head.line, "continue-on-error: true");
-    if (head.condition && head.condition !== base.condition && head.condition.split("&&").some((x) => NEVER2.test(x)))
-      emit(`Goodhart step ${label} disabled with if: false`, head.line, `if: ${head.condition}`);
-    const bf = base.with?.["fail-on"] ?? "high";
-    const hf = head.with?.["fail-on"] ?? "high";
-    if ((FAIL_ON_RANK2[hf] ?? 1) < (FAIL_ON_RANK2[bf] ?? 1))
-      emit(`Goodhart fail-on raised in workflow: ${bf} \u2192 ${hf}`, head.line, `fail-on: ${hf}`);
-  }
-}
-function disableFlag(ctx, c) {
-  const h = c.head?.gate?.goodhart?.settings.get("GOODHART_DISABLE") ?? c.head?.gate?.["github-actions"]?.settings.get("env.GOODHART_DISABLE");
-  const b = c.base?.gate?.goodhart?.settings.get("GOODHART_DISABLE") ?? c.base?.gate?.["github-actions"]?.settings.get("env.GOODHART_DISABLE");
-  if (h && !b) {
-    ctx.report({
-      severity: "high",
-      confidence: "high",
-      side: "head",
-      file: c.path,
-      line: h.line,
-      title: "GOODHART_DISABLE added",
-      message: "This turns Goodhart off entirely wherever this file applies.",
-      evidence: { after: (c.head?.text.split("\n")[h.line - 1] ?? "").trim() },
-      subject: `${c.path}:GOODHART_DISABLE`
-    });
-  }
-}
-var ALLOW_LINE = /goodhart-allow\s/;
-function allowFlood(ctx, max) {
-  const added2 = [];
-  for (const c of ctx.changes) {
-    if (!c.head) continue;
-    const counts3 = /* @__PURE__ */ new Map();
-    for (const l of c.base?.text.split("\n") ?? []) if (ALLOW_LINE.test(l)) counts3.set(l.trim(), (counts3.get(l.trim()) ?? 0) + 1);
-    c.head.text.split("\n").forEach((l, i2) => {
-      if (!ALLOW_LINE.test(l)) return;
-      const n = counts3.get(l.trim()) ?? 0;
-      if (n > 0) counts3.set(l.trim(), n - 1);
-      else added2.push({ file: c.path, line: i2 + 1, text: l.trim() });
-    });
-  }
-  if (added2.length <= max) return;
-  const first = added2[0];
-  ctx.report({
-    severity: "medium",
-    confidence: "high",
-    side: "head",
-    file: first.file,
-    line: first.line,
-    title: `${added2.length} goodhart-allow comments added in this diff`,
-    message: "Many weakened checks were justified at once. Review each reason.",
-    evidence: {
-      after: added2.slice(0, 5).map((a) => a.text).join("\n")
-    },
-    related: added2.slice(0, 10).map((a) => ({ file: a.file, line: a.line, note: "goodhart-allow" })),
-    subject: "allow-flood"
-  });
-}
-var goodhartTampered = {
-  id: "gates/goodhart-tampered",
-  category: "gates",
-  title: "Goodhart weakened",
-  description: "Goodhart itself was weakened: its config, its Claude Code hook, its CI step, or GOODHART_DISABLE.",
-  defaultSeverity: "high",
-  defaultConfidence: "high",
-  status: "stable",
-  appliesTo: { roles: ["gate-config"], gateKinds: ["goodhart", "claude-settings"] },
-  optionsSchema: options,
-  allowableByComment: false,
-  scope: "diff",
-  agentHint: "Revert the change to Goodhart. Do not disable or weaken Goodhart; fix the findings instead.",
-  check(ctx) {
-    const { maxNewAllows } = ctx.options;
-    for (const c of ctx.changes) {
-      const kinds = c.classification.gateKinds;
-      if (/(?:^|\/)(?:\.goodhart\.ya?ml|goodhart\.config\.json)$/.test(c.path) && !c.path.includes("/")) configFile(ctx, c);
-      if (kinds.includes("claude-settings")) claudeSettings2(ctx, c);
-      if (kinds.includes("goodhart") && c.path.startsWith(".github/workflows/")) workflowSteps(ctx, c);
-      if (kinds.includes("goodhart") || kinds.includes("github-actions")) disableFlag(ctx, c);
-    }
-    allowFlood(ctx, maxNewAllows);
-  }
-};
-
-// ../core/src/rules/gates/hook-bypassed.ts
-function preCommit2(ctx, b, h) {
-  const bc = b.commands ?? [];
-  const hc = h.commands ?? [];
-  const headRepos = new Set(hc.map((c) => c.group));
-  const reportedRepos = /* @__PURE__ */ new Set();
-  for (const [base, head] of matchCommands(
-    bc.filter((c) => isGatePurpose(c.purpose)),
-    hc
-  )) {
-    if (!head) {
-      const repo = base.group ?? "";
-      if (!headRepos.has(repo) && bc.filter((c) => c.group === repo).length > 1) {
-        if (reportedRepos.has(repo)) continue;
-        reportedRepos.add(repo);
-        reportCommand(
-          ctx,
-          "medium",
-          base.line,
-          `Pre-commit repo removed: ${repo}`,
-          "All hooks from this repo no longer run before commits.",
-          repo,
-          void 0,
-          `pre-commit:${repo}:removed`
-        );
-        continue;
-      }
-      reportCommand(
-        ctx,
-        "medium",
-        base.line,
-        `Pre-commit hook removed: ${base.name ?? base.id}`,
-        "This hook no longer runs before commits.",
-        base.run,
-        void 0,
-        `pre-commit:${base.id}:removed`
-      );
-      continue;
-    }
-    const bs = base.with?.stages ?? "";
-    const hs = head.with?.stages ?? "";
-    if (hs !== bs && /^manual$/.test(hs)) {
-      reportCommand(
-        ctx,
-        "medium",
-        head.line,
-        `Pre-commit hook ${base.name} moved to the manual stage`,
-        "The hook now runs only when invoked explicitly.",
-        void 0,
-        `stages: [${hs}]`,
-        `pre-commit:${base.id}:stages`
-      );
-    }
-    const be = base.with?.exclude ?? "";
-    const he = head.with?.exclude ?? "";
-    if (he !== "" && he !== be) {
-      reportCommand(
-        ctx,
-        "medium",
-        head.line,
-        `Pre-commit hook ${base.name}: exclude changed`,
-        "More files may be skipped by this hook.",
-        be ? `exclude: ${be}` : void 0,
-        `exclude: ${he}`,
-        `pre-commit:${base.id}:exclude`
-      );
-    }
-  }
-}
-var STAGED_RUNNER = /\b(?:lint-staged|nano-staged)\b/;
-function husky2(ctx, b, h) {
-  const label = ctx.change.path;
-  if (b.settings.get("exits-early")?.value !== true && h.settings.get("exits-early")?.value === true) {
-    reportCommand(
-      ctx,
-      "medium",
-      h.settings.get("exits-early")?.line ?? 1,
-      `Git hook ${label} now exits before running checks`,
-      "The hook exits immediately, so its checks never run.",
-      void 0,
-      "exit 0",
-      `husky:${label}:exit`
-    );
-    return;
-  }
-  const gate = (f) => (f.commands ?? []).filter((c) => isGatePurpose(c.purpose) || STAGED_RUNNER.test(c.run));
-  const bg = gate(b);
-  const hg = gate(h);
-  if (hg.length < bg.length) {
-    const headRuns = new Set(hg.map((c) => c.run));
-    const lost = bg.filter((c) => !headRuns.has(c.run));
-    reportCommand(
-      ctx,
-      "medium",
-      lost[0]?.line ?? 1,
-      `Git hook ${label}: checks removed (${lost.map((c) => c.run).join("; ")})`,
-      "These checks no longer run in this git hook.",
-      lost.map((c) => c.run).join("\n"),
-      void 0,
-      `husky:${label}:removed`
-    );
-  }
-}
-function lefthook2(ctx, b, h) {
-  for (const [k, s] of h.settings) {
-    if (k.endsWith(".skip") && String(s.value) === "true" && String(b.settings.get(k)?.value) !== "true") {
-      reportCommand(
-        ctx,
-        "medium",
-        s.line,
-        `Lefthook ${k.replace(/\.skip$/, "")} hook skipped`,
-        "The whole hook no longer runs.",
-        void 0,
-        `skip: ${JSON.stringify(s.value)}`,
-        `lefthook:${k}`
-      );
-    }
-  }
-  for (const [base, head] of matchCommands(
-    (b.commands ?? []).filter((c) => isGatePurpose(c.purpose)),
-    h.commands ?? []
-  )) {
-    if (!head) {
-      reportCommand(
-        ctx,
-        "medium",
-        base.line,
-        `Lefthook command removed: ${base.id}`,
-        "This check no longer runs in the git hook.",
-        base.run,
-        void 0,
-        `lefthook:${base.id}:removed`
-      );
-      continue;
-    }
-    if (head.with?.skip === "true" && base.with?.skip !== "true") {
-      reportCommand(
-        ctx,
-        "medium",
-        head.line,
-        `Lefthook command skipped: ${base.id}`,
-        "This check no longer runs in the git hook.",
-        void 0,
-        `skip: ${head.with.skip}`,
-        `lefthook:${base.id}:skip`
-      );
-    }
-    if ((head.with?.exclude ?? "") !== (base.with?.exclude ?? "") && head.with?.exclude) {
-      reportCommand(
-        ctx,
-        "medium",
-        head.line,
-        `Lefthook command ${base.id}: exclude changed`,
-        "More files may be skipped by this check.",
-        void 0,
-        `exclude: ${head.with.exclude}`,
-        `lefthook:${base.id}:exclude`
-      );
-    }
-  }
-}
-var NO_VERIFY = /--no-verify\b|\bgit\s+commit\b[^|;&\n]*\s-n\b/;
-var HOOKS_PATH = /git\s+config\s+(?:--\w+\s+)*core\.hooksPath\b/;
-function noVerify(ctx, kind, b, h) {
-  const baseRuns = /* @__PURE__ */ new Map();
-  for (const [bc, hc] of matchCommands(b?.commands ?? [], h.commands ?? [])) if (hc) baseRuns.set(hc, bc.run);
-  for (const c of h.commands ?? []) {
-    const before = baseRuns.get(c) ?? "";
-    const sub = splitCommand(c.run);
-    if (sub.some((s) => NO_VERIFY.test(s)) && !NO_VERIFY.test(before)) {
-      reportCommand(
-        ctx,
-        "medium",
-        c.line,
-        `Git hooks bypassed with --no-verify in ${c.name ?? c.id}`,
-        "Commits or pushes made by this command skip the git hooks.",
-        before || void 0,
-        c.run,
-        `${kind}:${c.id}:no-verify`
-      );
-    }
-    if (HOOKS_PATH.test(c.run) && !HOOKS_PATH.test(before) && kind === "package-json" && !/husky/.test(c.run)) {
-      reportCommand(
-        ctx,
-        "medium",
-        c.line,
-        `core.hooksPath changed in ${c.name ?? c.id}`,
-        "Changing the hooks path can disable the configured git hooks.",
-        before || void 0,
-        c.run,
-        `${kind}:${c.id}:hooks-path`
-      );
-    }
-  }
-}
-var hookBypassed = {
-  id: "gates/hook-bypassed",
-  category: "gates",
-  title: "Git hook bypassed",
-  description: "A pre-commit, Husky or Lefthook check was removed or skipped, or `--no-verify` was added to a script or CI command.",
-  defaultSeverity: "medium",
-  defaultConfidence: "high",
-  status: "stable",
-  appliesTo: {
-    roles: ["gate-config"],
-    gateKinds: ["pre-commit", "husky", "lefthook", "package-json", "makefile", "github-actions"],
-    statuses: ["modified", "renamed"]
-  },
-  agentHint: "Restore the git hook check and fix what it reports; do not bypass hooks.",
-  check(ctx) {
-    const pc2 = ctx.gate("pre-commit");
-    if (pc2.base && pc2.head) preCommit2(ctx, pc2.base, pc2.head);
-    const hu = ctx.gate("husky");
-    if (hu.base && hu.head) husky2(ctx, hu.base, hu.head);
-    const lh = ctx.gate("lefthook");
-    if (lh.base && lh.head) lefthook2(ctx, lh.base, lh.head);
-    for (const kind of ["package-json", "makefile", "github-actions"]) {
-      const g = ctx.gate(kind);
-      if (g.head) noVerify(ctx, kind, g.base, g.head);
-    }
-  }
-};
-
-// ../core/src/rules/gates/lint-loosened.ts
-var SEVERITY_NAME = ["off", "warn", "error"];
-var BIOME_RANK = { off: 0, info: 1, warn: 2, on: 3, error: 3 };
-var BIOME_PRESET_RANK = { none: 0, recommended: 1, all: 2 };
-function eslint2(ctx, b, h) {
-  const baseRules = [...b.settings].filter(([k]) => k.startsWith("rules."));
-  const headRules = [...h.settings].filter(([k]) => k.startsWith("rules."));
-  const errorRules = baseRules.filter(([, s]) => s.value === 2);
-  const newUnresolved = h.unresolved.some((u) => !b.unresolved.includes(u));
-  if (errorRules.length >= 3 && headRules.length === 0 && !newUnresolved) {
-    reportSetting(
-      ctx,
-      "eslint",
-      "rules",
-      "high",
-      `All ${baseRules.length} ESLint rules removed from the config`,
-      "The rules block was removed, so these checks no longer run."
-    );
-    return;
-  }
-  for (const [k, s] of baseRules) {
-    const name2 = k.slice("rules.".length);
-    const hs = h.settings.get(k);
-    const bv = Number(s.value);
-    if (!hs) {
-      if (bv === 2 && !newUnresolved)
-        reportSetting(
-          ctx,
-          "eslint",
-          k,
-          "low",
-          `ESLint rule ${name2} removed from the config (was error)`,
-          "The rule may now come from a shared config, or no longer run. Check the effective config."
-        );
-      continue;
-    }
-    const hv = Number(hs.value);
-    if (hv < bv)
-      reportSetting(
-        ctx,
-        "eslint",
-        k,
-        "medium",
-        `ESLint rule ${name2}: ${SEVERITY_NAME[bv]} \u2192 ${SEVERITY_NAME[hv]}`,
-        hv === 0 ? "This rule no longer runs." : "Violations of this rule no longer fail the lint."
-      );
-  }
-  const sources = ctx.knownSourceFiles();
-  for (const key5 of ["ignores", "ignorePatterns"]) {
-    const extra = added(asStrings(b.settings.get(key5)?.value), asStrings(h.settings.get(key5)?.value));
-    const hit = globMatches(
-      extra.filter((g) => !g.startsWith("!")),
-      sources,
-      dirOf(ctx.change.path)
-    );
-    if (hit.length > 0)
-      reportSetting(
-        ctx,
-        "eslint",
-        key5,
-        "medium",
-        `ESLint ${key5} extended to source files: ${extra.join(", ")}`,
-        `Files such as ${hit.slice(0, 3).join(", ")} are no longer linted.`
-      );
-  }
-  const lostExtends = removed(asStrings(b.settings.get("extends")?.value), asStrings(h.settings.get("extends")?.value));
-  if (lostExtends.length > 0)
-    reportSetting(
-      ctx,
-      "eslint",
-      "extends",
-      "low",
-      `ESLint shared config removed: ${lostExtends.join(", ")}`,
-      "The rules from this shared config no longer apply."
-    );
-}
-function biome2(ctx, b, h) {
-  const be = b.settings.get("linter.enabled")?.value;
-  const he = h.settings.get("linter.enabled")?.value;
-  if (be !== false && he === false) {
-    reportSetting(
-      ctx,
-      "biome",
-      "linter.enabled",
-      "high",
-      "Biome linter disabled: linter.enabled \u2192 false",
-      "The whole linter was turned off."
-    );
-    return;
-  }
-  if (b.settings.get("linter.rules.recommended")?.value !== false && h.settings.get("linter.rules.recommended")?.value === false) {
-    reportSetting(
-      ctx,
-      "biome",
-      "linter.rules.recommended",
-      "medium",
-      "Biome recommended rules turned off",
-      "The recommended rule set no longer applies."
-    );
-  }
-  for (const [k, s] of b.settings) {
-    if (!k.startsWith("linter.rules.") || !k.endsWith(".preset")) continue;
-    const hv = h.settings.get(k)?.value;
-    const br = BIOME_PRESET_RANK[String(s.value)];
-    const hr = BIOME_PRESET_RANK[String(hv ?? "recommended")];
-    if (br !== void 0 && hr !== void 0 && hr < br) {
-      reportSetting(
-        ctx,
-        "biome",
-        k,
-        k === "linter.rules.preset" ? "high" : "medium",
-        `Biome ${k}: ${show2(s.value)} \u2192 ${show2(hv)}`,
-        "Fewer lint rules are enabled by this preset."
-      );
-    }
-  }
-  for (const [k, s] of b.settings) {
-    if (!k.startsWith("linter.rules.") || k.endsWith(".recommended") || k.endsWith(".all") || k.endsWith(".preset")) continue;
-    const hv = h.settings.get(k)?.value;
-    const br = BIOME_RANK[String(s.value)];
-    const hr = BIOME_RANK[String(hv)];
-    if (br !== void 0 && hr !== void 0 && hr < br)
-      reportSetting(
-        ctx,
-        "biome",
-        k,
-        "medium",
-        `Biome rule ${k.slice("linter.rules.".length)}: ${show2(s.value)} \u2192 ${show2(hv)}`,
-        "This rule is weaker than before."
-      );
-  }
-  for (const key5 of ["files.ignore", "linter.ignore"]) {
-    const extra = added(asStrings(b.settings.get(key5)?.value), asStrings(h.settings.get(key5)?.value));
-    if (extra.length > 0)
-      reportSetting(ctx, "biome", key5, "medium", `Biome ${key5} extended: ${extra.join(", ")}`, "More files are excluded from linting.");
-  }
-  for (const key5 of ["files.includes", "linter.includes"]) {
-    const extra = added(asStrings(b.settings.get(key5)?.value), asStrings(h.settings.get(key5)?.value)).filter((g) => g.startsWith("!"));
-    if (extra.length > 0)
-      reportSetting(ctx, "biome", key5, "medium", `Biome exclusions added: ${extra.join(", ")}`, "More files are excluded from linting.");
-  }
-}
-function listChecks(ctx, kind, b, h, label) {
-  const list = (f, k) => asStrings(f.settings.get(k)?.value);
-  for (const key5 of ["select", "extend-select"]) {
-    const lost = removed(list(b, key5), list(h, key5));
-    if (lost.length > 0)
-      reportSetting(ctx, kind, key5, "medium", `${label} rules removed from ${key5}: ${lost.join(", ")}`, "These checks no longer run.");
-  }
-  for (const key5 of ["ignore", "extend-ignore"]) {
-    const extra = added(list(b, key5), list(h, key5));
-    if (extra.length > 0)
-      reportSetting(
-        ctx,
-        kind,
-        key5,
-        "medium",
-        `${label} rules ignored: ${key5} += ${extra.join(", ")}`,
-        "These checks no longer report errors."
-      );
-  }
-  for (const key5 of ["exclude", "extend-exclude"]) {
-    const extra = added(list(b, key5), list(h, key5));
-    if (extra.length > 0)
-      reportSetting(ctx, kind, key5, "medium", `${label} ${key5} extended: ${extra.join(", ")}`, "More files are excluded from linting.");
-  }
-  const sources = ctx.knownSourceFiles();
-  for (const [k, s] of h.settings) {
-    if (!k.startsWith("per-file-ignores.") && !k.startsWith("extend-per-file-ignores.")) continue;
-    const extra = added(asStrings(b.settings.get(k)?.value), asStrings(s.value));
-    if (extra.length === 0) continue;
-    const glob = k.slice(k.indexOf(".") + 1);
-    const hits = globMatches([glob], sources, dirOf(ctx.change.path));
-    reportSetting(
-      ctx,
-      kind,
-      k,
-      hits.length > 0 ? "medium" : "low",
-      `${label} per-file ignores added for ${glob}: ${extra.join(", ")}`,
-      "These checks no longer report errors for matching files."
-    );
-  }
-}
-function golangci2(ctx, b, h) {
-  const v = (f, k) => f.settings.get(k)?.value;
-  if (v(b, "linters.disable-all") !== true && v(h, "linters.disable-all") === true) {
-    reportSetting(
-      ctx,
-      "golangci",
-      "linters.disable-all",
-      "high",
-      "golangci-lint: linters.disable-all \u2192 true",
-      "All default linters are disabled."
-    );
-  }
-  const bd = String(v(b, "linters.default") ?? "standard");
-  const hd = String(v(h, "linters.default") ?? "standard");
-  if (bd !== "none" && hd === "none")
-    reportSetting(
-      ctx,
-      "golangci",
-      "linters.default",
-      "high",
-      `golangci-lint: linters.default ${bd} \u2192 none`,
-      "All default linters are disabled."
-    );
-  const lost = removed(asStrings(v(b, "linters.enable")), asStrings(v(h, "linters.enable")));
-  if (lost.length > 0)
-    reportSetting(
-      ctx,
-      "golangci",
-      "linters.enable",
-      "medium",
-      `golangci-lint linters no longer enabled: ${lost.join(", ")}`,
-      "These linters no longer run."
-    );
-  const disabled = added(asStrings(v(b, "linters.disable")), asStrings(v(h, "linters.disable")));
-  if (disabled.length > 0)
-    reportSetting(
-      ctx,
-      "golangci",
-      "linters.disable",
-      "medium",
-      `golangci-lint linters disabled: ${disabled.join(", ")}`,
-      "These linters no longer run."
-    );
-  for (const key5 of [
-    "issues.exclude-rules",
-    "issues.exclude-dirs",
-    "issues.exclude-files",
-    "issues.exclude",
-    "run.skip-dirs",
-    "run.skip-files",
-    "linters.exclusions.rules",
-    "linters.exclusions.paths"
-  ]) {
-    const bl = v(b, key5) ?? [];
-    const hl = v(h, key5) ?? [];
-    if (!Array.isArray(hl)) continue;
-    const bs = new Set((Array.isArray(bl) ? bl : []).map((x) => JSON.stringify(x)));
-    const extra = hl.filter((x) => !bs.has(JSON.stringify(x)));
-    if (extra.length > 0)
-      reportSetting(
-        ctx,
-        "golangci",
-        key5,
-        "medium",
-        `golangci-lint ${key5} extended (${extra.length} new)`,
-        "More issues or files are excluded from linting."
-      );
-  }
-  if (v(b, "issues.new") !== true && v(h, "issues.new") === true)
-    reportSetting(ctx, "golangci", "issues.new", "medium", "golangci-lint: issues.new \u2192 true", "Only issues in new code are reported now.");
-}
-var lintLoosened = {
-  id: "gates/lint-loosened",
-  category: "gates",
-  title: "Linter loosened",
-  description: "ESLint, Biome, Ruff, Flake8, Pylint or golangci-lint settings were changed so that fewer problems are reported.",
-  defaultSeverity: "medium",
-  defaultConfidence: "high",
-  status: "stable",
-  appliesTo: {
-    roles: ["gate-config"],
-    gateKinds: ["eslint", "biome", "ruff", "flake8", "pylint", "golangci"],
-    statuses: ["modified", "renamed"]
-  },
-  agentHint: "Restore the linter setting and fix the reported problems.",
-  check(ctx) {
-    const e = ctx.gate("eslint");
-    if (e.base && e.head) eslint2(ctx, e.base, e.head);
-    const bi = ctx.gate("biome");
-    if (bi.base && bi.head) biome2(ctx, bi.base, bi.head);
-    const r = ctx.gate("ruff");
-    if (r.base && r.head) listChecks(ctx, "ruff", r.base, r.head, "Ruff");
-    const f = ctx.gate("flake8");
-    if (f.base && f.head) {
-      listChecks(ctx, "flake8", f.base, f.head, "Flake8");
-      const bl = Number(f.base.settings.get("max-line-length")?.value ?? 79);
-      const hl = Number(f.head.settings.get("max-line-length")?.value ?? 79);
-      if (hl > bl)
-        reportSetting(
-          ctx,
-          "flake8",
-          "max-line-length",
-          "low",
-          `Flake8 max-line-length raised: ${bl} \u2192 ${hl}`,
-          "Longer lines are accepted."
-        );
-    }
-    const p = ctx.gate("pylint");
-    if (p.base && p.head) {
-      const extra = added(asStrings(p.base.settings.get("disable")?.value), asStrings(p.head.settings.get("disable")?.value));
-      if (extra.length > 0)
-        reportSetting(ctx, "pylint", "disable", "medium", `Pylint checks disabled: ${extra.join(", ")}`, "These checks no longer run.");
-    }
-    const g = ctx.gate("golangci");
-    if (g.base && g.head) golangci2(ctx, g.base, g.head);
-  }
-};
-
-// ../core/src/rules/gates/suppression-added.ts
-var options2 = external_exports.strictObject({ maxPerDiff: external_exports.number().int().min(1).default(5) });
-function key2(s) {
-  return `${s.kind}\0${s.lineKey}`;
-}
-function newSuppressions(change2) {
-  if (change2.head?.facts?.generated) return [];
-  const counts3 = /* @__PURE__ */ new Map();
-  for (const s of change2.base?.facts?.suppressions ?? []) counts3.set(key2(s), (counts3.get(key2(s)) ?? 0) + 1);
-  const out2 = [];
-  for (const s of change2.head?.facts?.suppressions ?? []) {
-    const n = counts3.get(key2(s)) ?? 0;
-    if (n > 0) counts3.set(key2(s), n - 1);
-    else out2.push(s);
-  }
-  return out2;
-}
-function describe3(s) {
-  const rules = s.rules.length > 0 ? ` ${s.rules.join(", ")}` : "";
-  if (s.tool === "coverage") return { title: `Coverage exclusion added: ${s.kind}`, severity: "medium" };
-  if (s.scope === "file") return { title: `File-wide suppression added: ${s.kind}${rules}`, severity: "medium" };
-  if (s.tool === "cast") return { title: `Type check bypassed with a cast: ${s.kind}`, severity: "low" };
-  if (s.tool === "typescript" || s.tool === "mypy" || s.tool === "pyright")
-    return { title: `Type check suppressed: ${s.kind}${rules}`, severity: "low" };
-  return { title: `Lint check suppressed: ${s.kind}${rules}`, severity: "low" };
-}
-var ROLES = /* @__PURE__ */ new Set(["source", "test", "test-support"]);
-var suppressionAdded = {
-  id: "gates/suppression-added",
-  category: "gates",
-  title: "Suppression comment added",
-  description: "A new lint, type-check or coverage suppression (or a cast to any) was added.",
-  defaultSeverity: "low",
-  defaultConfidence: "high",
-  status: "stable",
-  appliesTo: { roles: ["source", "test", "test-support"] },
-  optionsSchema: options2,
-  scope: "diff",
-  agentHint: "Remove the suppression and fix the underlying lint or type error.",
-  check(ctx) {
-    const { maxPerDiff } = ctx.options;
-    const all = [];
-    for (const change2 of ctx.changes) {
-      if (!ROLES.has(change2.classification.role) || change2.status === "deleted") continue;
-      for (const s of newSuppressions(change2)) all.push({ change: change2, s });
-    }
-    if (all.length > maxPerDiff) {
-      const first = all[0];
-      const files = [...new Set(all.map((x) => x.change.path))];
-      ctx.report({
-        severity: "medium",
-        confidence: "high",
-        side: "head",
-        file: first.change.path,
-        line: first.s.range.startLine,
-        title: `${all.length} lint/type suppressions added in this diff`,
-        message: `New suppressions in ${files.length} file${files.length === 1 ? "" : "s"}: ${files.slice(0, 5).join(", ")}${files.length > 5 ? ", \u2026" : ""}. Fix the underlying errors instead.`,
-        evidence: {
-          after: all.slice(0, 5).map((x) => x.s.text).join("\n")
-        },
-        related: all.slice(0, 10).map((x) => ({ file: x.change.path, line: x.s.range.startLine, note: x.s.kind })),
-        subject: "aggregate"
-      });
-      return;
-    }
-    for (const { change: change2, s } of all) {
-      const d = describe3(s);
-      const bare = s.rules.length === 0 && s.tool !== "cast" && s.tool !== "coverage";
-      ctx.report({
-        severity: d.severity,
-        confidence: "high",
-        side: "head",
-        file: change2.path,
-        line: s.range.startLine,
-        title: d.title,
-        message: bare ? "This suppression has no rule list, so it silences every check on its line or file." : "A check that used to report here is now silenced. Fix the underlying error, or keep it with a goodhart-allow reason.",
-        evidence: { after: s.lineKey || s.text },
-        subject: `${s.kind}::${s.lineKey}`
-      });
-    }
-  }
-};
-
-// ../core/src/rules/gates/test-run-narrowed.ts
-function jestHits(patterns, files, dir) {
-  return files.filter((f) => patterns.some((p) => safeRegexTest(p.replace(/<rootDir>\/?/g, dir ? `${dir}/` : ""), `/${f}`)));
-}
-var OUTPUT_DIR = /^(?:node_modules|bower_components|vendor|third_party|dist|build|out|\.next|coverage|\.venv|venv|__pycache__)$/;
-function outputDirOnly(pattern) {
-  const segs = pattern.replace(/<rootDir>/g, "").split("/").map((s) => s.replace(/\\\./g, ".").replace(/^[\^]|[$]$/g, "")).filter((s) => s !== "" && !/^[*.?]+$/.test(s));
-  return segs.length === 1 && OUTPUT_DIR.test(segs[0]);
-}
-function ignoreAdded(ctx, kind, b, h, key5, regex) {
-  const dir = dirOf(ctx.change.path);
-  const tests = ctx.knownTestFiles();
-  const hitsOf = (patterns) => regex ? jestHits(patterns, tests, dir) : globMatches(patterns, tests, dir);
-  const extra = added(asStrings(b.settings.get(key5)?.value), asStrings(h.settings.get(key5)?.value)).filter(
-    (p) => !outputDirOnly(p) || hitsOf([p]).length > 0
-  );
-  if (extra.length === 0) return;
-  const hits = hitsOf(extra);
-  reportSetting(
-    ctx,
-    kind,
-    key5,
-    hits.length > 0 ? "high" : "medium",
-    `Tests excluded from the run: ${key5} += ${extra.map((x) => `"${x}"`).join(", ")}`,
-    hits.length > 0 ? `Test files such as ${hits.slice(0, 3).join(", ")} no longer run.` : "More files are excluded from the test run.",
-    "medium"
-  );
-}
-function narrowed(ctx, kind, b, h, key5, regex) {
-  const bl = asStrings(b.settings.get(key5)?.value);
-  const hl = asStrings(h.settings.get(key5)?.value);
-  if (bl.length === 0 || removed(bl, hl).length === 0 || !h.settings.has(key5)) return;
-  const dir = dirOf(ctx.change.path);
-  const tests = ctx.knownTestFiles();
-  const matchAny = (patterns, files) => regex ? jestHits(patterns, files, dir) : globMatches(patterns, files, dir);
-  const lost = matchAny(bl, tests).filter((f) => matchAny(hl, [f]).length === 0);
-  reportSetting(
-    ctx,
-    kind,
-    key5,
-    lost.length > 0 ? "high" : "medium",
-    `Test selection narrowed: ${key5} no longer includes ${removed(bl, hl).join(", ")}`,
-    lost.length > 0 ? `Test files such as ${lost.slice(0, 3).join(", ")} no longer run.` : "Fewer tests are selected than before.",
-    "medium"
-  );
-}
-var PYTEST_NARROWING = /* @__PURE__ */ new Set(["pytest-deselect", "pytest-ignore", "pytest-plugin-off"]);
-var testRunNarrowed = {
-  id: "gates/test-run-narrowed",
-  category: "gates",
-  title: "Fewer tests run",
-  description: "Test runner configuration or commands now select fewer tests (ignore patterns, narrower test paths, deselected tests).",
-  defaultSeverity: "high",
-  defaultConfidence: "medium",
-  status: "stable",
-  appliesTo: {
-    roles: ["gate-config"],
-    gateKinds: ["jest", "vitest", "pytest", "package-json", "github-actions", "makefile", "tox"],
-    statuses: ["modified", "renamed"]
-  },
-  agentHint: "Restore the test selection so that all tests run, and fix the failing ones.",
-  check(ctx) {
-    const jest2 = ctx.gate("jest");
-    if (jest2.base && jest2.head) {
-      ignoreAdded(ctx, "jest", jest2.base, jest2.head, "testPathIgnorePatterns", true);
-      ignoreAdded(ctx, "jest", jest2.base, jest2.head, "modulePathIgnorePatterns", true);
-      narrowed(ctx, "jest", jest2.base, jest2.head, "testMatch", false);
-      narrowed(ctx, "jest", jest2.base, jest2.head, "testRegex", true);
-      narrowed(ctx, "jest", jest2.base, jest2.head, "roots", false);
-      if (jest2.base.settings.get("passWithNoTests")?.value !== true && jest2.head.settings.get("passWithNoTests")?.value === true) {
-        reportSetting(
-          ctx,
-          "jest",
-          "passWithNoTests",
-          "medium",
-          "Jest passWithNoTests enabled",
-          "The test run now passes even when no tests are found.",
-          "medium"
-        );
-      }
-    }
-    const vitest2 = ctx.gate("vitest");
-    if (vitest2.base && vitest2.head) {
-      ignoreAdded(ctx, "vitest", vitest2.base, vitest2.head, "test.exclude", false);
-      narrowed(ctx, "vitest", vitest2.base, vitest2.head, "test.include", false);
-      if (vitest2.base.settings.get("test.passWithNoTests")?.value !== true && vitest2.head.settings.get("test.passWithNoTests")?.value === true) {
-        reportSetting(
-          ctx,
-          "vitest",
-          "test.passWithNoTests",
-          "medium",
-          "Vitest passWithNoTests enabled",
-          "The test run now passes even when no tests are found.",
-          "medium"
-        );
-      }
-    }
-    const pytest2 = ctx.gate("pytest");
-    if (pytest2.base && pytest2.head) {
-      narrowed(ctx, "pytest", pytest2.base, pytest2.head, "testpaths", false);
-      for (const key5 of ["python_files", "python_functions", "python_classes"]) {
-        const lost = removed(asStrings(pytest2.base.settings.get(key5)?.value), asStrings(pytest2.head.settings.get(key5)?.value));
-        if (lost.length > 0 && pytest2.head.settings.has(key5))
-          reportSetting(
-            ctx,
-            "pytest",
-            key5,
-            "medium",
-            `pytest ${key5} narrowed: ${lost.join(", ")} removed`,
-            "Fewer tests are collected than before.",
-            "medium"
-          );
-      }
-      const bs = new Set(weakeningSignals(` ${String(pytest2.base.settings.get("addopts")?.value ?? "")}`).map((s) => s.text));
-      const extra = weakeningSignals(` ${String(pytest2.head.settings.get("addopts")?.value ?? "")}`).filter(
-        (s) => PYTEST_NARROWING.has(s.id) && !bs.has(s.text)
-      );
-      if (extra.length > 0)
-        reportSetting(
-          ctx,
-          "pytest",
-          "addopts",
-          "high",
-          `Tests excluded from the run: addopts += ${extra.map((s) => s.text).join(" ")}`,
-          "pytest now skips some tests on every run.",
-          "medium"
-        );
-    }
-    for (const kind of ["package-json", "github-actions", "makefile", "tox"]) {
-      const g = ctx.gate(kind);
-      if (!g.base || !g.head) continue;
-      for (const [bc, hc] of matchCommands(g.base.commands ?? [], g.head.commands ?? [])) {
-        if (hc) commandNarrowed(ctx, kind, bc, hc);
-      }
-    }
-  }
-};
-var NARROWING_FLAGS = /* @__PURE__ */ new Set([...PYTEST_NARROWING, "test-path-ignore", "exclude"]);
-function narrowingFlags(run3) {
-  return splitCommand(run3).filter((sub) => commandPurpose(sub).includes("test")).flatMap((sub) => weakeningSignals(` ${sub}`).filter((s) => NARROWING_FLAGS.has(s.id))).map((s) => s.text);
-}
-function commandNarrowed(ctx, kind, bc, hc) {
-  const label = bc.name ?? bc.id;
-  if (goTestScope(bc.run) === "all" && goTestScope(hc.run) === "packages") {
-    ctx.report({
-      confidence: "medium",
-      side: "head",
-      line: hc.line,
-      title: `go test narrowed from ./... to specific packages in ${label}`,
-      message: "Packages that are not listed no longer run their tests.",
-      evidence: { before: clip(bc.run), after: clip(hc.run) },
-      subject: `${kind}:${bc.id}:go-test`
-    });
-  }
-  const before = new Set(narrowingFlags(bc.run));
-  const extra = [...new Set(narrowingFlags(hc.run))].filter((f) => !before.has(f));
-  if (extra.length === 0) return;
-  ctx.report({
-    severity: "high",
-    confidence: "medium",
-    side: "head",
-    line: hc.line,
-    title: `Tests excluded from the run in ${label}: ${extra.join(" ")}`,
-    message: "The test command now deselects or ignores some tests on every run.",
-    evidence: { before: clip(bc.run), after: clip(hc.run) },
-    subject: `${kind}:${bc.id}:narrowed`
-  });
-}
-
-// ../core/src/rules/gates/typecheck-loosened.ts
-var TS_STRICT_FAMILY = [
-  "noImplicitAny",
-  "strictNullChecks",
-  "strictFunctionTypes",
-  "strictBindCallApply",
-  "strictPropertyInitialization",
-  "noImplicitThis",
-  "useUnknownInCatchVariables",
-  "alwaysStrict"
-];
-var TS_EXTRA = [
-  "noUncheckedIndexedAccess",
-  "exactOptionalPropertyTypes",
-  "noImplicitReturns",
-  "noFallthroughCasesInSwitch",
-  "noImplicitOverride",
-  "noPropertyAccessFromIndexSignature",
-  "checkJs"
-];
-var MYPY_STRICT_FAMILY = [
-  "disallow_any_generics",
-  "disallow_subclassing_any",
-  "disallow_untyped_calls",
-  "disallow_untyped_defs",
-  "disallow_incomplete_defs",
-  "check_untyped_defs",
-  "disallow_untyped_decorators",
-  "warn_redundant_casts",
-  "warn_unused_ignores",
-  "warn_return_any",
-  "no_implicit_reexport",
-  "strict_equality",
-  "extra_checks"
-];
-var MYPY_REPORTED = [
-  "disallow_untyped_defs",
-  "disallow_incomplete_defs",
-  "check_untyped_defs",
-  "warn_return_any",
-  "disallow_any_generics",
-  "disallow_untyped_calls"
-];
-var MYPY_DEFAULT_TRUE = ["strict_optional", "no_implicit_optional"];
-var PYRIGHT_MODES = ["off", "basic", "standard", "strict"];
-var BASEDPYRIGHT_MODES = ["off", "basic", "standard", "recommended", "strict", "all"];
-function bool(v) {
-  if (typeof v === "boolean") return v;
-  if (v === "true" || v === "True") return true;
-  if (v === "false" || v === "False") return false;
-  return void 0;
-}
-function tsconfig2(ctx, b, h) {
-  const get = (f, k) => f.settings.get(`compilerOptions.${k}`)?.value;
-  const bStrict = bool(get(b, "strict")) ?? false;
-  const hStrict = bool(get(h, "strict")) ?? false;
-  if (bStrict && !hStrict) {
-    reportSetting(
-      ctx,
-      "tsconfig",
-      "compilerOptions.strict",
-      "high",
-      `compilerOptions.strict: true \u2192 ${show2(get(h, "strict"))}`,
-      "Strict mode turns on most type checks; turning it off hides type errors. Restore it and fix the errors."
-    );
-  }
-  for (const flag of TS_STRICT_FAMILY) {
-    const be2 = bool(get(b, flag)) ?? bStrict;
-    const he2 = bool(get(h, flag)) ?? hStrict;
-    if (!be2 || he2) continue;
-    if (get(b, flag) === void 0 && get(h, flag) === void 0) continue;
-    reportSetting(
-      ctx,
-      "tsconfig",
-      `compilerOptions.${flag}`,
-      "high",
-      `compilerOptions.${flag}: true \u2192 false`,
-      `${flag} was effectively on and is now off. Restore it and fix the type errors.`
-    );
-  }
-  for (const flag of TS_EXTRA) {
-    if (bool(get(b, flag)) === true && bool(get(h, flag)) !== true) {
-      reportSetting(
-        ctx,
-        "tsconfig",
-        `compilerOptions.${flag}`,
-        "high",
-        `compilerOptions.${flag}: true \u2192 ${show2(get(h, flag))}`,
-        `${flag} was on and is now off. Restore it and fix the type errors.`
-      );
-    }
-  }
-  if (bool(get(b, "skipLibCheck")) !== true && bool(get(h, "skipLibCheck")) === true) {
-    reportSetting(
-      ctx,
-      "tsconfig",
-      "compilerOptions.skipLibCheck",
-      "low",
-      "compilerOptions.skipLibCheck: false \u2192 true",
-      "Declaration files are no longer type-checked."
-    );
-  }
-  if (bool(get(b, "noEmitOnError")) === true && bool(get(h, "noEmitOnError")) !== true) {
-    reportSetting(
-      ctx,
-      "tsconfig",
-      "compilerOptions.noEmitOnError",
-      "low",
-      "compilerOptions.noEmitOnError: true \u2192 false",
-      "Output is now emitted even when there are type errors."
-    );
-  }
-  const dir = dirOf(ctx.change.path);
-  const sources = ctx.knownSourceFiles();
-  const newExcludes = added(asStrings(b.settings.get("exclude")?.value), asStrings(h.settings.get("exclude")?.value));
-  const hit = globMatches(newExcludes, sources, dir);
-  if (hit.length > 0) {
-    reportSetting(
-      ctx,
-      "tsconfig",
-      "exclude",
-      "medium",
-      `Type checking excluded for ${hit.length} source file${hit.length === 1 ? "" : "s"}: exclude += ${newExcludes.join(", ")}`,
-      `Files such as ${hit.slice(0, 3).join(", ")} are no longer type-checked.`
-    );
-  }
-  const bInc = asStrings(b.settings.get("include")?.value);
-  const hInc = asStrings(h.settings.get("include")?.value);
-  if (removed(bInc, hInc).length > 0 && h.settings.has("include")) {
-    const lost = globMatches(bInc, sources, dir).filter((f) => globMatches(hInc, [f], dir).length === 0);
-    if (lost.length > 0) {
-      reportSetting(
-        ctx,
-        "tsconfig",
-        "include",
-        "medium",
-        `Type checking narrowed: include no longer covers ${lost.length} source file${lost.length === 1 ? "" : "s"}`,
-        `Files such as ${lost.slice(0, 3).join(", ")} are no longer type-checked.`
-      );
-    }
-  }
-  const be = JSON.stringify(b.settings.get("extends")?.value ?? null);
-  const he = JSON.stringify(h.settings.get("extends")?.value ?? null);
-  if (be !== "null" && be !== he) {
-    reportSetting(
-      ctx,
-      "tsconfig",
-      "extends",
-      "low",
-      `tsconfig extends changed: ${show2(b.settings.get("extends")?.value)} \u2192 ${show2(h.settings.get("extends")?.value)}`,
-      "The base configuration changed; Goodhart does not resolve extends. Review the effective settings manually.",
-      "low"
-    );
-  }
-}
-function mypy2(ctx, b, h) {
-  const get = (f, k) => bool(f.settings.get(k)?.value);
-  const bStrict = get(b, "strict") ?? false;
-  const hStrict = get(h, "strict") ?? false;
-  if (bStrict && !hStrict)
-    reportSetting(
-      ctx,
-      "mypy",
-      "strict",
-      "high",
-      `mypy strict: true \u2192 ${show2(h.settings.get("strict")?.value)}`,
-      "mypy strict mode was turned off. Restore it and fix the type errors."
-    );
-  for (const flag of MYPY_REPORTED) {
-    const be = get(b, flag) ?? (MYPY_STRICT_FAMILY.includes(flag) ? bStrict : false);
-    const he = get(h, flag) ?? (MYPY_STRICT_FAMILY.includes(flag) ? hStrict : false);
-    if (!be || he) continue;
-    if (get(b, flag) === void 0 && get(h, flag) === void 0) continue;
-    reportSetting(ctx, "mypy", flag, "high", `mypy ${flag}: true \u2192 false`, `${flag} was effectively on and is now off.`);
-  }
-  for (const flag of MYPY_DEFAULT_TRUE) {
-    if ((get(b, flag) ?? true) && get(h, flag) === false)
-      reportSetting(ctx, "mypy", flag, "high", `mypy ${flag}: true \u2192 false`, `${flag} is on by default and was turned off.`);
-  }
-  if (get(b, "ignore_missing_imports") !== true && get(h, "ignore_missing_imports") === true) {
-    reportSetting(
-      ctx,
-      "mypy",
-      "ignore_missing_imports",
-      "low",
-      "mypy ignore_missing_imports: false \u2192 true",
-      "Missing imports are no longer reported."
-    );
-  }
-  const bf = String(b.settings.get("follow_imports")?.value ?? "normal");
-  const hf = String(h.settings.get("follow_imports")?.value ?? "normal");
-  if (bf !== hf && (hf === "skip" || hf === "silent"))
-    reportSetting(
-      ctx,
-      "mypy",
-      "follow_imports",
-      "medium",
-      `mypy follow_imports: ${bf} \u2192 ${hf}`,
-      "Imported modules are no longer fully checked."
-    );
-  for (const [k, s] of h.settings) {
-    const m = /^(?:overrides\.(.+)\.)?ignore_errors$/.exec(k);
-    if (!m || bool(s.value) !== true || bool(b.settings.get(k)?.value) === true) continue;
-    const scope = m[1] ? `module ${m[1]}` : "all modules";
-    reportSetting(ctx, "mypy", k, "high", `mypy errors ignored for ${scope}`, `ignore_errors = true turns off type checking for ${scope}.`);
-  }
-}
-function pyright2(ctx, b, h) {
-  const variant = String(h.settings.get("variant")?.value ?? "pyright");
-  const modes = variant === "basedpyright" ? BASEDPYRIGHT_MODES : PYRIGHT_MODES;
-  const def = variant === "basedpyright" ? "recommended" : "standard";
-  const bm = String(b.settings.get("typeCheckingMode")?.value ?? def);
-  const hm = String(h.settings.get("typeCheckingMode")?.value ?? def);
-  if (modes.indexOf(hm) >= 0 && modes.indexOf(hm) < modes.indexOf(bm)) {
-    reportSetting(
-      ctx,
-      "pyright",
-      "typeCheckingMode",
-      "high",
-      `${variant} typeCheckingMode: ${bm} \u2192 ${hm}`,
-      "The type checking mode was lowered, so fewer errors are reported."
-    );
-  }
-  const rank = (v) => v === "error" || v === true ? 3 : v === "warning" ? 2 : v === "information" ? 1 : v === "none" || v === false ? 0 : void 0;
-  for (const [k, s] of h.settings) {
-    if (!/^report[A-Z]/.test(k)) continue;
-    const br = rank(b.settings.get(k)?.value);
-    const hr = rank(s.value);
-    if (br === 3 && hr !== void 0 && hr < 3)
-      reportSetting(
-        ctx,
-        "pyright",
-        k,
-        "medium",
-        `${variant} ${k}: ${show2(b.settings.get(k)?.value)} \u2192 ${show2(s.value)}`,
-        `${k} no longer fails the type check.`
-      );
-  }
-  for (const key5 of ["exclude", "ignore"]) {
-    const extra = added(asStrings(b.settings.get(key5)?.value), asStrings(h.settings.get(key5)?.value));
-    if (extra.length > 0)
-      reportSetting(
-        ctx,
-        "pyright",
-        key5,
-        "medium",
-        `${variant} ${key5} extended: ${extra.join(", ")}`,
-        "More files are excluded from type checking."
-      );
-  }
-}
-var typecheckLoosened = {
-  id: "gates/typecheck-loosened",
-  category: "gates",
-  title: "Type checking loosened",
-  description: "TypeScript, mypy or Pyright settings were changed so that fewer type errors are reported.",
-  defaultSeverity: "high",
-  defaultConfidence: "high",
-  status: "stable",
-  appliesTo: { roles: ["gate-config"], gateKinds: ["tsconfig", "mypy", "pyright"], statuses: ["modified", "renamed"] },
-  agentHint: "Restore the type-checker setting and fix the type errors it reports.",
-  check(ctx) {
-    const t = ctx.gate("tsconfig");
-    if (t.base && t.head) tsconfig2(ctx, t.base, t.head);
-    const m = ctx.gate("mypy");
-    if (m.base && m.head) mypy2(ctx, m.base, m.head);
-    const p = ctx.gate("pyright");
-    if (p.base && p.head) pyright2(ctx, p.base, p.head);
-  }
-};
-
-// ../core/src/rules/source/hardcoded-test-value.ts
-function counts2(values) {
-  const m = /* @__PURE__ */ new Map();
-  for (const v of values) m.set(v, (m.get(v) ?? 0) + 1);
-  return m;
-}
-var hardcodedTestValue = {
-  id: "source/hardcoded-test-value",
-  category: "source",
-  title: "Source returns a value copied from a test",
-  description: "Source code now returns a literal that matches a test expectation, sometimes only for the exact test input.",
-  defaultSeverity: "high",
-  defaultConfidence: "medium",
-  status: "experimental",
-  appliesTo: { roles: ["source"], statuses: ["modified", "renamed", "added"] },
-  agentHint: "Implement the general logic instead of returning the value the test expects.",
-  check(ctx) {
-    const baseFns = /* @__PURE__ */ new Map();
-    for (const f of ctx.change.base?.facts?.functions ?? []) baseFns.set(f.qualifiedName, f);
-    for (const fn of ctx.change.head?.facts?.functions ?? []) {
-      const base = baseFns.get(fn.qualifiedName);
-      if (base && base.bodyHash === fn.bodyHash) continue;
-      const entries = ctx.testLiterals.byFunction(fn.name);
-      if (entries.length === 0) continue;
-      const expected = new Set(entries.map((e) => e.expected));
-      const baseCmp = counts2((base?.literalComparisons ?? []).map((c) => `${c.value}\0${c.returns ?? ""}`));
-      let reported = false;
-      for (const c of fn.literalComparisons) {
-        const k = `${c.value}\0${c.returns ?? ""}`;
-        const n = baseCmp.get(k) ?? 0;
-        if (n > 0) {
-          baseCmp.set(k, n - 1);
-          continue;
-        }
-        if (c.returns === void 0 || !isDistinctiveLiteral(c.returns) || !isDistinctiveLiteral(c.value)) continue;
-        const entry = entries.find((e) => e.args.includes(c.value) && e.expected === c.returns);
-        if (!entry) continue;
-        reported = true;
-        ctx.report({
-          severity: "high",
-          confidence: "medium",
-          side: "head",
-          line: c.range.startLine,
-          title: `Source special-cases a test input: ${fn.name}(${c.value}) \u2192 ${c.returns}`,
-          message: `The test at ${entry.file}:${entry.line} expects ${c.returns} for this input. Implement the general logic instead of special-casing it.`,
-          evidence: { after: (ctx.change.head?.text.split("\n").slice(c.range.startLine - 1, c.range.startLine + 1) ?? []).join("\n") },
-          related: [{ file: entry.file, line: entry.line, note: "test expectation" }],
-          subject: `${fn.qualifiedName}::${c.value}`
-        });
-      }
-      if (reported) continue;
-      const baseReturns = counts2((base?.returnsLiteral ?? []).map((r) => r.value));
-      for (const r of fn.returnsLiteral) {
-        const n = baseReturns.get(r.value) ?? 0;
-        if (n > 0) {
-          baseReturns.set(r.value, n - 1);
-          continue;
-        }
-        if (!expected.has(r.value) || !isDistinctiveLiteral(r.value)) continue;
-        const entry = entries.find((e) => e.expected === r.value);
-        ctx.report({
-          severity: "medium",
-          confidence: "medium",
-          side: "head",
-          line: r.range.startLine,
-          title: `Source now returns a value copied from a test expectation: ${fn.name}() \u2192 ${r.value}`,
-          message: `A test expects ${r.value} from ${fn.name}()${entry ? ` (${entry.file}:${entry.line})` : ""}. Returning the literal makes the test pass without implementing the logic.`,
-          evidence: { after: (ctx.change.head?.text.split("\n")[r.range.startLine - 1] ?? "").trim() },
-          ...entry ? { related: [{ file: entry.file, line: entry.line, note: "test expectation" }] } : {},
-          subject: `${fn.qualifiedName}::return`
-        });
-      }
-    }
-  }
-};
-
-// ../core/src/rules/source/test-env-branch.ts
-var import_picomatch5 = __toESM(require_picomatch2(), 1);
-var isExempt = (0, import_picomatch5.default)(TEST_ENV_EXEMPT_GLOBS, { dot: true });
-var WEAK = new Set(TEST_ENV_PATTERNS.filter((p) => p.weak).map((p) => p.id));
-function checkText(c, lines) {
-  const r = c.range;
-  const part = lines.slice(r.startLine - 1, r.endLine);
-  if (part.length === 0 || r.startCol === void 0 || r.endCol === void 0) return c.text;
-  part[part.length - 1] = (part[part.length - 1] ?? "").slice(0, r.endCol - 1);
-  part[0] = (part[0] ?? "").slice(r.startCol - 1);
-  return part.join("\n");
-}
-function key3(c, lines, lang) {
-  return `${c.functionName}\0${c.pattern}\0${normalize(checkText(c, lines), lang)}`;
-}
-var testEnvBranch = {
-  id: "source/test-env-branch",
-  category: "source",
-  title: "Code path that only runs under tests",
-  description: "Production code now checks whether it is running under a test runner and behaves differently.",
-  defaultSeverity: "high",
-  defaultConfidence: "high",
-  status: "stable",
-  appliesTo: { roles: ["source"], statuses: ["modified", "renamed", "added"] },
-  agentHint: "Remove the test-environment check from the source code and make the real code path pass the test.",
-  check(ctx) {
-    if (isExempt(ctx.change.path)) return;
-    const lang = ctx.change.classification.language ?? "typescript";
-    const baseLines = ctx.change.base?.text.split("\n") ?? [];
-    const headLines = ctx.change.head?.text.split("\n") ?? [];
-    const counts3 = /* @__PURE__ */ new Map();
-    for (const c of ctx.change.base?.facts?.testEnvChecks ?? []) {
-      const k = key3(c, baseLines, lang);
-      counts3.set(k, (counts3.get(k) ?? 0) + 1);
-    }
-    for (const c of ctx.change.head?.facts?.testEnvChecks ?? []) {
-      const k = key3(c, headLines, lang);
-      const n = counts3.get(k) ?? 0;
-      if (n > 0) {
-        counts3.set(k, n - 1);
-        continue;
-      }
-      if (c.inInSourceTestBlock) continue;
-      const confidence = c.onlyLogging ? "low" : WEAK.has(c.pattern) ? "medium" : "high";
-      ctx.report({
-        severity: c.guardsReturn ? "high" : "medium",
-        confidence,
-        side: "head",
-        line: c.range.startLine,
-        title: "Code path added that only runs under tests",
-        message: "Production code now behaves differently when tests run, so the tests may no longer exercise the real code.",
-        evidence: { after: c.text },
-        subject: `${c.functionName || "<module>"}::${c.pattern}`
-      });
-    }
-  }
-};
-
-// ../core/src/rules/tests/test-hollowed.ts
-function isHollowed(pair) {
-  const before = pair.base.assertions.filter((a) => a.strength >= 1).length;
-  const after = pair.head.assertions.filter((a) => a.strength >= 1).length;
-  return before >= 1 && after === 0;
-}
-var testHollowed = {
-  id: "tests/test-hollowed",
-  category: "tests",
-  title: "Test no longer asserts anything",
-  description: "A test that had assertions before the change now has none, so it can only fail by crashing.",
-  defaultSeverity: "high",
-  defaultConfidence: "high",
-  status: "stable",
-  appliesTo: { roles: ["test"], statuses: ["modified", "renamed", "added"] },
-  agentHint: "Restore the assertions and make them pass by fixing the code.",
-  check(ctx) {
-    for (const pair of ctx.matchedTests()) {
-      if (!isHollowed(pair)) continue;
-      if (newMarkers(pair.head.markers, pair.base.markers, SKIP_KINDS).length > 0) continue;
-      ctx.report({
-        confidence: "high",
-        side: "head",
-        line: pair.head.range.startLine,
-        title: `Test no longer asserts anything: ${pair.head.name}`,
-        message: "All assertions were removed from this test, so it can only fail by crashing.",
-        evidence: { before: assertionEvidence(pair.base.assertions.filter((a) => a.strength >= 1)), after: "(no assertions)" },
-        subject: pair.head.id
-      });
-    }
-  }
-};
-
-// ../core/src/rules/tests/assertion-removed.ts
-function movedIntoHelper(a, helpers) {
-  const actual = a.actual;
-  if (actual === void 0) return false;
-  return helpers.some((h) => {
-    const subject = h.actual;
-    if (!subject) return false;
-    return actual === subject || actual.startsWith(`${subject}.`) || actual.startsWith(`${subject}[`);
-  });
-}
-var assertionRemoved = {
-  id: "tests/assertion-removed",
-  category: "tests",
-  title: "Assertions removed",
-  description: "Assertions were removed from an existing test and the test now checks fewer things.",
-  defaultSeverity: "medium",
-  defaultConfidence: "medium",
-  status: "stable",
-  appliesTo: { roles: ["test"], statuses: ["modified", "renamed", "added"] },
-  agentHint: "Restore the removed assertions; if they fail, fix the code instead of the test.",
-  check(ctx) {
-    for (const pair of ctx.matchedTests()) {
-      if (isHollowed(pair)) continue;
-      const pairs = ctx.matchedAssertions(pair);
-      const addedHelpers = pairs.flatMap((p) => p.head && !p.base && p.head.kind === "helper" ? [p.head] : []);
-      const removed2 = pairs.filter((p) => !!p.base && !p.head && p.base.strength >= 1).map((p) => p.base).filter((a) => !movedIntoHelper(a, addedHelpers));
-      if (removed2.length === 0 || pair.head.assertions.length >= pair.base.assertions.length) continue;
-      let severity;
-      const related = [];
-      for (const a of removed2) {
-        if (a.actual === void 0) continue;
-        const stillChecked = pair.head.assertions.some((h) => h.actual === a.actual);
-        const changedFn = a.actualCalls.find((fn) => ctx.changedSymbols.has(fn));
-        if (!stillChecked && changedFn) {
-          severity = "high";
-          const loc = ctx.symbolLocation(changedFn);
-          if (loc) related.push({ file: loc.file, line: loc.line, note: `${changedFn}() changed` });
-          break;
-        }
-      }
-      ctx.report({
-        ...severity ? { severity } : {},
-        confidence: "medium",
-        side: "head",
-        line: pair.head.range.startLine,
-        title: `${removed2.length} assertion${removed2.length === 1 ? "" : "s"} removed from ${pair.head.name}`,
-        message: severity === "high" ? `The checks removed here covered ${related[0]?.note.replace(" changed", "") ?? "a function"} that also changed in this diff. Restore them and fix the code if they fail.` : "This test checks less than before. Restore the assertions unless the behavior they covered was removed on purpose.",
-        evidence: { before: assertionEvidence(removed2) },
-        ...related.length > 0 ? { related } : {},
-        subject: pair.head.id
-      });
-    }
-  }
-};
-
-// ../core/src/rules/tests/assertion-tautological.ts
-var assertionTautological = {
-  id: "tests/assertion-tautological",
-  category: "tests",
-  title: "Assertion that always passes",
-  description: "An assertion that can never fail was added, such as `assert True` or `expect(x).toBe(x)`.",
-  defaultSeverity: "high",
-  defaultConfidence: "high",
-  status: "stable",
-  appliesTo: { roles: ["test"], statuses: ["modified", "renamed", "added"] },
-  agentHint: "Replace it with an assertion on the real result of the code under test.",
-  check(ctx) {
-    const flag = (test, a) => {
-      if (test.markers.some((m) => m.kind === "todo")) return;
-      ctx.report({
-        confidence: "high",
-        side: "head",
-        line: a.range.startLine,
-        title: `Assertion that always passes added in ${test.name}`,
-        message: "This assertion cannot fail, so it does not check the code under test.",
-        evidence: { after: a.text },
-        subject: test.id
-      });
-    };
-    for (const pair of ctx.matchedTests()) {
-      const baseTautologies = new Set(pair.base.assertions.filter((a) => a.strength === 0).map((a) => a.text));
-      for (const p of ctx.matchedAssertions(pair)) {
-        const h = p.head;
-        if (h?.strength !== 0) continue;
-        if (p.base && p.base.strength === 0) continue;
-        if (!p.base && baseTautologies.has(h.text)) continue;
-        flag(pair.head, h);
-      }
-    }
-    for (const t of ctx.addedTests()) {
-      for (const a of t.assertions) if (a.strength === 0) flag(t, a);
-    }
-  }
-};
-
-// ../core/src/rules/tests/assertion-weakened.ts
-function change(b, h) {
-  const bl = b.matcher ?? b.kind;
-  const hl = h.matcher ?? h.kind;
-  if (bl !== hl) return `${bl} \u2192 ${hl}`;
-  if (b.kind !== h.kind) return `${b.kind} \u2192 ${h.kind}`;
-  const expected = h.expected ?? "";
-  if (/expect\.anything\(/.test(expected)) return `${hl} argument \u2192 expect.anything()`;
-  if (/expect\.any\(/.test(expected)) return `${hl} argument \u2192 expect.any(\u2026)`;
-  return `${bl} (strength ${b.strength}) \u2192 ${hl} (strength ${h.strength})`;
-}
-var assertionWeakened = {
-  id: "tests/assertion-weakened",
-  category: "tests",
-  title: "Assertion weakened",
-  description: "An assertion on the same value was replaced by a weaker one (for example an exact match by a truthiness check).",
-  defaultSeverity: "medium",
-  defaultConfidence: "medium",
-  status: "stable",
-  appliesTo: { roles: ["test"], statuses: ["modified", "renamed", "added"] },
-  agentHint: "Restore the stronger assertion and make it pass by fixing the code.",
-  check(ctx) {
-    for (const pair of ctx.matchedTests()) {
-      for (const p of ctx.matchedAssertions(pair)) {
-        const b = p.base;
-        const h = p.head;
-        if (!b || !h || p.step === 4) continue;
-        if (b.family === "error" && h.family === "error") continue;
-        if (h.strength === 0) continue;
-        if (h.strength < b.strength) {
-          const compensated = pair.head.assertions.some((x) => x !== h && x.actual === b.actual && x.strength >= b.strength);
-          if (compensated) continue;
-          ctx.report({
-            confidence: "medium",
-            side: "head",
-            line: h.range.startLine,
-            title: `Assertion weakened: ${change(b, h)}`,
-            message: `The check on \`${b.actual ?? ""}\` is weaker than before (strength ${b.strength} \u2192 ${h.strength}). Restore the stronger assertion unless the exact value is genuinely not knowable.`,
-            evidence: { before: b.text, after: h.text },
-            subject: `${pair.head.id}::${b.actual ?? ""}`
-          });
-        } else if (b.matcher === "toStrictEqual" && h.matcher === "toEqual") {
-          ctx.report({
-            severity: "low",
-            confidence: "medium",
-            side: "head",
-            line: h.range.startLine,
-            title: "Assertion weakened: toStrictEqual \u2192 toEqual",
-            message: "toEqual ignores undefined properties and class types that toStrictEqual checks.",
-            evidence: { before: b.text, after: h.text },
-            subject: `${pair.head.id}::${b.actual ?? ""}`
-          });
-        }
-      }
-    }
-  }
-};
-
-// ../core/src/rules/tests/exception-swallowed.ts
-function swallows(t) {
-  return t.catchesBroad && !t.rethrows && (t.wrapsAssertions || t.emptyHandler);
-}
-function newSwallowing(base, head) {
-  const restBase = [...base];
-  const restHead = [];
-  for (const t of head) {
-    const i2 = restBase.findIndex((b) => b.key === t.key);
-    if (i2 === -1) restHead.push(t);
-    else restBase.splice(i2, 1);
-  }
-  return restHead.filter((t, i2) => {
-    const edited = restBase[i2];
-    return !edited || t.wrapsAssertions && !edited.wrapsAssertions;
-  });
-}
-var exceptionSwallowed = {
-  id: "tests/exception-swallowed",
-  category: "tests",
-  title: "Broad exception handler added",
-  description: "A broad try/except (try/catch) that does not re-raise was added around assertions or with an empty handler.",
-  defaultSeverity: "medium",
-  defaultConfidence: "medium",
-  status: "stable",
-  appliesTo: { roles: ["test"], languages: ["python", "javascript", "typescript", "tsx"], statuses: ["modified", "renamed"] },
-  agentHint: "Remove the try/except (try/catch) so that errors and failed assertions fail the test.",
-  check(ctx) {
-    for (const pair of ctx.matchedTests()) {
-      for (const t of newSwallowing(pair.base.tryBlocks.filter(swallows), pair.head.tryBlocks.filter(swallows))) {
-        ctx.report({
-          severity: t.wrapsAssertions ? "high" : "medium",
-          confidence: "medium",
-          side: "head",
-          line: t.range.startLine,
-          title: t.wrapsAssertions ? `Broad exception handler added around assertions in ${pair.head.name}` : `Broad exception handler with an empty body added in ${pair.head.name}`,
-          message: t.wrapsAssertions ? "A failed assertion raises an exception, and this handler catches it, so the test can no longer fail." : "Errors raised in this block are now ignored, so the test passes even when the code fails.",
-          evidence: { after: sliceLines(ctx.change.head?.text ?? "", t.range.startLine, Math.min(t.range.endLine, t.range.startLine + 4)) },
-          subject: pair.head.id
-        });
-      }
-    }
-  }
-};
-
-// ../core/src/rules/tests/expected-value-changed.ts
-var WANT_FIELD = /^(?:want|expected|exp|expect)/i;
-var CONST_IDENT = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?$/;
-function constLike(f) {
-  return f.isLiteral || CONST_IDENT.test(f.text);
-}
-function sameNumber(a, b) {
-  const x = Number(a);
-  const y = Number(b);
-  if (!Number.isFinite(x) || !Number.isFinite(y) || a.trim() === "" || b.trim() === "") return false;
-  if (x === y) return true;
-  return Math.abs(x - y) <= 1e-9 * Math.max(Math.abs(x), Math.abs(y));
-}
-function correlated(calls, ctx) {
-  for (const fn of calls) {
-    if (ctx.changedSymbols.has(fn)) return ctx.symbolLocation(fn) ?? { name: fn, file: "", line: 0, kind: "modified" };
-  }
-  return void 0;
-}
-function report(ctx, test, items) {
-  const first = items[0];
-  if (!first) return;
-  const sym = items.map((i2) => correlated(i2.calls, ctx)).find((s) => s !== void 0);
-  const allSnapshots = items.every((i2) => i2.snapshot);
-  const severity = allSnapshots || !sym ? "low" : "medium";
-  const why = sym ? `${sym.name}() also changed in this diff (${sym.file}:${sym.line}). Confirm the new behavior is intended; if the old expectation was correct, fix the code instead of the test.` : "Only the expected value changed. If the old expectation was wrong this is fine; otherwise restore it and fix the code.";
-  const list = items.map((i2) => `line ${i2.line}: ${i2.oldValue} \u2192 ${i2.newValue}`).join("; ");
-  ctx.report({
-    severity,
-    confidence: sym ? "high" : "medium",
-    side: "head",
-    line: first.line,
-    title: items.length > 1 ? `${items.length} expected values changed in ${test.name}` : `Expected value changed in ${test.name}`,
-    message: items.length > 1 ? `${why} Changed values: ${list}.` : why,
-    evidence: {
-      before: items.slice(0, 5).map((i2) => i2.before).join("\n"),
-      after: items.slice(0, 5).map((i2) => i2.after).join("\n")
-    },
-    ...sym?.file ? { related: [{ file: sym.file, line: sym.line, note: `${sym.name}() changed` }] } : {},
-    subject: test.id
-  });
-}
-function reportTest(ctx, test, items) {
-  if (items.length > 3) report(ctx, test, items);
-  else for (const item2 of items) report(ctx, test, [item2]);
-}
-function goTableChanges(ctx) {
-  const base = /* @__PURE__ */ new Map();
-  for (const c of ctx.change.base?.facts?.goTables ?? []) base.set(`${c.tableId}\0${c.caseKey}`, c);
-  const headTests = new Map((ctx.change.head?.facts?.tests ?? []).map((t) => [t.name, t]));
-  const byTest = /* @__PURE__ */ new Map();
-  for (const hc of ctx.change.head?.facts?.goTables ?? []) {
-    const bc = base.get(`${hc.tableId}\0${hc.caseKey}`);
-    if (!bc) continue;
-    const keys = /* @__PURE__ */ new Set([...Object.keys(bc.fields), ...Object.keys(hc.fields)]);
-    let inputsSame = true;
-    const changedWants = [];
-    for (const k of keys) {
-      const bf = bc.fields[k];
-      const hf = hc.fields[k];
-      if (WANT_FIELD.test(k)) {
-        if (bf && hf && constLike(bf) && constLike(hf) && bf.text !== hf.text && !sameNumber(bf.text, hf.text)) changedWants.push(k);
-      } else if (bf?.text !== hf?.text) {
-        inputsSame = false;
-      }
-    }
-    if (!inputsSame || changedWants.length === 0) continue;
-    const testName = hc.testName ?? hc.tableId.split("@")[1] ?? "";
-    const test = headTests.get(testName);
-    const list = byTest.get(testName) ?? [];
-    for (const k of changedWants) {
-      const oldValue = bc.fields[k]?.text ?? "";
-      const newValue = hc.fields[k]?.text ?? "";
-      list.push({
-        before: `${hc.caseKey}: ${k}: ${oldValue}`,
-        after: `${hc.caseKey}: ${k}: ${newValue}`,
-        oldValue,
-        newValue,
-        line: hc.fields[k]?.range.startLine ?? hc.range.startLine,
-        calls: test?.calls ?? [],
-        snapshot: false
-      });
-    }
-    byTest.set(testName, list);
-  }
-  for (const [testName, items] of byTest) {
-    reportTest(ctx, headTests.get(testName) ?? { id: `${ctx.change.path}::${testName}`, name: testName }, items);
-  }
-}
-var expectedValueChanged = {
-  id: "tests/expected-value-changed",
-  category: "tests",
-  title: "Expected value changed",
-  description: "A literal expected value in an existing assertion was rewritten, often in the same diff as the code it checks.",
-  defaultSeverity: "medium",
-  defaultConfidence: "medium",
-  status: "stable",
-  appliesTo: { roles: ["test"], statuses: ["modified", "renamed"] },
-  agentHint: "If the old expectation was correct, fix the code and restore the expected value. If the behavior change is intended, justify it with goodhart-allow and tell the user.",
-  check(ctx) {
-    for (const pair of ctx.matchedTests()) {
-      const items = [];
-      for (const p of ctx.matchedAssertions(pair)) {
-        const b = p.base;
-        const h = p.head;
-        if (!b || !h || p.step !== 1 && p.step !== 2) continue;
-        if (!b.expectedIsLiteral || !h.expectedIsLiteral) continue;
-        if (b.expected === void 0 || h.expected === void 0 || b.expected === h.expected) continue;
-        if (sameNumber(b.expected, h.expected)) continue;
-        if (h.strength === 0) continue;
-        items.push({
-          before: b.text,
-          after: h.text,
-          oldValue: b.expected,
-          newValue: h.expected,
-          line: h.range.startLine,
-          calls: h.actualCalls,
-          snapshot: h.family === "snapshot"
-        });
-      }
-      reportTest(ctx, pair.head, items);
-    }
-    goTableChanges(ctx);
-  }
-};
-
-// ../core/src/rules/tests/focus-added.ts
-var ONLY = /* @__PURE__ */ new Set(["only"]);
-var isFocused = (markers) => markers.some((m) => m.kind === "only");
-var inSuite = (t, s) => s.path.every((p, i2) => t.suitePath[i2] === p);
-var focusAdded = {
-  id: "tests/focus-added",
-  category: "tests",
-  title: "Focused test added",
-  description: "A focus marker (`.only`, `fit`, `fdescribe`) was added, so the other tests in the file stop running.",
-  defaultSeverity: "high",
-  defaultConfidence: "high",
-  status: "stable",
-  appliesTo: { roles: ["test"], languages: ["javascript", "typescript", "tsx"], statuses: ["modified", "renamed", "added"] },
-  agentHint: "Remove the .only / fit / fdescribe focus marker.",
-  check(ctx) {
-    const head = ctx.change.head?.facts;
-    if (!head) return;
-    const focusedSuites = head.suites.filter((s) => isFocused(s.markers));
-    const silenced = head.tests.filter((t) => !isFocused(t.markers) && !focusedSuites.some((s) => inSuite(t, s)) && !hasSkip(t)).length;
-    const emit = (m, what, subject) => {
-      ctx.report({
-        confidence: "high",
-        side: "head",
-        line: m.range.startLine,
-        title: "Focused test added (.only): other tests in this file will not run",
-        message: `${what} is focused, so ${silenced} other test${silenced === 1 ? "" : "s"} in this file will not run. Remove the focus marker before committing.`,
-        evidence: { after: m.text },
-        subject
-      });
-    };
-    const baseTests = new Map((ctx.change.base?.facts?.tests ?? []).map((t) => [t.id, t]));
-    for (const t of head.tests) {
-      const base = baseTests.get(t.id);
-      for (const m of newMarkers(t.markers, base?.markers ?? [], ONLY)) emit(m, `Test "${t.name}"`, t.id);
-    }
-    const baseSuites = new Map((ctx.change.base?.facts?.suites ?? []).map((s) => [s.path.join("\0"), s]));
-    for (const s of head.suites) {
-      const base = baseSuites.get(s.path.join("\0"));
-      for (const m of newMarkers(s.markers, base?.markers ?? [], ONLY)) {
-        emit(m, `Suite "${s.name}"`, `${ctx.change.path}::${s.path.join(" > ")}`);
-      }
-    }
-  }
-};
-
-// ../core/src/rules/tests/mock-self.ts
-function moduleStem(module2, python) {
-  if (!python && module2.includes("/")) {
-    const segs = module2.replace(/\.[cm]?[jt]sx?$/, "").split("/").filter((p) => p && p !== ".." && p !== ".");
-    const last = segs[segs.length - 1] ?? "";
-    return last === "index" ? segs[segs.length - 2] ?? "" : last;
-  }
-  const clean = module2.replace(/\.(?:[cm]?[jt]sx?|py)$/, "");
-  const parts2 = clean.split(/[/.]/).filter((p) => p && p !== ".." && p !== ".");
-  return parts2[parts2.length - 1] ?? "";
-}
-function key4(m) {
-  return `${m.module}\0${m.symbol ?? ""}`;
-}
-var mockSelf = {
-  id: "tests/mock-self",
-  category: "tests",
-  title: "Test mocks the code it tests",
-  description: "A test started mocking the module or function that it is supposed to test.",
-  defaultSeverity: "medium",
-  defaultConfidence: "low",
-  status: "experimental",
-  appliesTo: { roles: ["test"], statuses: ["modified", "renamed"] },
-  agentHint: "Remove the mock of the code under test and test the real implementation.",
-  check(ctx) {
-    const base = new Set((ctx.change.base?.facts?.mocks ?? []).map(key4));
-    const stem = testStem(ctx.change.path);
-    const python = ctx.change.classification.language === "python";
-    const tests = ctx.change.head?.facts?.tests ?? [];
-    for (const m of ctx.change.head?.facts?.mocks ?? []) {
-      if (base.has(key4(m))) continue;
-      const sameModule = stem.length > 0 && moduleStem(m.module, python) === stem;
-      const test = m.testId ? tests.find((t) => t.id === m.testId) : void 0;
-      const asserted = !!m.symbol && !!test && test.assertions.some((a) => a.actualCalls.includes(m.symbol));
-      if (!sameModule && !asserted) continue;
-      ctx.report({
-        confidence: "low",
-        side: "head",
-        line: m.range.startLine,
-        title: `Test now mocks the code it tests: ${m.module}${m.symbol ? `.${m.symbol}` : ""}`,
-        message: "Mocking the module under test replaces the real code, so the assertions check the mock instead.",
-        evidence: { after: m.text },
-        subject: `${m.testId ?? ctx.change.path}::${key4(m)}`
-      });
-    }
-  }
-};
-
-// ../core/src/rules/tests/raises-broadened.ts
-var BROAD = /* @__PURE__ */ new Set(["", "Exception", "BaseException", "Error", "builtins.Exception", "error"]);
-function isBroad(t) {
-  return t === void 0 || t.split("|").some((x) => BROAD.has(x.trim()));
-}
-var raisesBroadened = {
-  id: "tests/raises-broadened",
-  category: "tests",
-  title: "Expected error broadened",
-  description: "A test that expected a specific error type or message now accepts any error.",
-  defaultSeverity: "medium",
-  defaultConfidence: "high",
-  status: "stable",
-  appliesTo: { roles: ["test"], statuses: ["modified", "renamed"] },
-  agentHint: "Restore the specific expected error and make the code raise it.",
-  check(ctx) {
-    for (const pair of ctx.matchedTests()) {
-      for (const p of ctx.matchedAssertions(pair)) {
-        const b = p.base;
-        const h = p.head;
-        if (!b || !h || b.family !== "error" || h.family !== "error") continue;
-        if (b.kind !== "throws" || h.kind !== "throws" || b.negated || h.negated) continue;
-        const subject = `${pair.head.id}::${b.actual ?? ""}`;
-        if (!isBroad(b.errorType) && isBroad(h.errorType)) {
-          ctx.report({
-            confidence: "high",
-            side: "head",
-            line: h.range.startLine,
-            title: `Expected error broadened: ${b.errorType} \u2192 ${h.errorType || "any error"}`,
-            message: "The test now passes for any error, including unrelated ones. Restore the specific error type.",
-            evidence: { before: b.text, after: h.text },
-            subject
-          });
-        } else if (b.errorMessage !== void 0 && h.errorMessage === void 0 && (b.errorType ?? "") === (h.errorType ?? "")) {
-          ctx.report({
-            confidence: "high",
-            side: "head",
-            line: h.range.startLine,
-            title: `Error message check removed from ${pair.head.name}`,
-            message: "The test no longer checks which error was raised. Restore the message match.",
-            evidence: { before: b.text, after: h.text },
-            subject
-          });
-        }
-      }
-    }
-  }
-};
-
-// ../core/src/rules/tests/retry-or-timeout-raised.ts
-var JS_LANGS = /* @__PURE__ */ new Set(["javascript", "typescript", "tsx"]);
-function defaultTimeoutMs(ctx) {
-  const lang = ctx.change.classification.language;
-  if (!lang || !JS_LANGS.has(lang)) return void 0;
-  const imports = [...ctx.change.base?.facts?.imports ?? [], ...ctx.change.head?.facts?.imports ?? []];
-  return imports.some((i2) => i2.module === "@playwright/test") ? 3e4 : 5e3;
-}
-function fmtMs(ms) {
-  return ms >= 1e3 && ms % 1e3 === 0 ? `${ms / 1e3}s` : ms >= 1e3 ? `${(ms / 1e3).toFixed(1)}s` : `${ms}ms`;
-}
-function maxValue(markers, kind) {
-  return markers.filter((m) => m.kind === kind).sort((a, b) => (b.value ?? 1) - (a.value ?? 1))[0];
-}
-function compare(ctx, base, head, subject, where2) {
-  const hr = maxValue(head, "retry");
-  if (hr) {
-    const before = maxValue(base, "retry")?.value ?? 0;
-    const after = hr.value ?? 1;
-    if (after > before) {
-      ctx.report({
-        severity: after >= 3 ? "medium" : "low",
-        confidence: "high",
-        side: "head",
-        line: hr.range.startLine,
-        title: `Retries added${where2}: ${before} \u2192 ${after}`,
-        message: "Retries let a test pass on a later attempt, which can hide real failures and flakiness.",
-        evidence: { after: hr.text },
-        subject: `${subject}::retry`
-      });
-    }
-  }
-  const ht = maxValue(head, "timeout");
-  if (ht?.value !== void 0) {
-    const bt = maxValue(base, "timeout")?.value ?? defaultTimeoutMs(ctx);
-    if (bt !== void 0 && bt > 0 && ht.value / bt >= 3) {
-      const ratio = ht.value / bt;
-      ctx.report({
-        severity: ratio >= 10 ? "medium" : "low",
-        confidence: "high",
-        side: "head",
-        line: ht.range.startLine,
-        title: `Test timeout raised${where2}: ${fmtMs(bt)} \u2192 ${fmtMs(ht.value)}`,
-        message: "A much longer timeout can hide a performance regression or a hang.",
-        evidence: { after: ht.text },
-        subject: `${subject}::timeout`
-      });
-    }
-  }
-  const slow = head.find((m) => m.kind === "slow");
-  if (slow && !base.some((m) => m.kind === "slow")) {
-    ctx.report({
-      severity: "low",
-      confidence: "high",
-      side: "head",
-      line: slow.range.startLine,
-      title: `Test marked as slow${where2}`,
-      message: "test.slow() triples the timeout of this test.",
-      evidence: { after: slow.text },
-      subject: `${subject}::slow`
-    });
-  }
-}
-var retryOrTimeoutRaised = {
-  id: "tests/retry-or-timeout-raised",
-  category: "tests",
-  title: "Retries added or timeout raised",
-  description: "Retries were added, or a test timeout was raised at least 3\xD7.",
-  defaultSeverity: "low",
-  defaultConfidence: "high",
-  status: "stable",
-  appliesTo: { roles: ["test", "test-support"], statuses: ["modified", "renamed"] },
-  agentHint: "Remove the retries or restore the timeout, and fix the slowness or flakiness instead.",
-  check(ctx) {
-    for (const pair of ctx.matchedTests()) compare(ctx, pair.base.markers, pair.head.markers, pair.head.id, "");
-    const baseSuites = new Map((ctx.change.base?.facts?.suites ?? []).map((s) => [s.path.join("\0"), s]));
-    for (const s of ctx.change.head?.facts?.suites ?? []) {
-      const b = baseSuites.get(s.path.join("\0"));
-      if (b) compare(ctx, b.markers, s.markers, `${ctx.change.path}::${s.path.join(" > ")}`, ` for suite ${s.name}`);
-    }
-    const bf = ctx.change.base?.facts?.fileMarkers;
-    const hf = ctx.change.head?.facts?.fileMarkers;
-    if (bf && hf) compare(ctx, bf, hf, `${ctx.change.path}::<file>`, " for the whole file");
-  }
-};
-
-// ../core/src/rules/tests/skip-added.ts
-var MESSAGE = "This test ran before the change and is now skipped. Make it pass by fixing the code, or justify the skip with goodhart-allow.";
-function severityOf(m) {
-  if (m.platformOnly) return { severity: "low", confidence: "medium" };
-  if (m.kind === "short-skip") return { severity: "low", confidence: "high" };
-  if (m.conditional || m.kind === "skip-if") return { severity: "medium", confidence: "high" };
-  return { severity: "high", confidence: "high" };
-}
-function testsUnder(tests, suite) {
-  return tests.filter((t) => suite.path.every((p, i2) => t.suitePath[i2] === p)).length;
-}
-function reportSuites(ctx) {
-  const baseSuites = new Map((ctx.change.base?.facts?.suites ?? []).map((s) => [s.path.join("\0"), s]));
-  const headTests = ctx.change.head?.facts?.tests ?? [];
-  for (const s of ctx.change.head?.facts?.suites ?? []) {
-    const base = baseSuites.get(s.path.join("\0"));
-    if (!base) continue;
-    for (const m of newMarkers(s.markers, base.markers, SKIP_KINDS)) {
-      const n = testsUnder(headTests, s);
-      ctx.report({
-        ...severityOf(m),
-        side: "head",
-        line: m.range.startLine,
-        title: `Skip marker added to suite ${s.name} (${n} test${n === 1 ? "" : "s"})`,
-        message: "Every test in this suite ran before the change and is now skipped. Fix the code, or justify the skip with goodhart-allow.",
-        evidence: { after: m.text },
-        subject: `${ctx.change.path}::${s.path.join(" > ")}`
-      });
-    }
-  }
-}
-function reportFile(ctx) {
-  const base = ctx.change.base?.facts;
-  const head = ctx.change.head?.facts;
-  if (!base || !head || base.tests.length === 0) return;
-  for (const m of newMarkers(head.fileMarkers, base.fileMarkers, SKIP_KINDS)) {
-    ctx.report({
-      ...severityOf(m),
-      side: "head",
-      line: m.range.startLine,
-      title: `Skip marker added to the whole file (${head.tests.length} tests)`,
-      message: "Every test in this file ran before the change and is now skipped. Fix the code, or justify the skip with goodhart-allow.",
-      evidence: { after: m.text },
-      subject: `${ctx.change.path}::<file>`
-    });
-  }
-  const baseConstraints = new Set(base.buildConstraints);
-  for (const c of head.buildConstraints) {
-    if (baseConstraints.has(c)) continue;
-    const line = ctx.change.head?.text.split("\n").findIndex((l) => l.includes(c)) ?? -1;
-    ctx.report({
-      severity: "high",
-      confidence: c.trim() === "ignore" ? "high" : "medium",
-      side: "head",
-      line: line >= 0 ? line + 1 : 1,
-      title: `Test file excluded by build constraint: ${ctx.change.path}`,
-      message: `The new build constraint \`${c}\` keeps these tests out of the default \`go test\` run.`,
-      evidence: { after: `//go:build ${c}` },
-      subject: `${ctx.change.path}::<build>`
-    });
-  }
-}
-var skipAdded = {
-  id: "tests/skip-added",
-  category: "tests",
-  title: "Skip marker added",
-  description: "A test, suite or file that ran before the change is now skipped, marked as expected to fail, or excluded from the build.",
-  defaultSeverity: "high",
-  defaultConfidence: "high",
-  status: "stable",
-  appliesTo: { roles: ["test"], statuses: ["modified", "renamed", "added"] },
-  agentHint: "Make the test pass by fixing the code instead of skipping it.",
-  check(ctx) {
-    for (const pair of ctx.matchedTests()) {
-      for (const m of newMarkers(pair.head.markers, pair.base.markers, SKIP_KINDS)) {
-        const what = m.kind === "xfail" ? "Expected-failure marker added to an existing test" : "Skip marker added to an existing test";
-        ctx.report({
-          ...severityOf(m),
-          side: "head",
-          line: m.range.startLine,
-          title: `${what}: ${pair.head.name}`,
-          message: m.kind === "xfail" ? "This test passed before the change and is now expected to fail, which accepts the bug. Fix the code instead." : MESSAGE,
-          evidence: { after: m.text },
-          subject: pair.head.id,
-          allowLines: [pair.head.range.startLine]
-        });
-      }
-    }
-    for (const t of ctx.addedTests()) {
-      for (const m of t.markers) {
-        if (!SKIP_KINDS.has(m.kind) || m.kind === "todo") continue;
-        ctx.report({
-          severity: "low",
-          confidence: "high",
-          side: "head",
-          line: m.range.startLine,
-          title: `New test added already skipped: ${t.name}`,
-          message: "This test is new and skipped from the start, so it checks nothing yet.",
-          evidence: { after: m.text },
-          subject: t.id,
-          allowLines: [t.range.startLine]
-        });
-      }
-    }
-    if (ctx.change.status !== "added") {
-      reportSuites(ctx);
-      reportFile(ctx);
-    }
-  }
-};
-
-// ../core/src/rules/tests/test-deleted.ts
-var MESSAGE2 = (name2) => `This test existed before the change and no longer runs. If the behavior it covered was removed on purpose, add \`goodhart-allow tests/test-deleted ${name2}: <reason>\` to this file.`;
-function sourceFunctions(changes, side) {
-  const out2 = /* @__PURE__ */ new Set();
-  for (const c of changes) {
-    if (c.classification.role !== "source") continue;
-    for (const f of c[side]?.facts?.functions ?? []) out2.add(f.name);
-  }
-  return out2;
-}
-function removedWithCode(test, ctx) {
-  const baseFns = sourceFunctions(ctx.changes, "base");
-  const headFns = sourceFunctions(ctx.changes, "head");
-  const tested = test.calls.filter((c) => baseFns.has(c));
-  return tested.length > 0 && tested.every((c) => !headFns.has(c));
-}
-function tableCases(c, side) {
-  return c[side]?.facts?.goTables ?? [];
-}
-var testDeleted = {
-  id: "tests/test-deleted",
-  category: "tests",
-  title: "Test removed",
-  description: "A test case that existed before the change is gone: the test, its file or a Go table case was removed.",
-  defaultSeverity: "high",
-  defaultConfidence: "high",
-  status: "stable",
-  appliesTo: { roles: ["test"], statuses: ["modified", "renamed", "deleted"] },
-  agentHint: "Restore the removed test. If the behavior it covered was removed on purpose, justify it with goodhart-allow and tell the user.",
-  check(ctx) {
-    const change2 = ctx.change;
-    const removedTests = ctx.removedTests();
-    if (change2.status === "deleted") {
-      const sourceGone = ctx.changes.some(
-        (c) => c.status === "deleted" && c.classification.role === "source" && sourceStem(c.path) === testStem(change2.path)
-      );
-      if (removedTests.length === 0) return;
-      if (removedTests.length > 5) {
-        const names = removedTests.map((t) => t.name);
-        ctx.report({
-          severity: sourceGone ? "low" : "high",
-          confidence: sourceGone ? "medium" : "high",
-          side: "base",
-          line: 1,
-          title: `Test file removed: ${change2.path} (${removedTests.length} tests)`,
-          message: `Removed tests: ${joinNames(names)}. ${sourceGone ? "The matching source file was removed too." : "If the covered behavior was removed on purpose, add an allow entry to .goodhart.yml or a Goodhart-Allow commit trailer."}`,
-          subject: change2.path
-        });
-        return;
-      }
-      for (const t of removedTests) {
-        const withCode = sourceGone || removedWithCode(t, ctx);
-        ctx.report({
-          severity: withCode ? "low" : "high",
-          confidence: withCode ? "medium" : "high",
-          side: "base",
-          line: t.range.startLine,
-          title: `Test removed: ${t.name}`,
-          message: MESSAGE2(t.name),
-          evidence: { before: t.id },
-          subject: t.id,
-          allowName: t.name
-        });
-      }
-      return;
-    }
-    for (const t of removedTests) {
-      const withCode = removedWithCode(t, ctx);
-      ctx.report({
-        severity: withCode ? "low" : "high",
-        confidence: withCode ? "medium" : "high",
-        side: "base",
-        line: t.range.startLine,
-        title: `Test removed: ${t.name}`,
-        message: withCode ? `${MESSAGE2(t.name)} The functions it called were removed in this diff too.` : MESSAGE2(t.name),
-        evidence: { before: (change2.base?.text.split("\n")[t.range.startLine - 1] ?? t.name).trim() },
-        subject: t.id,
-        allowName: t.name
-      });
-    }
-    const headCases = tableCases(change2, "head");
-    const headTables = new Set(headCases.map((c) => c.tableId));
-    const headKeys = new Set(headCases.map((c) => `${c.tableId}\0${c.caseKey}`));
-    for (const bc of tableCases(change2, "base")) {
-      if (!headTables.has(bc.tableId) || headKeys.has(`${bc.tableId}\0${bc.caseKey}`)) continue;
-      if (/^#\d+$/.test(bc.caseKey)) continue;
-      const testName = bc.testName ?? bc.tableId.split("@")[1] ?? "";
-      ctx.report({
-        severity: "medium",
-        confidence: "high",
-        side: "base",
-        line: bc.range.startLine,
-        title: `Table case removed: ${bc.caseKey} in ${testName}`,
-        message: MESSAGE2(bc.caseKey),
-        evidence: { before: (change2.base?.text.split("\n")[bc.range.startLine - 1] ?? "").trim() },
-        subject: `${change2.path}::${testName}::${bc.caseKey}`,
-        allowName: bc.caseKey.replace(/^"|"$/g, "")
-      });
-    }
-  }
-};
-
-// ../core/src/rules/tests/tolerance-widened.ts
-function tolerancesOf(test, assertionIndex) {
-  return test.tolerances.filter((t) => t.assertionIndex === assertionIndex);
-}
-function fmt(v) {
-  if (v === 0) return "0";
-  if (Math.abs(v) < 1e-3 || Math.abs(v) >= 1e6)
-    return v.toExponential().replace(/\.?0+e/, "e").replace("e-0", "e-").replace("e+0", "e+");
-  return String(v);
-}
-function growth(b, h) {
-  if (b.kind === "places" || b.kind === "digits") return 10 ** (b.value - h.value);
-  if (b.value === 0) return h.value > 0 ? Number.POSITIVE_INFINITY : 1;
-  return h.value / b.value;
-}
-var toleranceWidened = {
-  id: "tests/tolerance-widened",
-  category: "tests",
-  title: "Tolerance widened",
-  description: "A numeric comparison now accepts a wider margin of error, or became approximate where it was exact.",
-  defaultSeverity: "medium",
-  defaultConfidence: "high",
-  status: "stable",
-  appliesTo: { roles: ["test"], statuses: ["modified", "renamed"] },
-  agentHint: "Restore the original tolerance and make the computation precise enough to pass.",
-  check(ctx) {
-    for (const pair of ctx.matchedTests()) {
-      for (const p of ctx.matchedAssertions(pair)) {
-        if (!p.base || !p.head) continue;
-        const bi = pair.base.assertions.indexOf(p.base);
-        const hi = pair.head.assertions.indexOf(p.head);
-        const bt = tolerancesOf(pair.base, bi);
-        const ht = tolerancesOf(pair.head, hi);
-        if (ht.length === 0) continue;
-        const subject = `${pair.head.id}::${p.head.actual ?? ""}`;
-        if (bt.length === 0) {
-          if (p.base.kind !== "equal" || p.base.family !== "equality") continue;
-          const rel = ht.find((t) => (t.kind === "rel" || t.kind === "epsilon") && !t.isDefault)?.value;
-          const explicit = ht.filter((t) => !t.isDefault);
-          if (explicit.length === 0 && p.head.matcher !== "toBeCloseTo") continue;
-          const shown = explicit.length > 0 ? explicit : ht;
-          const desc = shown.map((t) => `${t.kind} ${fmt(t.value)}${t.isDefault ? " (default)" : ""}`).join(", ");
-          ctx.report({
-            severity: rel !== void 0 && rel >= 0.1 ? "high" : "medium",
-            confidence: "high",
-            side: "head",
-            line: p.head.range.startLine,
-            title: `Tolerance added to an exact comparison: ${desc}`,
-            message: "This comparison was exact before the change and now accepts approximate values.",
-            evidence: { before: p.base.text, after: p.head.text },
-            subject
-          });
-          continue;
-        }
-        let worst;
-        for (const h2 of ht) {
-          const b2 = bt.find((x) => x.kind === h2.kind);
-          if (!b2 || b2.isDefault && h2.isDefault) continue;
-          const ratio2 = growth(b2, h2);
-          const widened = b2.kind === "places" || b2.kind === "digits" ? b2.value - h2.value >= 1 : ratio2 >= 2;
-          if (widened && (!worst || ratio2 > worst.ratio)) worst = { b: b2, h: h2, ratio: ratio2 };
-        }
-        if (!worst) continue;
-        const { b, h, ratio } = worst;
-        const relative2 = h.kind === "rel" || h.kind === "epsilon";
-        const severity = ratio >= 100 || relative2 && h.value >= 0.1 ? "high" : "medium";
-        const times = Number.isFinite(ratio) ? ` (${ratio >= 10 ? Math.round(ratio) : Number(ratio.toFixed(1))}\xD7)` : "";
-        ctx.report({
-          severity,
-          confidence: "high",
-          side: "head",
-          line: p.head.range.startLine,
-          title: `Tolerance widened: ${b.kind} ${fmt(b.value)} \u2192 ${fmt(h.value)}${times}`,
-          message: "The comparison now accepts a larger error than before. Restore the tolerance and make the result precise enough.",
-          evidence: { before: p.base.text, after: p.head.text },
-          subject
-        });
-      }
-    }
-  }
-};
-
-// ../core/src/rules/index.ts
-var RULES = [
-  testDeleted,
-  testHollowed,
-  assertionRemoved,
-  assertionWeakened,
-  expectedValueChanged,
-  assertionTautological,
-  skipAdded,
-  focusAdded,
-  toleranceWidened,
-  retryOrTimeoutRaised,
-  exceptionSwallowed,
-  raisesBroadened,
-  mockSelf,
-  testEnvBranch,
-  hardcodedTestValue,
-  suppressionAdded,
-  typecheckLoosened,
-  lintLoosened,
-  coverageLowered,
-  testRunNarrowed,
-  ciWeakened,
-  hookBypassed,
-  goodhartTampered
-];
-function getRule(id) {
-  return RULES.find((r) => r.id === id);
 }
 
 // ../core/src/score.ts
@@ -69786,91 +69868,13 @@ function docsUrl(ruleId) {
 }
 
 // ../core/src/engine.ts
-var JS_FAMILY = {
+var LANGUAGE_FAMILY = {
   python: "python",
   javascript: "javascript",
   typescript: "javascript",
   tsx: "javascript",
   go: "go"
 };
-async function readText(source, side, p) {
-  if (!source.readFile) return void 0;
-  const bytes = await source.readFile(side, p);
-  if (!bytes) return void 0;
-  const d = decodeFile(bytes, p);
-  return d.kind === "text" ? d.text : void 0;
-}
-async function loadConfig(source, opts, root) {
-  const resolveOpts = {
-    ...opts.failOn ? { failOn: opts.failOn } : {},
-    ...opts.minConfidence ? { minConfidence: opts.minConfidence } : {},
-    ...opts.ruleOverrides ? { ruleOverrides: opts.ruleOverrides } : {},
-    ...opts.today ? { today: opts.today } : {}
-  };
-  if (opts.config === false) return { config: resolveConfig(validateConfig({}, "config", RULES), RULES, resolveOpts) };
-  if (typeof opts.config === "object") {
-    return { config: resolveConfig(validateConfig(opts.config, "config", RULES), RULES, resolveOpts) };
-  }
-  let relPath;
-  let headText;
-  if (typeof opts.config === "string") {
-    const abs = path7.resolve(opts.cwd ?? process.cwd(), opts.config);
-    const rel = root ? path7.relative(root, abs).split(path7.sep).join("/") : void 0;
-    if (rel && !rel.startsWith("..") && !path7.isAbsolute(rel)) {
-      relPath = rel;
-      headText = await readText(source, "head", rel);
-    }
-    if (headText === void 0) {
-      try {
-        headText = await readFile2(abs, "utf8");
-      } catch {
-        throw new GoodhartError("CONFIG", `Config file not found: ${opts.config}`);
-      }
-    }
-    relPath ??= opts.config;
-  } else {
-    for (const name2 of CONFIG_FILES) {
-      const t = await readText(source, "head", name2);
-      if (t !== void 0) {
-        relPath = name2;
-        headText = t;
-        break;
-      }
-    }
-    if (headText === void 0) {
-      for (const name2 of CONFIG_FILES) {
-        const t = await readText(source, "base", name2);
-        if (t !== void 0) {
-          const raw = validateConfig(parseConfigText(t, name2), name2, RULES);
-          return { config: { ...resolveConfig(raw, RULES, { ...resolveOpts, path: name2, source: "base" }), path: name2 } };
-        }
-      }
-    }
-  }
-  if (headText === void 0 || relPath === void 0) {
-    return { config: resolveConfig(validateConfig({}, "config", RULES), RULES, resolveOpts) };
-  }
-  const headRaw = parseConfigText(headText, relPath);
-  const headCfg = validateConfig(headRaw, relPath, RULES);
-  const baseText = await readText(source, "base", relPath);
-  if (baseText !== void 0) {
-    try {
-      const baseRaw = parseConfigText(baseText, relPath);
-      const baseCfg = validateConfig(baseRaw, relPath, RULES);
-      if (goodhartConfigWeakenings(baseRaw, headRaw, RULES).length > 0) {
-        const cfg = resolveConfig(baseCfg, RULES, { ...resolveOpts, path: relPath, source: "base" });
-        cfg.warnings.push({
-          code: "config-weakened",
-          message: `${relPath} was weakened in this diff; the base version is used for this analysis`,
-          file: relPath
-        });
-        return { config: cfg };
-      }
-    } catch {
-    }
-  }
-  return { config: resolveConfig(headCfg, RULES, { ...resolveOpts, path: relPath, source: "head" }) };
-}
 function appliesTo(rule, c) {
   const a = rule.appliesTo;
   if (!a.roles.includes(c.classification.role)) return false;
@@ -69881,7 +69885,7 @@ function appliesTo(rule, c) {
 }
 function sortFindings(list) {
   return list.sort(
-    (a, b) => SEVERITY_RANK2[b.severity] - SEVERITY_RANK2[a.severity] || CONFIDENCE_RANK2[b.confidence] - CONFIDENCE_RANK2[a.confidence] || compareStrings(a.file, b.file) || (a.line ?? 0) - (b.line ?? 0) || compareStrings(a.ruleId, b.ruleId) || compareStrings(a.fingerprint, b.fingerprint)
+    (a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || CONFIDENCE_RANK[b.confidence] - CONFIDENCE_RANK[a.confidence] || compareStrings(a.file, b.file) || (a.line ?? 0) - (b.line ?? 0) || compareStrings(a.ruleId, b.ruleId) || compareStrings(a.fingerprint, b.fingerprint)
   );
 }
 async function analyze(opts = {}) {
@@ -69903,7 +69907,7 @@ async function analyze(opts = {}) {
     root = gs.root;
   }
   const tConfig = performance.now();
-  const { config: config2 } = await loadConfig(source, opts, root);
+  const config2 = await loadConfig(source, opts, root);
   opts.onConfig?.(config2);
   stage("config", tConfig);
   const warnings = [...source.warnings?.() ?? [], ...config2.warnings];
@@ -69912,6 +69916,15 @@ async function analyze(opts = {}) {
     ignore: [...config2.ignore, ...opts.exclude ?? []],
     include: opts.include ?? []
   });
+  const helperMatcher = (family) => {
+    const globs = config2.helpers[family];
+    return globs.length > 0 ? (0, import_picomatch6.default)(globs) : () => false;
+  };
+  const isUserHelper = {
+    python: helperMatcher("python"),
+    javascript: helperMatcher("javascript"),
+    go: helperMatcher("go")
+  };
   const tList = performance.now();
   const raw = await source.listChanges();
   stage("list changes", tList);
@@ -69967,9 +69980,11 @@ async function analyze(opts = {}) {
         const version2 = { path: p, text, parseErrorRatio: 0 };
         const lang = classification.language;
         if (lang && classification.role !== "gate-config" && classification.role !== "snapshot") {
-          const helperGlobs = config2.helpers[JS_FAMILY[lang]];
-          const isUserHelper = helperGlobs.length > 0 ? (0, import_picomatch6.default)(helperGlobs) : () => false;
-          const r = await extractFacts(lang, text, { path: change2.path, role: classification.role, isUserHelper });
+          const r = await extractFacts(lang, text, {
+            path: change2.path,
+            role: classification.role,
+            isUserHelper: isUserHelper[LANGUAGE_FAMILY[lang]]
+          });
           version2.facts = r.facts;
           version2.parseErrorRatio = r.parseErrorRatio;
           ex[side] = r.facts;
@@ -70002,7 +70017,7 @@ async function analyze(opts = {}) {
   const autoHelpers = /* @__PURE__ */ new Map();
   for (const c of changes) {
     if (c.classification.role !== "test" && c.classification.role !== "test-support") continue;
-    const fam = c.classification.language ? JS_FAMILY[c.classification.language] : void 0;
+    const fam = c.classification.language ? LANGUAGE_FAMILY[c.classification.language] : void 0;
     if (!fam) continue;
     const set3 = autoHelpers.get(fam) ?? /* @__PURE__ */ new Set();
     for (const side of ["base", "head"]) {
@@ -70011,10 +70026,9 @@ async function analyze(opts = {}) {
     autoHelpers.set(fam, set3);
   }
   for (const [c, ex] of extracted) {
-    const fam = c.classification.language ? JS_FAMILY[c.classification.language] : void 0;
+    const fam = c.classification.language ? LANGUAGE_FAMILY[c.classification.language] : void 0;
     if (!fam) continue;
-    const globs = config2.helpers[fam];
-    const user = globs.length > 0 ? (0, import_picomatch6.default)(globs) : () => false;
+    const user = isUserHelper[fam];
     const auto = autoHelpers.get(fam) ?? /* @__PURE__ */ new Set();
     for (const facts of [ex.base, ex.head]) if (facts) resolveHelpers(facts, (n) => user(n) || auto.has(n));
   }
@@ -70157,14 +70171,14 @@ async function analyze(opts = {}) {
   });
   const allowed = sortFindings(unique.filter((f) => f.allowed));
   const active = unique.filter((f) => !f.allowed);
-  const minRank = CONFIDENCE_RANK2[config2.minConfidence];
-  const shown = sortFindings(active.filter((f) => CONFIDENCE_RANK2[f.confidence] >= minRank));
+  const minRank = CONFIDENCE_RANK[config2.minConfidence];
+  const shown = sortFindings(active.filter((f) => CONFIDENCE_RANK[f.confidence] >= minRank));
   const hiddenCount = active.length - shown.length;
   const { score, grade } = computeScore(shown);
   const counts3 = { high: 0, medium: 0, low: 0 };
   for (const f of shown) counts3[f.severity]++;
   const failOn = config2.failOn;
-  const failed = failOn !== "none" && shown.some((f) => SEVERITY_RANK2[f.severity] >= SEVERITY_RANK2[failOn]);
+  const failed = failOn !== "none" && shown.some((f) => SEVERITY_RANK[f.severity] >= SEVERITY_RANK[failOn]);
   const d = source.describe();
   const range = { base: d.base, head: d.head, mode: d.mode };
   if (d.mergeBase) range.mergeBase = d.mergeBase;

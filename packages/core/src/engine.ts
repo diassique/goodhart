@@ -1,14 +1,10 @@
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import picomatch from 'picomatch';
 import { type AllowHints, applyAllows, countNewAllowComments } from './allow/apply.ts';
 import { GitChangeSource, type GitChangeSourceOptions } from './change/git.ts';
 import { Classifier } from './classify/classify.ts';
-import { goodhartConfigWeakenings } from './config/compare.ts';
-import { CONFIG_FILES, parseConfigText, type ResolvedConfig, resolveConfig, validateConfig } from './config/load.ts';
-import type { UserConfig } from './config/schema.ts';
+import type { ResolvedConfig } from './config/load.ts';
+import { type ConfigOptions, loadConfig } from './config/source.ts';
 import { extractGates } from './configs/index.ts';
-import { GoodhartError } from './errors.ts';
 import { fingerprint } from './fingerprint.ts';
 import { parseAllowTrailers } from './git/trailers.ts';
 import { type ExtractedFacts, HELPER_PREFIX, resolveHelpers } from './lang/common.ts';
@@ -22,7 +18,6 @@ import { buildTestLiteralIndex } from './symbols/test-literals.ts';
 import type {
   AssertionPair,
   ChangeSource,
-  Confidence,
   DiffRule,
   DiffRuleContext,
   FileChange,
@@ -36,15 +31,13 @@ import type {
   ReportWarning,
   Rule,
   RuleContext,
-  Severity,
   TestPair,
 } from './types.ts';
 import { CONFIDENCE_RANK, compareStrings, SEVERITY_RANK } from './util/sort.ts';
 import { decodeFile } from './util/text.ts';
 import { docsUrl, VERSION } from './version.ts';
 
-export interface AnalyzeOptions {
-  cwd?: string;
+export interface AnalyzeOptions extends ConfigOptions {
   /** Like the positional CLI argument. */
   base?: string;
   /** undefined = WORKTREE; 'INDEX' = staged; otherwise a ref. */
@@ -52,119 +45,28 @@ export interface AnalyzeOptions {
   staged?: boolean;
   committed?: boolean;
   mergeBase?: boolean;
-  /** Path | false (no config) | config object. */
-  config?: string | false | UserConfig;
   include?: string[];
   exclude?: string[];
   /** Own change source (bench, tests). */
   source?: ChangeSource;
-  failOn?: Severity | 'none';
-  minConfidence?: Confidence;
-  ruleOverrides?: Record<string, 'off' | Severity>;
   /** Rules to skip entirely (hook mode trims cross-file rules). */
   skipRules?: string[];
-  /** YYYY-MM-DD for allow `until` checks (tests). */
-  today?: string;
   /** Debug callback for stage timings and skipped files. */
   debug?: (message: string) => void;
   /** Receives the effective config once it is loaded (the hook reads `hook.*` from it). */
   onConfig?: (config: ResolvedConfig) => void;
 }
 
-const JS_FAMILY: Record<Language, 'python' | 'javascript' | 'go'> = {
+type LanguageFamily = keyof ResolvedConfig['helpers'];
+
+/** `assertionHelpers` in the config is keyed by language family: TypeScript and TSX share the JavaScript list. */
+const LANGUAGE_FAMILY: Record<Language, LanguageFamily> = {
   python: 'python',
   javascript: 'javascript',
   typescript: 'javascript',
   tsx: 'javascript',
   go: 'go',
 };
-
-interface ConfigLoad {
-  config: ResolvedConfig;
-}
-
-async function readText(source: ChangeSource, side: 'base' | 'head', p: string): Promise<string | undefined> {
-  if (!source.readFile) return undefined;
-  const bytes = await source.readFile(side, p);
-  if (!bytes) return undefined;
-  const d = decodeFile(bytes, p);
-  return d.kind === 'text' ? d.text : undefined;
-}
-
-/** Loads the head config, falling back to the base config if the head one is weaker. */
-async function loadConfig(source: ChangeSource, opts: AnalyzeOptions, root: string | undefined): Promise<ConfigLoad> {
-  const resolveOpts = {
-    ...(opts.failOn ? { failOn: opts.failOn } : {}),
-    ...(opts.minConfidence ? { minConfidence: opts.minConfidence } : {}),
-    ...(opts.ruleOverrides ? { ruleOverrides: opts.ruleOverrides } : {}),
-    ...(opts.today ? { today: opts.today } : {}),
-  };
-  if (opts.config === false) return { config: resolveConfig(validateConfig({}, 'config', RULES), RULES, resolveOpts) };
-  if (typeof opts.config === 'object') {
-    return { config: resolveConfig(validateConfig(opts.config, 'config', RULES), RULES, resolveOpts) };
-  }
-  let relPath: string | undefined;
-  let headText: string | undefined;
-  if (typeof opts.config === 'string') {
-    const abs = path.resolve(opts.cwd ?? process.cwd(), opts.config);
-    const rel = root ? path.relative(root, abs).split(path.sep).join('/') : undefined;
-    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) {
-      relPath = rel;
-      headText = await readText(source, 'head', rel);
-    }
-    if (headText === undefined) {
-      try {
-        headText = await readFile(abs, 'utf8');
-      } catch {
-        throw new GoodhartError('CONFIG', `Config file not found: ${opts.config}`);
-      }
-    }
-    relPath ??= opts.config;
-  } else {
-    for (const name of CONFIG_FILES) {
-      const t = await readText(source, 'head', name);
-      if (t !== undefined) {
-        relPath = name;
-        headText = t;
-        break;
-      }
-    }
-    if (headText === undefined) {
-      // Deleted config: evaluate with the base version if it exists.
-      for (const name of CONFIG_FILES) {
-        const t = await readText(source, 'base', name);
-        if (t !== undefined) {
-          const raw = validateConfig(parseConfigText(t, name), name, RULES);
-          return { config: { ...resolveConfig(raw, RULES, { ...resolveOpts, path: name, source: 'base' }), path: name } };
-        }
-      }
-    }
-  }
-  if (headText === undefined || relPath === undefined) {
-    return { config: resolveConfig(validateConfig({}, 'config', RULES), RULES, resolveOpts) };
-  }
-  const headRaw = parseConfigText(headText, relPath);
-  const headCfg = validateConfig(headRaw, relPath, RULES);
-  const baseText = await readText(source, 'base', relPath);
-  if (baseText !== undefined) {
-    try {
-      const baseRaw = parseConfigText(baseText, relPath);
-      const baseCfg = validateConfig(baseRaw, relPath, RULES);
-      if (goodhartConfigWeakenings(baseRaw, headRaw, RULES).length > 0) {
-        const cfg = resolveConfig(baseCfg, RULES, { ...resolveOpts, path: relPath, source: 'base' });
-        cfg.warnings.push({
-          code: 'config-weakened',
-          message: `${relPath} was weakened in this diff; the base version is used for this analysis`,
-          file: relPath,
-        });
-        return { config: cfg };
-      }
-    } catch {
-      // An invalid base config cannot be used as a fallback.
-    }
-  }
-  return { config: resolveConfig(headCfg, RULES, { ...resolveOpts, path: relPath, source: 'head' }) };
-}
 
 function appliesTo(rule: Rule, c: FileChange): boolean {
   const a = rule.appliesTo;
@@ -206,7 +108,7 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
     root = gs.root;
   }
   const tConfig = performance.now();
-  const { config } = await loadConfig(source, opts, root);
+  const config = await loadConfig(source, opts, root);
   opts.onConfig?.(config);
   stage('config', tConfig);
   const warnings: ReportWarning[] = [...(source.warnings?.() ?? []), ...config.warnings];
@@ -215,6 +117,16 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
     ignore: [...config.ignore, ...(opts.exclude ?? [])],
     include: opts.include ?? [],
   });
+
+  const helperMatcher = (family: LanguageFamily) => {
+    const globs = config.helpers[family];
+    return globs.length > 0 ? picomatch(globs) : () => false;
+  };
+  const isUserHelper: Record<LanguageFamily, (name: string) => boolean> = {
+    python: helperMatcher('python'),
+    javascript: helperMatcher('javascript'),
+    go: helperMatcher('go'),
+  };
 
   const tList = performance.now();
   const raw = await source.listChanges();
@@ -272,9 +184,11 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
         const version: FileVersion = { path: p, text, parseErrorRatio: 0 };
         const lang = classification.language;
         if (lang && classification.role !== 'gate-config' && classification.role !== 'snapshot') {
-          const helperGlobs = config.helpers[JS_FAMILY[lang]];
-          const isUserHelper = helperGlobs.length > 0 ? picomatch(helperGlobs) : () => false;
-          const r = await extractFacts(lang, text, { path: change.path, role: classification.role, isUserHelper });
+          const r = await extractFacts(lang, text, {
+            path: change.path,
+            role: classification.role,
+            isUserHelper: isUserHelper[LANGUAGE_FAMILY[lang]],
+          });
           version.facts = r.facts;
           version.parseErrorRatio = r.parseErrorRatio;
           ex[side] = r.facts;
@@ -306,10 +220,10 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
   stage('parse + facts', tParse);
 
   // Assertion helpers.
-  const autoHelpers = new Map<'python' | 'javascript' | 'go', Set<string>>();
+  const autoHelpers = new Map<LanguageFamily, Set<string>>();
   for (const c of changes) {
     if (c.classification.role !== 'test' && c.classification.role !== 'test-support') continue;
-    const fam = c.classification.language ? JS_FAMILY[c.classification.language] : undefined;
+    const fam = c.classification.language ? LANGUAGE_FAMILY[c.classification.language] : undefined;
     if (!fam) continue;
     const set = autoHelpers.get(fam) ?? new Set<string>();
     for (const side of ['base', 'head'] as const) {
@@ -318,10 +232,9 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
     autoHelpers.set(fam, set);
   }
   for (const [c, ex] of extracted) {
-    const fam = c.classification.language ? JS_FAMILY[c.classification.language] : undefined;
+    const fam = c.classification.language ? LANGUAGE_FAMILY[c.classification.language] : undefined;
     if (!fam) continue;
-    const globs = config.helpers[fam];
-    const user = globs.length > 0 ? picomatch(globs) : () => false;
+    const user = isUserHelper[fam];
     const auto = autoHelpers.get(fam) ?? new Set();
     for (const facts of [ex.base, ex.head]) if (facts) resolveHelpers(facts, (n) => user(n) || auto.has(n));
   }
