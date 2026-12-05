@@ -1,6 +1,11 @@
 import type { FileChange, TestCase, TestPair } from '../types.ts';
 import { coverage, jaccardMultiset } from './similarity.ts';
 
+/** A renamed test keeps at least this share of its body tokens (Jaccard similarity of the token multisets). */
+const RENAME_SIMILARITY = 0.75;
+/** A test folded into a parametrized one has at least this share of its body tokens in the new body. */
+const FOLD_COVERAGE = 0.6;
+
 export interface FileTestMatch {
   matched: TestPair[];
   removed: TestCase[];
@@ -103,7 +108,7 @@ export function matchAllTests(changes: ReadonlyArray<FileChange>): Map<FileChang
         if (s.usedHead.has(j)) return;
         if (Math.abs(b.assertions.length - h.assertions.length) > 1) return;
         const sim = jaccardMultiset(b.bodyTokens, h.bodyTokens);
-        if (sim >= 0.75) candidates.push({ i, j, sim });
+        if (sim >= RENAME_SIMILARITY) candidates.push({ i, j, sim });
       });
     });
     candidates.sort((x, y) => y.sim - x.sim || x.i - y.i || x.j - y.j);
@@ -119,7 +124,7 @@ export function matchAllTests(changes: ReadonlyArray<FileChange>): Map<FileChang
       if (s.usedHead.has(j) || !h.parametrized) return;
       const covered = s.base
         .map((b, i) => ({ b, i }))
-        .filter(({ b, i }) => !s.usedBase.has(i) && coverage(b.bodyTokens, h.bodyTokens) >= 0.6);
+        .filter(({ b, i }) => !s.usedBase.has(i) && coverage(b.bodyTokens, h.bodyTokens) >= FOLD_COVERAGE);
       if (covered.length < 2) return;
       s.usedHead.add(j);
       for (const { b, i } of covered) {

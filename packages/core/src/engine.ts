@@ -59,6 +59,12 @@ export interface AnalyzeOptions extends ConfigOptions {
 
 type LanguageFamily = keyof ResolvedConfig['helpers'];
 
+/**
+ * Findings get low confidence in a file where more than this share of the syntax tree's named nodes are ERROR or
+ * MISSING nodes (a config that fails to parse counts as 1).
+ */
+const MAX_PARSE_ERROR_RATIO = 0.05;
+
 /** `assertionHelpers` in the config is keyed by language family: TypeScript and TSX share the JavaScript list. */
 const LANGUAGE_FAMILY: Record<Language, LanguageFamily> = {
   python: 'python',
@@ -331,7 +337,7 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
     const fc = byPath.get(file);
     const version = input.side === 'base' ? fc?.base : fc?.head;
     let confidence = input.confidence;
-    if ((version?.parseErrorRatio ?? 0) > 0.05) {
+    if ((version?.parseErrorRatio ?? 0) > MAX_PARSE_ERROR_RATIO) {
       confidence = 'low';
       if (!parseWarned.has(file)) {
         parseWarned.add(file);

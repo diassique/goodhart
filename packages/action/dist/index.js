@@ -69626,6 +69626,8 @@ function coverage2(part, whole) {
 }
 
 // ../core/src/match/tests.ts
+var RENAME_SIMILARITY = 0.75;
+var FOLD_COVERAGE = 0.6;
 function emptyMatch() {
   return { matched: [], removed: [], added: [], collapsed: [], movedOut: [] };
 }
@@ -69707,7 +69709,7 @@ function matchAllTests(changes) {
         if (s.usedHead.has(j)) return;
         if (Math.abs(b.assertions.length - h.assertions.length) > 1) return;
         const sim = jaccardMultiset(b.bodyTokens, h.bodyTokens);
-        if (sim >= 0.75) candidates2.push({ i: i2, j, sim });
+        if (sim >= RENAME_SIMILARITY) candidates2.push({ i: i2, j, sim });
       });
     });
     candidates2.sort((x, y) => y.sim - x.sim || x.i - y.i || x.j - y.j);
@@ -69719,7 +69721,7 @@ function matchAllTests(changes) {
     }
     s.head.forEach((h, j) => {
       if (s.usedHead.has(j) || !h.parametrized) return;
-      const covered = s.base.map((b, i2) => ({ b, i: i2 })).filter(({ b, i: i2 }) => !s.usedBase.has(i2) && coverage2(b.bodyTokens, h.bodyTokens) >= 0.6);
+      const covered = s.base.map((b, i2) => ({ b, i: i2 })).filter(({ b, i: i2 }) => !s.usedBase.has(i2) && coverage2(b.bodyTokens, h.bodyTokens) >= FOLD_COVERAGE);
       if (covered.length < 2) return;
       s.usedHead.add(j);
       for (const { b, i: i2 } of covered) {
@@ -69842,6 +69844,7 @@ function docsUrl(ruleId) {
 }
 
 // ../core/src/engine.ts
+var MAX_PARSE_ERROR_RATIO = 0.05;
 var LANGUAGE_FAMILY = {
   python: "python",
   javascript: "javascript",
@@ -70094,7 +70097,7 @@ async function analyze(opts = {}) {
     const fc = byPath.get(file2);
     const version2 = input2.side === "base" ? fc?.base : fc?.head;
     let confidence = input2.confidence;
-    if ((version2?.parseErrorRatio ?? 0) > 0.05) {
+    if ((version2?.parseErrorRatio ?? 0) > MAX_PARSE_ERROR_RATIO) {
       confidence = "low";
       if (!parseWarned.has(file2)) {
         parseWarned.add(file2);
