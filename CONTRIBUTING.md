@@ -103,6 +103,40 @@ Run `git config commit.template .gitmessage` once to get this template in your e
 - Do not weaken checks in this repository — Goodhart runs on its own pull requests, and `goodhart-allow` needs a real,
   specific reason.
 
+## Versioning
+
+Goodhart follows [semver](https://semver.org/). Users float on the major version (the Claude Code hook runs
+`npx goodhart@0`, the Action is referenced as `@v0`), so every release reaches them without any action on their side.
+
+**What a version protects:** CLI commands, flags and exit codes; `.goodhart.yml` keys and presets; rule ids and the
+`goodhart-allow` / `Goodhart-Allow:` syntax; the JSON report (`schemaVersion`), the SARIF output and the PR comment
+marker; Action inputs and outputs; the `analyze` / `formatReport` API; supported Node.js versions. Finding titles and
+messages, the `pretty` layout and internal modules are not part of the contract.
+
+A new finding can fail someone's CI even when no flag changed, so findings decide the bump as much as the API does:
+
+| Release | Contains |
+|---|---|
+| Patch | Fewer false positives, crash fixes, performance, dependency updates without behavior changes, a lower default severity, a rule moved back to experimental |
+| Minor | New rules (always experimental first, so off by default), new languages and config formats, new flags and options, a rule that finds more cases, a higher default severity, a rule promoted to stable, deprecations |
+| Major | A removed or renamed flag, config key or rule id; an incompatible report (new `schemaVersion`); changed defaults; dropping a Node.js version |
+
+Until 1.0:
+
+- Breaking changes go into a minor release, only after at least one minor release that deprecated the flag, key or
+  rule with a warning, and always with a CHANGELOG entry.
+- Only the latest minor release gets fixes.
+- 1.0 comes when the bench has measured the precision of the stable rules and the contract has gone six months
+  without a breaking change.
+
+**When to release:**
+
+- A fixed false positive, crash or security issue ships as a patch right away; false positives are what makes people
+  turn a checker off.
+- Features ship as a minor release once something complete is ready, not on a schedule.
+- Changes to docs, CI, tests, the bench or internal refactoring do not get a release of their own; they go out with
+  the next one. The exception is a mistake in the npm README that stops people from using the package.
+
 ## Releasing
 
 Maintainers only:
