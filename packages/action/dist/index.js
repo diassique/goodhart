@@ -29299,7 +29299,6 @@ var require_picocolors = __commonJS({
 });
 
 // src/main.ts
-import { execFile as execFile2 } from "node:child_process";
 import { mkdir as mkdir2, writeFile as writeFile2 } from "node:fs/promises";
 import path8 from "node:path";
 
@@ -35771,12 +35770,12 @@ function gitEnv() {
 function baseArgs(cwd) {
   return ["-C", cwd, "-c", "core.quotepath=off", "-c", "color.ui=never"];
 }
-function git(cwd, args3) {
+function git(cwd, args3, { timeoutMs = TIMEOUT_MS } = {}) {
   return new Promise((resolve2, reject) => {
     execFile(
       "git",
       [...baseArgs(cwd), ...args3],
-      { encoding: "buffer", env: gitEnv(), timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, windowsHide: true },
+      { encoding: "buffer", env: gitEnv(), timeout: timeoutMs, maxBuffer: MAX_BUFFER, windowsHide: true },
       (error63, stdout, stderr) => {
         if (error63 && error63.code === "ENOENT") {
           reject(new GoodhartError("GIT", "git not found in PATH"));
@@ -70549,12 +70548,10 @@ function formatReport(report2, format = "pretty", opts = {}) {
 
 // src/main.ts
 var ZERO_SHA = /^0+$/;
-function gitExec(args3, cwd) {
-  return new Promise((resolve2) => {
-    execFile2("git", ["-C", cwd, ...args3], { windowsHide: true, maxBuffer: 64 * 1024 * 1024 }, (err2, stdout) => {
-      resolve2({ code: err2 ? typeof err2.code === "number" ? err2.code : 1 : 0, stdout: String(stdout) });
-    });
-  });
+var FETCH_TIMEOUT_MS = 5 * 6e4;
+async function gitExec(args3, cwd) {
+  const r = await git(cwd, args3, { timeoutMs: FETCH_TIMEOUT_MS });
+  return { code: r.code, stdout: r.stdout.toString("utf8") };
 }
 function octokitComments(token) {
   const octokit = getOctokit(token);

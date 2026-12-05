@@ -8,6 +8,7 @@ export { type InspectedChange, type InspectOptions, inspectChanges } from './deb
 export { type AnalyzeOptions, analyze } from './engine.ts';
 export { exitCodeFor, GoodhartError, type GoodhartErrorCode } from './errors.ts';
 export { fingerprint } from './fingerprint.ts';
+export { type GitResult, git } from './git/exec.ts';
 export { gitDir, hasHead, isAncestor, repoRoot, resolveCommit } from './git/refs.ts';
 export { setAssetDir } from './parse/treesitter.ts';
 export { FORMATS, type FormatOptions, formatAgent, formatReport, MARKDOWN_MARKER } from './report/index.ts';

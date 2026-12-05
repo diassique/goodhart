@@ -18,13 +18,16 @@ export interface GitResult {
   code: number;
 }
 
-/** Runs git without a shell. Never throws for a non-zero exit code; throws GoodhartError if git is missing. */
-export function git(cwd: string, args: string[]): Promise<GitResult> {
+/**
+ * Runs git without a shell. Never throws for a non-zero exit code; throws GoodhartError if git is missing or does not
+ * finish within `timeoutMs` (30 s by default; a fetch may need more).
+ */
+export function git(cwd: string, args: string[], { timeoutMs = TIMEOUT_MS }: { timeoutMs?: number } = {}): Promise<GitResult> {
   return new Promise((resolve, reject) => {
     execFile(
       'git',
       [...baseArgs(cwd), ...args],
-      { encoding: 'buffer', env: gitEnv(), timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, windowsHide: true },
+      { encoding: 'buffer', env: gitEnv(), timeout: timeoutMs, maxBuffer: MAX_BUFFER, windowsHide: true },
       (error, stdout, stderr) => {
         if (error && (error as NodeJS.ErrnoException).code === 'ENOENT') {
           reject(new GoodhartError('GIT', 'git not found in PATH'));

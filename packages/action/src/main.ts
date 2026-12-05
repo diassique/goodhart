@@ -1,9 +1,17 @@
-import { execFile } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as core from '@actions/core';
 import * as github from '@actions/github';
-import { type AnalyzeOptions, analyze, formatReport, GoodhartError, MARKDOWN_MARKER, type Report, type Severity } from '@goodhart/core';
+import {
+  type AnalyzeOptions,
+  analyze,
+  formatReport,
+  GoodhartError,
+  git,
+  MARKDOWN_MARKER,
+  type Report,
+  type Severity,
+} from '@goodhart/core';
 
 type Core = Pick<typeof core, 'getInput' | 'setOutput' | 'setFailed' | 'notice' | 'warning' | 'info'> & {
   summary: { addRaw(text: string): { write(): Promise<unknown> } };
@@ -51,12 +59,12 @@ export interface ActionDeps {
 
 const ZERO_SHA = /^0+$/;
 
-function gitExec(args: string[], cwd: string): Promise<{ code: number; stdout: string }> {
-  return new Promise((resolve) => {
-    execFile('git', ['-C', cwd, ...args], { windowsHide: true, maxBuffer: 64 * 1024 * 1024 }, (err, stdout) => {
-      resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stdout: String(stdout) });
-    });
-  });
+/** Fetching history on a large repository can take much longer than the 30 s the analysis allows for git. */
+const FETCH_TIMEOUT_MS = 5 * 60_000;
+
+async function gitExec(args: string[], cwd: string): Promise<{ code: number; stdout: string }> {
+  const r = await git(cwd, args, { timeoutMs: FETCH_TIMEOUT_MS });
+  return { code: r.code, stdout: r.stdout.toString('utf8') };
 }
 
 function octokitComments(token: string): CommentApi {
