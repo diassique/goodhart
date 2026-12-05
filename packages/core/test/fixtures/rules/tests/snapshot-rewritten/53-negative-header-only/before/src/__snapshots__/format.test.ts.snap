@@ -1,0 +1,5 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`formats a price 1`] = `
+"30.00 USD"
+`;

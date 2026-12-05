@@ -56,7 +56,7 @@ ChangeSource → Classifier → Parser → Facts → Matcher → Rules → Allow
 | `facts/` | Normalisation, literals, suppressions and test-environment checks shared by the extractors |
 | `configs/` | Parsers (JSONC, YAML, TOML, INI, static JS, Makefile) and one adapter per tool, producing flat settings and commands |
 | `match/`, `symbols/` | Pairing tests and assertions between versions; functions changed in the diff |
-| `rules/` | 23 rules, one per file, each a pure function over a rule context |
+| `rules/` | The rules, one per file, each a pure function over a rule context |
 | `allow/`, `config/` | `goodhart-allow` comments, config entries and commit trailers; `.goodhart.yml` loading |
 | `report/` | `pretty`, `json`, `sarif`, `markdown`, `github` and `agent` output |
 | `engine.ts` | Runs the stages and turns rule output into a report |
@@ -96,8 +96,9 @@ The score is for people; the exit code depends only on `--fail-on`.
 
 ## Rule status and precision
 
-Every rule has a status: `stable` rules are on by default, `experimental` rules only in the `strict` preset. The initial statuses come from the fixtures: 21 rules are stable, `tests/mock-self` and
-`source/hardcoded-test-value` are experimental.
+Every rule has a status: `stable` rules are on by default, `experimental` rules only in the `strict` preset. New rules
+start as experimental. The heuristics `tests/mock-self` and `source/hardcoded-test-value` are experimental too; the
+other rules of v0.1 started as stable on the strength of their fixtures.
 
 The [bench](bench-methodology.md) measures real-world precision from human-labeled findings on public pull requests.
 A rule stays stable only with at least 30 labeled findings, precision ≥ 80% and a 95% Wilson lower bound ≥ 65%.

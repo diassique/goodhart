@@ -1,0 +1,15 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`renders the receipt 1`] = `
+<div class="receipt">
+  <span>Total</span>
+  <span>30.00</span>
+</div>
+`;
+
+exports[`renders a legacy receipt 1`] = `
+<div class="receipt">
+  <span>Total</span>
+  <span>30.00</span>
+</div>
+`;

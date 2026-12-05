@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/snapshot-rewritten", "file": "report/testdata/summary.golden", "line": 1, "severity": "low", "confidence": "medium" }
+  ],
+  "exact": true
+}

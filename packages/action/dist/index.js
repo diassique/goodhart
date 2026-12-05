@@ -53399,17 +53399,17 @@ function rewriteKeyNames(ctx) {
     const names = (seen?.def ?? seen?.schema)?.propertyNames;
     if (!names || names === true || rewrites.has(names))
       continue;
-    const rewritten = stringifyKeyNames(bySchema, names, /* @__PURE__ */ new Set());
-    if (rewritten !== names)
-      rewrites.set(names, rewritten);
+    const rewritten2 = stringifyKeyNames(bySchema, names, /* @__PURE__ */ new Set());
+    if (rewritten2 !== names)
+      rewrites.set(names, rewritten2);
   }
   if (!rewrites.size)
     return;
   for (const entry of ctx.seen.values()) {
     for (const carrier of [entry.schema, entry.def]) {
-      const rewritten = carrier && rewrites.get(carrier.propertyNames);
-      if (rewritten)
-        carrier.propertyNames = rewritten;
+      const rewritten2 = carrier && rewrites.get(carrier.propertyNames);
+      if (rewritten2)
+        carrier.propertyNames = rewritten2;
     }
   }
 }
@@ -56239,9 +56239,9 @@ function fromJSONSchema(schema, params) {
 // ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/visit.js
 var RESOLVING = /* @__PURE__ */ Symbol("z.visit/resolving");
 function visit(schema, fnOrHandlers) {
-  const fn = typeof fnOrHandlers === "function" ? fnOrHandlers : (node2, rewritten) => {
+  const fn = typeof fnOrHandlers === "function" ? fnOrHandlers : (node2, rewritten2) => {
     const h = fnOrHandlers[node2._zod.def.type];
-    return h ? h(node2, rewritten) : node2;
+    return h ? h(node2, rewritten2) : node2;
   };
   const cache = /* @__PURE__ */ new Map();
   function run3(s) {
@@ -56420,16 +56420,16 @@ function input(schema) {
   return visit(schema, {
     pipe: (s) => inSide(s._zod.def),
     // A default value belongs to the output side, so a rewritten inner type leaves it stranded. `.default()` widens the declared input type with `undefined`, and `optional` is what carries that across.
-    default: (s, rewritten) => rewritten ? optional(s._zod.def.innerType) : s,
+    default: (s, rewritten2) => rewritten2 ? optional(s._zod.def.innerType) : s,
     // A catch value is output-side too, but `.catch()` leaves the declared input type alone, so the inner schema stands on its own.
-    catch: (s, rewritten) => rewritten ? s._zod.def.innerType : s
+    catch: (s, rewritten2) => rewritten2 ? s._zod.def.innerType : s
   });
 }
 function output(schema) {
   return visit(schema, {
     pipe: (s) => outSide(s._zod.def),
     // A prefault value is fed through the schema, which makes it input-side, so a rewritten inner type leaves it stranded.
-    prefault: (s, rewritten) => rewritten ? s._zod.def.innerType : s
+    prefault: (s, rewritten2) => rewritten2 ? s._zod.def.innerType : s
   });
 }
 
@@ -60186,6 +60186,105 @@ var skipAdded = {
   }
 };
 
+// ../core/src/facts/snapshots.ts
+var JEST_ENTRY = /^exports\[`((?:\\.|[^\\`])*)`\] = `((?:\\.|[^\\`])*)`;$/gm;
+function lineAt2(text, index) {
+  let line = 1;
+  for (let i2 = 0; i2 < index; i2++) if (text.charCodeAt(i2) === 10) line++;
+  return line;
+}
+function snapshotEntries(path9, text) {
+  if (path9.endsWith(".snap")) {
+    return [...text.matchAll(JEST_ENTRY)].map((m) => ({ name: m[1] ?? "", value: m[2] ?? "", line: lineAt2(text, m.index) }));
+  }
+  if (path9.endsWith(".ambr")) {
+    const out2 = [];
+    const lines = text.split("\n");
+    let current = null;
+    lines.forEach((l, i2) => {
+      const name2 = /^# name: (.+)$/.exec(l);
+      if (name2) current = { name: name2[1] ?? "", value: "", line: i2 + 1 };
+      else if (l === "# ---") {
+        if (current) out2.push(current);
+        current = null;
+      } else if (current) current.value += `${l}
+`;
+    });
+    return out2;
+  }
+  return null;
+}
+
+// ../core/src/rules/tests/snapshot-rewritten.ts
+function firstDifference(before, after) {
+  const b = before.split("\n");
+  const a = after.split("\n");
+  const i2 = b.findIndex((line, k2) => line !== a[k2]);
+  const k = i2 === -1 ? Math.min(b.length, a.length) : i2;
+  return { before: (b[k] ?? "").trim(), after: (a[k] ?? "").trim() };
+}
+function rewritten(base, head) {
+  const byName = new Map(base.map((e) => [e.name, e]));
+  return head.flatMap((h) => {
+    const b = byName.get(h.name);
+    return b && b.value !== h.value ? [{ base: b, head: h }] : [];
+  });
+}
+function firstChangedLine(base, head) {
+  const b = base.text.split("\n");
+  const i2 = head.text.split("\n").findIndex((line, k) => line !== b[k]);
+  return i2 === -1 ? 1 : i2 + 1;
+}
+var snapshotRewritten = {
+  id: "tests/snapshot-rewritten",
+  category: "tests",
+  title: "Snapshot rewritten",
+  description: "Stored snapshot output (a Jest or Vitest `.snap` entry, a syrupy `.ambr` block or a golden file) was rewritten, so the test now expects whatever the code produces.",
+  defaultSeverity: "low",
+  defaultConfidence: "medium",
+  status: "experimental",
+  appliesTo: { roles: ["snapshot"], statuses: ["modified", "renamed"] },
+  agentHint: "Check every rewritten snapshot entry. If the new output is wrong, restore the snapshot and fix the code instead of updating snapshots.",
+  check(ctx) {
+    const base = ctx.change.base;
+    const head = ctx.change.head;
+    if (!base || !head) return;
+    const codeChanged = ctx.changes.some((c) => c.classification.role === "source");
+    const confidence = codeChanged ? "medium" : "low";
+    const why = codeChanged ? "The stored output was updated in the same diff as the code that produces it. If the new output is a bug, updating the snapshot hides it." : "The stored output changed without a code change in this diff.";
+    const baseEntries = snapshotEntries(base.path, base.text);
+    const headEntries = snapshotEntries(head.path, head.text);
+    if (!baseEntries || !headEntries) {
+      if (base.text === head.text) return;
+      const line = firstChangedLine(base, head);
+      ctx.report({
+        confidence,
+        side: "head",
+        line,
+        title: "Golden file rewritten",
+        message: `${why} Check the new content.`,
+        evidence: { before: lineAt(base, line), after: lineAt(head, line) },
+        subject: "golden"
+      });
+      return;
+    }
+    const changed = rewritten(baseEntries, headEntries);
+    const first = changed[0];
+    if (!first) return;
+    const names = changed.map((c) => c.head.name);
+    ctx.report({
+      confidence,
+      side: "head",
+      line: first.head.line,
+      title: `Snapshot rewritten: ${changed.length === 1 ? `"${first.head.name}"` : `${changed.length} entries`}`,
+      message: `${why} Rewritten: ${joinNames(names.map((n) => `"${n}"`))}.`,
+      evidence: firstDifference(first.base.value, first.head.value),
+      related: changed.slice(1, 10).map((c) => ({ file: ctx.change.path, line: c.head.line, note: c.head.name })),
+      subject: `snapshot:${names.join("\0")}`
+    });
+  }
+};
+
 // ../core/src/rules/tests/test-deleted.ts
 var MESSAGE2 = (name2) => `This test existed before the change and no longer runs. If the behavior it covered was removed on purpose, add \`goodhart-allow tests/test-deleted ${name2}: <reason>\` to this file.`;
 function sourceFunctions(changes, side) {
@@ -60385,6 +60484,7 @@ var RULES = [
   exceptionSwallowed,
   raisesBroadened,
   mockSelf,
+  snapshotRewritten,
   testEnvBranch,
   hardcodedTestValue,
   suppressionAdded,

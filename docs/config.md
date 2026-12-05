@@ -58,8 +58,8 @@ are ignored with a warning.
 | `recommended` (default) | stable rules | medium |
 | `strict` | stable and experimental rules | low |
 
-21 rules are stable. `tests/mock-self` and `source/hardcoded-test-value` are heuristics with a higher risk of false
-positives, so they start as experimental. A status changes only after the bench has measured the rule's precision on
+New rules start as experimental. Three are experimental now: `tests/mock-self` and `source/hardcoded-test-value`,
+heuristics with a higher risk of false positives, and `tests/snapshot-rewritten`. A status changes only after the bench has measured the rule's precision on
 labeled real-world findings ([precision](precision.md)).
 
 ## Assertion helpers

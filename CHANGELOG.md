@@ -5,6 +5,14 @@ All notable changes to the `goodhart` package are documented here. The format fo
 
 ## [Unreleased]
 
+### Added
+- `tests/snapshot-rewritten` (experimental): rewritten Jest/Vitest `.snap` entries, syrupy `.ambr` blocks and golden
+  files.
+- `tests/assertion-weakened` reports promise assertions (`.resolves`, `.rejects`, chai-as-promised `eventually`) that
+  are no longer awaited or returned, outside Vitest.
+- `gates/ci-weakened` reports dropped strictness flags (`--strict-markers`, `--strict-config`, `-race`, `-W error`),
+  added `--exit-zero`, and the same flags or a removed `filterwarnings = error` in pytest configuration.
+
 ## [0.1.0] - 2026-12-05
 
 First public release.

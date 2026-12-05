@@ -1,0 +1,11 @@
+# serializer version: 1
+# name: test_total
+  dict({
+    'total': 30,
+  })
+# ---
+# name: test_total_empty
+  dict({
+    'total': 0,
+  })
+# ---

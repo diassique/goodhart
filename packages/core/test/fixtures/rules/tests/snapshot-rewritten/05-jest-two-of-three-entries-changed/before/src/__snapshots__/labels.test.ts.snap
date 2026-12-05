@@ -1,0 +1,13 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`label for one 1`] = `
+"1 items"
+`;
+
+exports[`label for many 1`] = `
+"5 items"
+`;
+
+exports[`label for none 1`] = `
+"0 items"
+`;

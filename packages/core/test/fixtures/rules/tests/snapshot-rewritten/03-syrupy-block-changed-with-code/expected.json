@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/snapshot-rewritten", "file": "tests/__snapshots__/test_totals.ambr", "line": 2, "severity": "low", "confidence": "medium" }
+  ],
+  "exact": true
+}

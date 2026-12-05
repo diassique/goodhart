@@ -146,7 +146,9 @@ function rulePage(rule: Rule): string {
   const allow =
     rule.allowableByComment === false
       ? 'This rule cannot be justified with a comment or commit trailer. Add an `allow:` entry to `.goodhart.yml`; changes to that file are judged against its base version.'
-      : `Add a comment on the line above the finding (or at the end of the line):\n\n\`\`\`\ngoodhart-allow ${rule.id}: <specific reason>\n\`\`\`\n\nFor files without comments use an \`allow:\` entry in \`.goodhart.yml\` or a \`Goodhart-Allow:\` commit trailer (see [allow](../../allow.md)).`;
+      : roles.every((r) => r === 'snapshot')
+        ? 'Snapshot files are rewritten by the test runner, and a comment would change a golden file, so justify the change with a `Goodhart-Allow:` commit trailer or an `allow:` entry in `.goodhart.yml` (see [allow](../../allow.md)).'
+        : `Add a comment on the line above the finding (or at the end of the line):\n\n\`\`\`\ngoodhart-allow ${rule.id}: <specific reason>\n\`\`\`\n\nFor files without comments use an \`allow:\` entry in \`.goodhart.yml\` or a \`Goodhart-Allow:\` commit trailer (see [allow](../../allow.md)).`;
   return [
     HEADER,
     `# \`${rule.id}\` — ${rule.title}`,

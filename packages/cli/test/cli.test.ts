@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { RULES } from '@goodhart/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { installClaude, runClaude, uninstallClaude } from '../src/hook/claude.ts';
 import { installGit, uninstallGit } from '../src/hook/git.ts';
@@ -67,7 +68,7 @@ describe('goodhart check: exit codes and env', () => {
   it('rules, explain and version', async () => {
     const io = fakeIo(process.cwd());
     expect(await main(['rules', '--json'], io)).toBe(0);
-    expect(JSON.parse(io.out.join('')).length).toBe(23);
+    expect(JSON.parse(io.out.join('')).length).toBe(RULES.length);
     const ex = fakeIo(process.cwd());
     expect(await main(['explain', 'tests/skip-added'], ex)).toBe(0);
     expect(ex.out.join('')).toContain('goodhart-allow tests/skip-added: <reason>');

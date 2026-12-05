@@ -68,7 +68,7 @@ You can reproduce this with `node scripts/make-demo.ts`.
 | Configs and CI | looser `tsconfig` / mypy / Pyright, disabled lint rules, lower coverage thresholds, removed CI steps, `\|\| true`, bypassed git hooks |
 | Suppressions | new `# type: ignore`, `eslint-disable`, `@ts-ignore`, `as any`, `# pragma: no cover` |
 
-23 rules in total: run `goodhart rules`, or read the [rule docs](docs/rules) with examples.
+24 rules in total: run `goodhart rules`, or read the [rule docs](docs/rules) with examples.
 
 ## Use it with
 
@@ -141,7 +141,7 @@ pnpm build        # bundle the CLI and the GitHub Action
 
 | Folder | What's inside |
 |---|---|
-| `packages/core` | analysis engine and the 23 rules |
+| `packages/core` | analysis engine and the rules |
 | `packages/cli` | the `goodhart` command (npm package) |
 | `packages/action` | the GitHub Action |
 | `bench` | benchmark that measures rule precision on real pull requests |
