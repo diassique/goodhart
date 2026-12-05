@@ -36,10 +36,17 @@ jobs:
       - run: pnpm test:e2e
       - run: node scripts/gen-rule-docs.ts --check
       - run: node scripts/check-dist.ts
+      # A version that is already on npm (published by hand, or by an earlier run of this release) is skipped, so the
+      # rest of the release can be rerun.
       - name: Publish to npm (provenance comes with trusted publishing)
         run: |
-          pnpm --filter goodhart pack --pack-destination "$RUNNER_TEMP"
-          npm publish "$RUNNER_TEMP"/goodhart-*.tgz --access public
+          version=$(node -p "require('./packages/cli/package.json').version")
+          if npm view "goodhart@$version" version > /dev/null 2>&1; then
+            echo "goodhart@$version is already on npm, skipping the publish"
+          else
+            pnpm --filter goodhart pack --pack-destination "$RUNNER_TEMP"
+            npm publish "$RUNNER_TEMP"/goodhart-*.tgz --access public
+          fi
       - name: Move the major tag
         run: |
           major="${GITHUB_REF_NAME%%.*}"
