@@ -1,6 +1,6 @@
 {
   "name": "goodhart",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Catch coding agents that weaken your tests, types and CI to go green. No LLM, no config.",
   "type": "module",
   "bin": {

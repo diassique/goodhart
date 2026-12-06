@@ -1,6 +1,6 @@
 {
   "name": "@goodhart/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Goodhart analysis engine (internal workspace package, bundled into the goodhart CLI).",

@@ -5,6 +5,8 @@ All notable changes to the `goodhart` package are documented here. The format fo
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
 ### Added
 - `goodhart hook install codex` (OpenAI Codex CLI, `.codex/hooks.json`) and `goodhart hook install cursor`
   (Cursor, now Grok Build, `.cursor/hooks.json`). Cursor already runs the Claude Code hook, so the cursor installer
