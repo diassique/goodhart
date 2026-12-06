@@ -7,6 +7,7 @@ import { analyze } from '../src/engine.ts';
 import { escapeData, escapeProperty } from '../src/report/github.ts';
 import { formatReport } from '../src/report/index.ts';
 import type { Report } from '../src/types.ts';
+import { VERSION } from '../src/version.ts';
 
 const BASE = {
   'src/parser.py': 'from datetime import date\n\n\ndef parse(s):\n    y = int(s[:4])\n    return date(y, 1, 5)\n',
@@ -70,9 +71,10 @@ describe('report formats', () => {
   });
 
   it('pretty output keeps its documented layout', async () => {
-    const out = formatReport(await demoReport(), 'pretty', { color: false, width: 100 });
+    // The version changes with every release; the layout around it must not.
+    const out = formatReport(await demoReport(), 'pretty', { color: false, width: 100 }).replace(`goodhart ${VERSION}`, 'goodhart X.Y.Z');
     expect(out).toMatchInlineSnapshot(`
-      "goodhart 0.1.0  ·  main…WORKTREE  ·  4 files  ·  0.8s
+      "goodhart X.Y.Z  ·  main…WORKTREE  ·  4 files  ·  0.8s
 
        HIGH  tests/skip-added                     tests/test_parser.py:8
              Skip marker added to an existing test: test_parse_iso_week
