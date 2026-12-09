@@ -300,3 +300,21 @@ describe('hooks for codex and cursor', () => {
     expect(JSON.parse(io.out.join('')).decision).toBe('block');
   });
 });
+
+describe('goodhart demo', () => {
+  it('reports the built-in example without a repository and exits with 0', async () => {
+    const io = fakeIo(tempDir());
+    expect(await main(['demo', '--no-color'], io)).toBe(0);
+    const out = io.out.join('');
+    for (const id of [
+      'tests/skip-added',
+      'tests/expected-value-changed',
+      'tests/assertion-weakened',
+      'gates/typecheck-loosened',
+      'gates/ci-weakened',
+    ]) {
+      expect(out).toContain(id);
+    }
+    expect(out).toContain('npx goodhart');
+  });
+});

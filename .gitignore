@@ -9,4 +9,3 @@ coverage/
 bench/data/
 bench/site/dist/
 bench/aidev/.venv/
-examples/demo-repo/

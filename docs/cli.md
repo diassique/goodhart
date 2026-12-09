@@ -9,6 +9,7 @@ goodhart hook run <claude|codex|cursor|git>   # internal: called by the hooks
 goodhart rules [--json]
 goodhart explain <rule-id>
 goodhart init [--force]
+goodhart demo                             # report on a built-in example, no repository needed
 goodhart debug changes [--base <ref>] [--staged]   # how each changed file is classified
 goodhart --version | -v
 goodhart --help | -h

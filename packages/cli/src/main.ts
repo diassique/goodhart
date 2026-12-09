@@ -1,6 +1,7 @@
 import { exitCodeFor, GoodhartError, inspectChanges, VERSION } from '@goodhart/core';
 import { type CAC, type Command, cac } from 'cac';
 import { type CheckFlags, runCheck } from './commands/check.ts';
+import { runDemo } from './commands/demo.ts';
 import { runInit } from './commands/init.ts';
 import { runExplain, runRules } from './commands/rules.ts';
 import { AGENTS, type Agent, installAgent, runAgent, type Scope, uninstallAgent } from './hook/agent.ts';
@@ -84,6 +85,13 @@ function build(io: Io, argv: string[], noConfig: boolean, result: { code: number
   cli.command('explain <rule-id>', 'Show the documentation of a rule').action((id: string) => {
     result.run = async () => runExplain(id, io);
   });
+  cli
+    .command('demo', 'Show what Goodhart reports on a built-in example (no repository needed)')
+    .option('--color', 'Force colors')
+    .option('--no-color', 'Disable colors')
+    .action(() => {
+      result.run = () => runDemo(io, argv);
+    });
   cli
     .command('init', 'Create .goodhart.yml with commented defaults')
     .option('--force', 'Overwrite an existing file')

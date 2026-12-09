@@ -19,6 +19,7 @@ Goodhart compares the old and new version of your code and shows exactly where a
 Requires Node.js 22+ and git. Run it inside any git repository:
 
 ```bash
+npx goodhart demo     # see a report on a built-in example first
 npx goodhart          # check your uncommitted changes
 npx goodhart main     # check your branch against main
 ```
@@ -57,7 +58,7 @@ $ npx goodhart main
 ```
 
 The command exits with code `1` when something important got weaker, so it can fail a CI job or a commit.
-You can reproduce this with `node scripts/make-demo.ts`.
+Run `npx goodhart demo` to see this report yourself, without touching any repository.
 
 ## What it catches
 

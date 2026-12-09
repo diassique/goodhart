@@ -5,6 +5,9 @@ All notable changes to the `goodhart` package are documented here. The format fo
 
 ## [Unreleased]
 
+### Added
+- `goodhart demo` shows a report on a built-in example of an agent "fixing" failing tests, without a repository.
+
 ## [0.2.0] - 2026-12-06
 
 ### Added
