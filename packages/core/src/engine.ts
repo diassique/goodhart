@@ -256,11 +256,11 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
   const tRepo = performance.now();
   const repo = await repositoryContext(source, classifier, changes, warnings);
   // Reading every test file costs time, so only when an enabled rule needs it and the diff touches source code.
-  const testStrings =
+  const tests =
     RULES.some((r) => r.needs?.includes('testStrings') && enabled(r)) &&
     changes.some((c) => c.classification.role === 'source' || c.classification.role === 'data')
       ? await loadTestStrings(source, classifier, changes, warnings)
-      : new Map<string, TestStringRef[]>();
+      : { strings: new Map<string, TestStringRef[]>(), files: new Set<string>() };
   stage('repository', tRepo);
 
   const tRules = performance.now();
@@ -307,7 +307,8 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
       knownTestFiles: () => repo.tests(),
       knownSourceFiles: () => repo.sources(),
       workflowCommands: () => repo.workflowCommands,
-      testStrings: () => testStrings,
+      testStrings: () => tests.strings,
+      headFiles: () => tests.files,
       report: (input) => raws.push({ rule, file: change.path, input }),
     };
   };

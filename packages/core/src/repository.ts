@@ -109,8 +109,9 @@ export async function loadTestStrings(
   classifier: Classifier,
   changes: ReadonlyArray<FileChange>,
   warnings: ReportWarning[],
-): Promise<Map<string, TestStringRef[]>> {
+): Promise<{ strings: Map<string, TestStringRef[]>; files: Set<string> }> {
   const out = new Map<string, TestStringRef[]>();
+  const files = new Set(changes.filter((c) => c.status !== 'deleted').map((c) => c.path));
   const add = (file: string, text: string, inDiff: boolean) => {
     for (const s of stringLiterals(text)) {
       const refs = out.get(s.value) ?? [];
@@ -120,11 +121,12 @@ export async function loadTestStrings(
   };
   const isTestLike = (role: string) => role === 'test' || role === 'test-support';
   for (const c of changes) if (isTestLike(c.classification.role) && c.head) add(c.path, c.head.text, true);
-  if (!source.listFiles) return out;
+  if (!source.listFiles) return { strings: out, files };
 
   const changed = new Set(changes.map((c) => c.path));
   const head = await source.listFiles('head');
-  if (head.length > MAX_REPOSITORY_FILES) return out;
+  if (head.length > MAX_REPOSITORY_FILES) return { strings: out, files };
+  for (const p of head) files.add(p);
   const paths = head.filter((p) => {
     if (changed.has(p)) return false;
     const pc = classifier.classifyPath(p);
@@ -144,5 +146,5 @@ export async function loadTestStrings(
     const d = decodeFile(data, p);
     if (d.kind === 'text') add(p, d.text, false);
   }
-  return out;
+  return { strings: out, files };
 }

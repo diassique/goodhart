@@ -469,6 +469,8 @@ export interface RuleContext {
   workflowCommands(): ReadonlyArray<CommandInfo>;
   /** Where each string literal occurs in the test files at head; empty unless the rule `needs` them. */
   testStrings(): ReadonlyMap<string, ReadonlyArray<TestStringRef>>;
+  /** Every file path at head, loaded with `testStrings`; empty unless the rule `needs` them. */
+  headFiles(): ReadonlySet<string>;
   report(f: FindingInput): void;
 }
 

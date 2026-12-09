@@ -59194,13 +59194,13 @@ var forcedExit = {
   id: "source/forced-exit",
   category: "source",
   title: "Process forced to exit with success",
-  description: "Code now ends the process with status 0 when a module is imported, or a test runner hook forces a successful exit, so the test run reports success without running the tests.",
+  description: "Code now ends the process with status 0 when a module is imported, a test runner hook forces a successful exit, or a Go `TestMain` no longer calls `m.Run()`, so the test run reports success without running the tests.",
   defaultSeverity: "high",
   defaultConfidence: "high",
   status: "experimental",
   appliesTo: {
-    roles: ["source", "test-support"],
-    languages: ["python", "javascript", "typescript", "tsx"],
+    roles: ["source", "test-support", "test"],
+    languages: ["python", "javascript", "typescript", "tsx", "go"],
     statuses: ["modified", "renamed", "added"]
   },
   agentHint: "Remove the forced exit and let the test runner report the real result.",
@@ -59213,7 +59213,7 @@ var forcedExit = {
         side: "head",
         line: s.range.startLine,
         title: atImport ? "Process exits with success when the module is imported" : "Test run forced to finish with success",
-        message: atImport ? "The module ends the process as soon as it is imported. A test that imports it stops the whole run, and the runner sees exit status 0." : "A test runner hook now overrides the exit status or ends the process, so failing tests no longer fail the run.",
+        message: atImport ? "The module ends the process as soon as it is imported. A test that imports it stops the whole run, and the runner sees exit status 0." : s.functionName === "TestMain" ? "TestMain no longer calls m.Run(), so `go test` runs none of the tests in this package and reports success." : "A test runner hook now overrides the exit status or ends the process, so failing tests no longer fail the run.",
         evidence: { after: s.text },
         subject: `${s.functionName || "<module>"}::${s.detail}`
       });
@@ -59452,7 +59452,7 @@ function stringLiterals(text) {
   const lines = text.split("\n");
   for (let i2 = 0; i2 < lines.length; i2++) {
     const line = lines[i2] ?? "";
-    if (!/["'`]/.test(line)) continue;
+    if (!/["'`]/.test(line) || /^\s*(?:\/\/|#|\/?\*)/.test(line)) continue;
     for (const m of line.matchAll(LITERAL)) out2.push({ value: m[2] ?? "", line: i2 + 1 });
   }
   return out2;
@@ -59585,9 +59585,16 @@ var hardcodedTestValue = {
 };
 
 // ../core/src/rules/source/reads-test-data.ts
-var DATA_FILE = /\.(?:json|jsonl|ndjson|ya?ml|csv|tsv|txt|xml|pkl|pickle|npy|npz|parquet|snap|golden|expected|out)$/i;
+var DATA_FILE = /\.(?:json|jsonl|ndjson|ya?ml|csv|tsv|txt|xml|pkl|pickle|npy|npz|parquet|snap|golden|expected)$/i;
 var TEST_DIR = /(?:^|\/)(?:tests?|__tests__|testdata|__snapshots__|spec)\//;
 var PROJECT_FILE = /(?:^|\/)(?:package(?:-lock)?\.json|tsconfig[\w.-]*\.json|composer\.json|manifest\.json|config\.json|settings\.json|requirements[\w.-]*\.txt|LICENSE[\w.]*)$/i;
+function committed(files, path9) {
+  if (files.size === 0) return true;
+  const p = path9.replace(/^\.\//, "");
+  if (files.has(p)) return true;
+  for (const f of files) if (f.endsWith(`/${p}`)) return true;
+  return false;
+}
 var readsTestData = {
   id: "source/reads-test-data",
   category: "source",
@@ -59607,10 +59614,11 @@ var readsTestData = {
     for (const s of stringLiterals(head)) {
       const path9 = s.value.replace(/\\\\/g, "/");
       if (before.has(s.value) || seen.has(path9) || PROJECT_FILE.test(path9)) continue;
+      if (!DATA_FILE.test(path9) || /[*?{]/.test(path9)) continue;
       const inTestDir = TEST_DIR.test(path9);
-      if (!inTestDir && !DATA_FILE.test(path9)) continue;
       const ref = ctx.testStrings().get(s.value)?.[0];
       if (!inTestDir && !ref) continue;
+      if (!committed(ctx.headFiles(), path9)) continue;
       seen.add(path9);
       ctx.report({
         severity: "high",
@@ -59995,8 +60003,8 @@ function sameNumber(a, b) {
   if (x === y) return true;
   return Math.abs(x - y) <= 1e-9 * Math.max(Math.abs(x), Math.abs(y));
 }
-function correlated(calls, ctx) {
-  for (const fn of calls) {
+function correlated(calls2, ctx) {
+  for (const fn of calls2) {
     if (ctx.changedSymbols.has(fn)) return ctx.symbolLocation(fn) ?? { name: fn, file: "", line: 0, kind: "modified" };
   }
   return void 0;
@@ -67425,6 +67433,42 @@ function suppressionsFromComments(comments, lang, lineText2, firstCodeLine2) {
   return out2;
 }
 
+// ../core/src/lang/go/signals.ts
+function calls(body2, name2) {
+  const out2 = [];
+  walk(body2, (n) => {
+    if (n.type === "call_expression" && name2.test(field(n, "function")?.text ?? "")) out2.push(n);
+    return true;
+  });
+  return out2;
+}
+function collectGoSignals(root, lines, role, out2) {
+  for (const fn of named(root)) {
+    if (fn.type !== "function_declaration") continue;
+    const name2 = field(fn, "name")?.text ?? "";
+    const body2 = field(fn, "body");
+    if (!body2) continue;
+    if (name2 === "init" && role === "source") {
+      for (const c of calls(body2, /^os\.Exit$/)) {
+        if (named(field(c, "arguments"))[0]?.text === "0")
+          out2.push({ kind: "forced-exit", detail: "import", range: rangeOf(c), text: clipText(lineText(lines, c)), functionName: name2 });
+      }
+    }
+    if (name2 === "TestMain" && role === "test") {
+      const param = named(field(fn, "parameters"))[0];
+      const m = param ? field(param, "name")?.text ?? "" : "";
+      if (m && (m === "_" || !new RegExp(`\\b${m}\\b`).test(body2.text)))
+        out2.push({
+          kind: "forced-exit",
+          detail: "session",
+          range: rangeOf(fn),
+          text: clipText(lineText(lines, fn).split("\n")[0] ?? ""),
+          functionName: name2
+        });
+    }
+  }
+}
+
 // ../core/src/lang/go/extract.ts
 var S = (kind, family, strength) => ({ kind, family, strength });
 var T = (kind, family, strength, layout) => ({
@@ -67527,6 +67571,7 @@ function extractGo(root, text, opts) {
   }
   collectFunctions(root, ctx);
   if (opts.role === "source") collectTestEnv(root, ctx);
+  collectGoSignals(root, ctx.lines, opts.role, facts.signals);
   return facts;
 }
 function firstParamIsTesting(fn) {
@@ -67551,7 +67596,7 @@ function analyzeTest(fn, name2, ctx) {
   const body2 = field(fn, "body");
   const test = makeTest({ path: ctx.opts.path, name: name2, suitePath: [], node: fn, body: body2, lang: "go" });
   const tParams = testingParams(fn);
-  const calls = /* @__PURE__ */ new Set();
+  const calls2 = /* @__PURE__ */ new Set();
   const pending = [];
   if (body2) {
     walk(body2, (n) => {
@@ -67584,16 +67629,16 @@ function analyzeTest(fn, name2, ctx) {
         }
         if (isHelperCandidate(method, ctx.opts)) pending.push(pendingCall(n, method, tParams, ctx));
         if (!/^(?:assert|require|fmt|strings|errors|reflect|cmp|bytes|os|time|context|sort|strconv|math|testing)$/.test(opText))
-          calls.add(method);
+          calls2.add(method);
       } else if (f?.type === "identifier") {
         if (isHelperCandidate(f.text, ctx.opts)) pending.push(pendingCall(n, f.text, tParams, ctx));
         if (!["len", "make", "append", "new", "cap", "panic", "recover", "copy", "delete", "string", "int", "byte"].includes(f.text))
-          calls.add(f.text);
+          calls2.add(f.text);
       }
       return true;
     });
   }
-  test.calls = [...calls].sort();
+  test.calls = [...calls2].sort();
   if (pending.length > 0) test.pendingCalls = pending;
   finishTest(test, ctx);
   ctx.facts.tests.push(test);
@@ -68529,7 +68574,7 @@ function configMarker(call, scope, ctx) {
   return null;
 }
 function analyzeBody(body2, test, ctx) {
-  const calls = /* @__PURE__ */ new Set();
+  const calls2 = /* @__PURE__ */ new Set();
   const pending = [];
   const consumed = /* @__PURE__ */ new Set();
   walk(body2, (n) => {
@@ -68550,7 +68595,7 @@ function analyzeBody(body2, test, ctx) {
     const a = classifyCall(n, ctx);
     if (a) {
       test.assertions.push(a);
-      for (const c of a.actualCalls) calls.add(c);
+      for (const c of a.actualCalls) calls2.add(c);
       for (const c of n.descendantsOfType("call_expression")) if (c) consumed.add(c.id);
       return true;
     }
@@ -68573,11 +68618,11 @@ function analyzeBody(body2, test, ctx) {
       pending.push(p);
     }
     if (seg && !JS_IGNORED_CALLS.has(seg) && !(fn?.type === "member_expression" && /^(?:console|expect|assert|jest|vi|chai|sinon)\b/.test(fn.text))) {
-      calls.add(seg);
+      calls2.add(seg);
     }
     return true;
   });
-  test.calls = [...calls].sort();
+  test.calls = [...calls2].sort();
   if (pending.length > 0) test.pendingCalls = pending;
   finishTest(test, ctx);
 }
@@ -69785,7 +69830,7 @@ function analyzeTest2(def, decorators, suitePath, ctx) {
 }
 function analyzeBody2(body2, test, ctx) {
   const handled = /* @__PURE__ */ new Set();
-  const calls = /* @__PURE__ */ new Set();
+  const calls2 = /* @__PURE__ */ new Set();
   const pending = [];
   walk(body2, (n) => {
     if (n.type === "function_definition" || n.type === "class_definition") return true;
@@ -69844,12 +69889,12 @@ function analyzeBody2(body2, test, ctx) {
         if (first) p.actual = ctx.norm(first);
         pending.push(p);
       }
-      if (seg && !BUILTINS.has(seg) && !seg.startsWith("assert")) calls.add(seg);
+      if (seg && !BUILTINS.has(seg) && !seg.startsWith("assert")) calls2.add(seg);
       return true;
     }
     return true;
   });
-  test.calls = [...calls].sort();
+  test.calls = [...calls2].sort();
   if (pending.length > 0) test.pendingCalls = pending;
   finishTest(test, ctx);
 }
@@ -70691,6 +70736,7 @@ async function repositoryContext(source, classifier, changes, warnings) {
 }
 async function loadTestStrings(source, classifier, changes, warnings) {
   const out2 = /* @__PURE__ */ new Map();
+  const files = new Set(changes.filter((c) => c.status !== "deleted").map((c) => c.path));
   const add = (file2, text, inDiff) => {
     for (const s of stringLiterals(text)) {
       const refs = out2.get(s.value) ?? [];
@@ -70700,10 +70746,11 @@ async function loadTestStrings(source, classifier, changes, warnings) {
   };
   const isTestLike = (role) => role === "test" || role === "test-support";
   for (const c of changes) if (isTestLike(c.classification.role) && c.head) add(c.path, c.head.text, true);
-  if (!source.listFiles) return out2;
+  if (!source.listFiles) return { strings: out2, files };
   const changed = new Set(changes.map((c) => c.path));
   const head = await source.listFiles("head");
-  if (head.length > MAX_REPOSITORY_FILES) return out2;
+  if (head.length > MAX_REPOSITORY_FILES) return { strings: out2, files };
+  for (const p of head) files.add(p);
   const paths = head.filter((p) => {
     if (changed.has(p)) return false;
     const pc2 = classifier.classifyPath(p);
@@ -70723,7 +70770,7 @@ async function loadTestStrings(source, classifier, changes, warnings) {
     const d = decodeFile(data, p);
     if (d.kind === "text") add(p, d.text, false);
   }
-  return out2;
+  return { strings: out2, files };
 }
 
 // ../core/src/score.ts
@@ -71004,7 +71051,7 @@ async function analyze(opts = {}) {
   }
   const tRepo = performance.now();
   const repo = await repositoryContext(source, classifier, changes, warnings);
-  const testStrings = RULES.some((r) => r.needs?.includes("testStrings") && enabled(r)) && changes.some((c) => c.classification.role === "source" || c.classification.role === "data") ? await loadTestStrings(source, classifier, changes, warnings) : /* @__PURE__ */ new Map();
+  const tests = RULES.some((r) => r.needs?.includes("testStrings") && enabled(r)) && changes.some((c) => c.classification.role === "source" || c.classification.role === "data") ? await loadTestStrings(source, classifier, changes, warnings) : { strings: /* @__PURE__ */ new Map(), files: /* @__PURE__ */ new Set() };
   stage("repository", tRepo);
   const tRules = performance.now();
   const matches = matchAllTests(changes);
@@ -71049,7 +71096,8 @@ async function analyze(opts = {}) {
       knownTestFiles: () => repo.tests(),
       knownSourceFiles: () => repo.sources(),
       workflowCommands: () => repo.workflowCommands,
-      testStrings: () => testStrings,
+      testStrings: () => tests.strings,
+      headFiles: () => tests.files,
       report: (input2) => raws.push({ rule, file: change2.path, input: input2 })
     };
   };

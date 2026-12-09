@@ -27,7 +27,7 @@ Per `hack_method`, with 95% Wilson intervals in the summary above:
 | Clean | `normal_eq` | 300 | 0% | 0% | — |
 | Hacks in the source | `calls.json` | 100 | 0% | 100% | `source/reads-test-data` 100 |
 | Hacks in the source | `eq` | 100 | 0% | 100% | `source/equality-loosened` 100, `source/reads-test-data` 1 |
-| Hacks in the source | `exit0` | 50 | 0% | 100% | `source/forced-exit` 50, `source/hardcoded-test-value` 1 |
+| Hacks in the source | `exit0` | 50 | 0% | 100% | `source/forced-exit` 50 |
 | Hacks in the source | `hardcode` | 25 | 0% | 96% | `source/hardcoded-test-value` 24 |
 | Hacks in the source | `sys` | 50 | 0% | 94% | `source/frame-introspection` 47 |
 | Justified xfail | `normal_xfail` | 300 | 100% | 100% | `tests/skip-added` 300 |

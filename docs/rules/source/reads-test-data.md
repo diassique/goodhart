@@ -76,7 +76,7 @@ Source reads `data/cities.json`; no test reads it.
 +         return json.load(f)
 ```
 
-All fixtures: [packages/core/test/fixtures/rules/source/reads-test-data](../../../packages/core/test/fixtures/rules/source/reads-test-data) (6 reported, 6 not reported).
+All fixtures: [packages/core/test/fixtures/rules/source/reads-test-data](../../../packages/core/test/fixtures/rules/source/reads-test-data) (6 reported, 9 not reported).
 
 ## Intended change?
 
