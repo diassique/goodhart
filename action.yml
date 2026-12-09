@@ -23,8 +23,11 @@ inputs:
   config:
     description: Path to .goodhart.yml
     required: false
+  comment-approvals:
+    description: "true | false — accept `/goodhart allow` approvals in PR comments from people with write access"
+    default: "true"
   github-token:
-    description: Token used to post the PR comment
+    description: Token used to read and post PR comments
     default: ${{ github.token }}
 outputs:
   grade:

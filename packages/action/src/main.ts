@@ -19,6 +19,7 @@ type Core = Pick<typeof core, 'getInput' | 'setOutput' | 'setFailed' | 'notice' 
 
 interface PullRequestPayload {
   number: number;
+  user?: { login?: string } | null;
   base: { sha: string; repo?: { full_name?: string } };
   head: { sha: string; repo?: { full_name?: string } | null };
 }
@@ -39,6 +40,7 @@ interface Comment {
   id: number;
   body?: string | null;
   user?: { login?: string; type?: string } | null;
+  author_association?: string;
 }
 
 export interface CommentApi {
@@ -147,6 +149,41 @@ function failOnInput(v: string): Severity | 'none' {
   throw new GoodhartError('USAGE', `Invalid fail-on input: ${v}`);
 }
 
+/** Who may approve a finding from a PR comment: people with write access to the repository. */
+const APPROVERS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+const APPROVAL = /^\s*\/goodhart\s+allow\s+(.+?)\s*$/i;
+
+/**
+ * `/goodhart allow <rule-id> [<subject>] — <reason>` lines in PR comments, as `Goodhart-Allow:` trailers.
+ * The PR author cannot approve their own change: an agent working under the author's token could post the comment.
+ */
+export function approvalTrailers(comments: Comment[], prAuthor: string | undefined): string[] {
+  const out: string[] = [];
+  for (const c of comments) {
+    const login = c.user?.login;
+    if (!login || login === prAuthor || c.user?.type === 'Bot' || !APPROVERS.has(c.author_association ?? '')) continue;
+    for (const line of (c.body ?? '').split(/\r?\n/)) {
+      const m = APPROVAL.exec(line);
+      if (m?.[1]) out.push(`Goodhart-Allow: ${m[1]} (approved by @${login})`);
+    }
+  }
+  return out;
+}
+
+async function readApprovals(deps: ActionDeps): Promise<string[]> {
+  const pr = deps.context.payload.pull_request;
+  const token = deps.core.getInput('github-token');
+  if (!pr || !token || (deps.core.getInput('comment-approvals') || 'true') === 'false') return [];
+  try {
+    const approvals = approvalTrailers(await deps.comments(token).list(pr.number), pr.user?.login);
+    if (approvals.length > 0) deps.core.info(`Goodhart: ${approvals.length} approval(s) from PR comments`);
+    return approvals;
+  } catch (e) {
+    deps.core.warning(`Goodhart: could not read PR comments for approvals: ${e instanceof Error ? e.message : String(e)}`);
+    return [];
+  }
+}
+
 async function postComment(deps: ActionDeps, report: Report, markdown: string): Promise<void> {
   const mode = deps.core.getInput('comment') || 'true';
   const pr = deps.context.payload.pull_request;
@@ -199,6 +236,8 @@ export async function run(deps: ActionDeps = defaultDeps()): Promise<number> {
       failOn: failOnInput(deps.core.getInput('fail-on')),
     };
     if (configInput) opts.config = configInput;
+    const approvals = await readApprovals(deps);
+    if (approvals.length > 0) opts.allowTrailers = approvals;
     let report = await deps.analyze(opts);
     if (report.warnings.some((w) => w.code === 'shallow-clone')) {
       deps.core.info('Goodhart: shallow clone without a merge base; fetching more history and retrying');

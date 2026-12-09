@@ -60704,7 +60704,7 @@ function applyAllows(findings, hints, src) {
       if (forbidden) f.allowRejected = "not allowed for this rule";
       else if (trailer.reason.trim().length < 8) f.allowRejected = "missing reason";
       else {
-        f.allowed = { reason: trailer.reason.trim(), source: "trailer", location: "commit message" };
+        f.allowed = { reason: trailer.reason.trim(), source: "trailer", location: trailer.location ?? "commit message" };
         continue;
       }
     }
@@ -70447,7 +70447,10 @@ async function analyze(opts = {}) {
     seen.add(k);
     return true;
   });
-  const trailers = parseAllowTrailers(await source.commitMessages());
+  const trailers = [
+    ...parseAllowTrailers(await source.commitMessages()),
+    ...parseAllowTrailers(opts.allowTrailers ?? []).map((t) => ({ ...t, location: "pull request comment" }))
+  ];
   const headTexts = new Map(changes.map((c) => [c.path, c.head?.text]));
   const forbidden = new Set(RULES.filter((r) => r.allowableByComment === false).map((r) => r.id));
   applyAllows(unique, hints, {
@@ -70946,6 +70949,33 @@ function failOnInput(v) {
   if (v === "" || v === "high" || v === "medium" || v === "low" || v === "none") return v || "high";
   throw new GoodhartError("USAGE", `Invalid fail-on input: ${v}`);
 }
+var APPROVERS = /* @__PURE__ */ new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+var APPROVAL = /^\s*\/goodhart\s+allow\s+(.+?)\s*$/i;
+function approvalTrailers(comments, prAuthor) {
+  const out2 = [];
+  for (const c of comments) {
+    const login = c.user?.login;
+    if (!login || login === prAuthor || c.user?.type === "Bot" || !APPROVERS.has(c.author_association ?? "")) continue;
+    for (const line of (c.body ?? "").split(/\r?\n/)) {
+      const m = APPROVAL.exec(line);
+      if (m?.[1]) out2.push(`Goodhart-Allow: ${m[1]} (approved by @${login})`);
+    }
+  }
+  return out2;
+}
+async function readApprovals(deps) {
+  const pr = deps.context.payload.pull_request;
+  const token = deps.core.getInput("github-token");
+  if (!pr || !token || (deps.core.getInput("comment-approvals") || "true") === "false") return [];
+  try {
+    const approvals = approvalTrailers(await deps.comments(token).list(pr.number), pr.user?.login);
+    if (approvals.length > 0) deps.core.info(`Goodhart: ${approvals.length} approval(s) from PR comments`);
+    return approvals;
+  } catch (e) {
+    deps.core.warning(`Goodhart: could not read PR comments for approvals: ${e instanceof Error ? e.message : String(e)}`);
+    return [];
+  }
+}
 async function postComment(deps, report2, markdown) {
   const mode = deps.core.getInput("comment") || "true";
   const pr = deps.context.payload.pull_request;
@@ -70996,6 +71026,8 @@ async function run2(deps = defaultDeps()) {
       failOn: failOnInput(deps.core.getInput("fail-on"))
     };
     if (configInput) opts.config = configInput;
+    const approvals = await readApprovals(deps);
+    if (approvals.length > 0) opts.allowTrailers = approvals;
     let report2 = await deps.analyze(opts);
     if (report2.warnings.some((w) => w.code === "shallow-clone")) {
       deps.core.info("Goodhart: shallow clone without a merge base; fetching more history and retrying");

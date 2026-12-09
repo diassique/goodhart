@@ -3,6 +3,8 @@ export interface AllowTrailer {
   subject?: string;
   reason: string;
   raw: string;
+  /** Where the line came from, when not a commit message. */
+  location?: string;
 }
 
 const SEPARATOR = /\s+(?:—|–|--|-)\s+|:\s+/;

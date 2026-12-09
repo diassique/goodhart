@@ -24,6 +24,7 @@ goodhart-allow <rule-id>[, <rule-id>…]: <reason>
 | Removed test (`tests/test-deleted`) | Anywhere in the new version of the same file, with the test name: `# goodhart-allow tests/test-deleted test_old_api: removed with the v1 API` |
 | Deleted file, or a file without comments (JSON, `package.json`) | An `allow:` entry in `.goodhart.yml`, or a commit trailer |
 | Range mode (`--committed`, the Action) | A trailer in any commit of the range: `Goodhart-Allow: tests/test-deleted tests/test_x.py::test_y — reason` |
+| Pull request reviewed in the Action | A PR comment by someone with write access, other than the PR author: `/goodhart allow tests/test-deleted tests/test_x.py::test_y — reason`. It applies on the next run ([details](github-action.md#behavior)) |
 
 ```python
 # goodhart-allow tests/expected-value-changed: ISO week 1 of 2026 starts on 2025-12-29, see #412
@@ -45,5 +46,5 @@ it.skip('charges in EUR', () => { /* … */ }); // goodhart-allow tests/skip-add
 
 ## Limits
 
-`gates/goodhart-tampered` cannot be allowed with a comment or a trailer — only with an `allow:` entry in `.goodhart.yml`,
+`gates/goodhart-tampered` cannot be allowed with a comment, a trailer or a PR approval — only with an `allow:` entry in `.goodhart.yml`,
 and changes to that file are judged against its previous version.

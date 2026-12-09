@@ -205,6 +205,24 @@ describe('git change source', () => {
       location: 'commit message',
     });
   });
+
+  it('accepts Goodhart-Allow lines from pull request comments', async () => {
+    const r = repo();
+    r.write('tests/test_a.py', TEST_PY);
+    r.git('add', '-A');
+    r.git('commit', '-qm', 'init');
+    r.git('checkout', '-qb', 'feature');
+    r.write('tests/test_a.py', SKIPPED_PY);
+    r.git('commit', '-qam', 'skip flaky test');
+    const allowTrailers = ['Goodhart-Allow: tests/skip-added — upstream outage (approved by @lead)'];
+    const report = await analyze({ cwd: r.dir, base: 'main', committed: true, config: false, allowTrailers });
+    expect(report.findings).toEqual([]);
+    expect(report.allowedFindings[0]?.allowed).toEqual({
+      reason: 'upstream outage (approved by @lead)',
+      source: 'trailer',
+      location: 'pull request comment',
+    });
+  });
 });
 
 describe('config loading', () => {

@@ -70,7 +70,7 @@ export function applyAllows(findings: Finding[], hints: Map<Finding, AllowHints>
       if (forbidden) f.allowRejected = 'not allowed for this rule';
       else if (trailer.reason.trim().length < 8) f.allowRejected = 'missing reason';
       else {
-        f.allowed = { reason: trailer.reason.trim(), source: 'trailer', location: 'commit message' };
+        f.allowed = { reason: trailer.reason.trim(), source: 'trailer', location: trailer.location ?? 'commit message' };
         continue;
       }
     }

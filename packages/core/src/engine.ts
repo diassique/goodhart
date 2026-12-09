@@ -50,6 +50,8 @@ export interface AnalyzeOptions extends ConfigOptions {
   exclude?: string[];
   /** Own change source (bench, tests). */
   source?: ChangeSource;
+  /** Extra `Goodhart-Allow:` lines from PR comment approvals; reported with location `pull request comment`. */
+  allowTrailers?: string[];
   /** Rules to skip entirely (hook mode trims cross-file rules). */
   skipRules?: string[];
   /** Debug callback for stage timings and skipped files. */
@@ -378,7 +380,10 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
     return true;
   });
 
-  const trailers = parseAllowTrailers(await source.commitMessages());
+  const trailers = [
+    ...parseAllowTrailers(await source.commitMessages()),
+    ...parseAllowTrailers(opts.allowTrailers ?? []).map((t) => ({ ...t, location: 'pull request comment' })),
+  ];
   const headTexts = new Map(changes.map((c) => [c.path, c.head?.text]));
   const forbidden = new Set(RULES.filter((r) => r.allowableByComment === false).map((r) => r.id));
   applyAllows(unique, hints, {

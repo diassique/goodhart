@@ -11,6 +11,8 @@ All notable changes to the `goodhart` package are documented here. The format fo
   `CLAUDE.md`, `.codex`, `.cursor`).
 - Every finding in the PR comment, and the terminal report, links to a false-positive issue with the rule and the
   version filled in; no code is sent.
+- The Action accepts `/goodhart allow <rule-id> [<subject>] — <reason>` in PR comments from people with write access
+  (not the PR author or bots), applied on the next run. Turn it off with `comment-approvals: false`.
 
 ### Fixed
 - A PR comment too long for even one detail block now still says how many findings were left out.

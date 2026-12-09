@@ -29,7 +29,8 @@ changed lines, the same report in the job summary, and a failed check when there
 | `annotations` | `true` | Emit line annotations |
 | `sarif-file` | — | Also write SARIF to this path (for `github/codeql-action/upload-sarif`) |
 | `config` | — | Path to `.goodhart.yml` |
-| `github-token` | `${{ github.token }}` | Token for the PR comment |
+| `comment-approvals` | `true` | Accept `/goodhart allow` approvals in PR comments (see below) |
+| `github-token` | `${{ github.token }}` | Token to read and post PR comments |
 
 ## Outputs
 
@@ -45,7 +46,13 @@ changed lines, the same report in the job summary, and a failed check when there
   to "✅ No weakened gates". Comments longer than ~60,000 characters are truncated with a pointer to the job summary.
 - **Forks:** pull requests from forks get a read-only token, so the comment is skipped (with a notice); annotations and
   the exit code still work.
-- **Network:** the Action only fetches missing commits from `origin` and calls the GitHub API to post its comment. Your
+- **Approvals:** a reviewer with write access can allow a finding by commenting on the PR:
+  `/goodhart allow tests/skip-added test_charge — EUR billing is off until #88`. The line uses the same format as a
+  `Goodhart-Allow:` trailer, and the reason is recorded with `(approved by @reviewer)`. Comments by the PR author and
+  by bots do not count. A comment does not start a run: the approval applies on the next push or when you re-run the
+  job.
+- **Network:** the Action only fetches missing commits from `origin` and calls the GitHub API to read and post PR
+  comments. Your
   code stays on the runner.
 
 ## Code scanning

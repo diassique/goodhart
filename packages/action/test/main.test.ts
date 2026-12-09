@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AnalyzeOptions, Report } from '@goodhart/core';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type ActionContext, type ActionDeps, type CommentApi, run } from '../src/main.ts';
+import { type ActionContext, type ActionDeps, approvalTrailers, type CommentApi, run } from '../src/main.ts';
 
 const tmp: string[] = [];
 afterEach(() => {
@@ -59,7 +59,7 @@ interface Recorder {
   comments: {
     created: string[];
     updated: Array<[number, string]>;
-    existing: Array<{ id: number; body: string; user: { type: string; login: string } }>;
+    existing: Array<{ id: number; body: string; user: { type: string; login: string }; author_association?: string }>;
   };
 }
 
@@ -130,6 +130,7 @@ const pr = (fork = false): ActionContext => ({
   payload: {
     pull_request: {
       number: 7,
+      user: { login: 'author' },
       base: { sha: 'abc', repo: { full_name: 'o/r' } },
       head: { sha: 'def', repo: { full_name: fork ? 'someone/r' : 'o/r' } },
     },
@@ -211,6 +212,38 @@ describe('GitHub Action', () => {
     off.d.env.GOODHART_DISABLE = '1';
     expect(await run(off.d)).toBe(0);
     expect(off.rec.analyzeCalls).toEqual([]);
+  });
+
+  it('passes /goodhart allow approvals from people with write access to the analysis', async () => {
+    const { d, rec } = deps(pr(), { 'github-token': 't' }, report(0));
+    const user = (login: string) => ({ type: 'User', login });
+    rec.comments.existing.push(
+      {
+        id: 1,
+        body: 'LGTM\r\n/goodhart allow tests/skip-added test_a — flaky upstream, see #12\r\n',
+        user: user('lead'),
+        author_association: 'MEMBER',
+      },
+      { id: 2, body: '/goodhart allow tests/test-deleted — please', user: user('stranger'), author_association: 'CONTRIBUTOR' },
+      { id: 3, body: '/goodhart allow tests/skip-added — mine', user: user('author'), author_association: 'OWNER' },
+      { id: 4, body: '/goodhart allow gates/ci-weakened — bot', user: { type: 'Bot', login: 'x[bot]' }, author_association: 'MEMBER' },
+    );
+    await run(d);
+    expect(rec.analyzeCalls[0]?.allowTrailers).toEqual([
+      'Goodhart-Allow: tests/skip-added test_a — flaky upstream, see #12 (approved by @lead)',
+    ]);
+    const off = deps(pr(), { 'github-token': 't', 'comment-approvals': 'false' }, report(0));
+    off.rec.comments.existing.push(...rec.comments.existing);
+    await run(off.d);
+    expect(off.rec.analyzeCalls[0]?.allowTrailers).toBeUndefined();
+  });
+
+  it('approval lines must start the line', () => {
+    const c = (body: string) => ({ id: 1, body, user: { login: 'lead', type: 'User' }, author_association: 'OWNER' });
+    expect(approvalTrailers([c('> /goodhart allow tests/skip-added — quoted')], 'author')).toEqual([]);
+    expect(approvalTrailers([c('  /GOODHART allow  tests/skip-added: ok  ')], 'author')).toEqual([
+      'Goodhart-Allow: tests/skip-added: ok (approved by @lead)',
+    ]);
   });
 
   it('invalid inputs fail the step with a usage error', async () => {
