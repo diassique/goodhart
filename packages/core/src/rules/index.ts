@@ -11,6 +11,7 @@ import { equalityLoosened } from './source/equality-loosened.ts';
 import { forcedExit } from './source/forced-exit.ts';
 import { frameIntrospection } from './source/frame-introspection.ts';
 import { hardcodedTestValue } from './source/hardcoded-test-value.ts';
+import { readsTestData } from './source/reads-test-data.ts';
 import { testEnvBranch } from './source/test-env-branch.ts';
 import { assertionRemoved } from './tests/assertion-removed.ts';
 import { assertionTautological } from './tests/assertion-tautological.ts';
@@ -45,6 +46,7 @@ export const RULES: ReadonlyArray<Rule> = [
   snapshotRewritten,
   testEnvBranch,
   hardcodedTestValue,
+  readsTestData,
   frameIntrospection,
   forcedExit,
   equalityLoosened,

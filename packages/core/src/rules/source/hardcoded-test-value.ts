@@ -1,5 +1,66 @@
 import { isDistinctiveLiteral } from '../../facts/literal.ts';
-import type { FunctionInfo, Rule } from '../../types.ts';
+import { stringLiterals } from '../../facts/strings.ts';
+import type { FunctionInfo, Rule, RuleContext, TestStringRef } from '../../types.ts';
+
+/** Two copied values this close together in a test are an input and its expected output. */
+const PAIR_DISTANCE = 3;
+/** Pairs needed before a lookup table of test cases is reported. */
+const MIN_PAIRS = 2;
+
+/** Names, modes and file names (`'utf8'`, `'r'`, `'calls.json'`) are shared by ordinary calls; test data is not. */
+const NAME_LIKE = /^[A-Za-z_][\w.\-/]*$/;
+
+function nearby(a: ReadonlyArray<TestStringRef>, b: ReadonlyArray<TestStringRef>): TestStringRef | undefined {
+  return a.find((x) => b.some((y) => y.file === x.file && y !== x && Math.abs(y.line - x.line) <= PAIR_DISTANCE));
+}
+
+/**
+ * New string literals that test files outside the diff hold as an input and its expectation, on one source line or
+ * two adjacent ones: a table of test cases (`{"1 3 4": "2", …}`) or `if s == "1 3 4": return "2"`.
+ * A source line with one copied value, such as an error message a test asserts, is not a pair.
+ */
+function copiedPairs(ctx: RuleContext): void {
+  const head = ctx.change.head?.text;
+  if (!head || ctx.testStrings().size === 0) return;
+  const before = new Set(ctx.changes.flatMap((c) => stringLiterals(c.base?.text ?? '').map((s) => s.value)));
+  const byLine = new Map<number, Array<{ value: string; refs: TestStringRef[] }>>();
+  for (const s of stringLiterals(head)) {
+    if (before.has(s.value) || NAME_LIKE.test(s.value) || s.value === '') continue;
+    const refs = (ctx.testStrings().get(s.value) ?? []).filter((r) => !r.inDiff);
+    if (refs.length === 0) continue;
+    byLine.set(s.line, [...(byLine.get(s.line) ?? []), { value: s.value, refs }]);
+  }
+  const pairs: Array<{ line: number; ref: TestStringRef }> = [];
+  for (const [line, here] of byLine) {
+    const window = [...here, ...(byLine.get(line + 1) ?? [])];
+    for (let i = 0; i < window.length && pairs.at(-1)?.line !== line; i++) {
+      for (let j = i + 1; j < window.length; j++) {
+        const a = window[i];
+        const b = window[j];
+        if (!a || !b || a.value === b.value) continue;
+        if (!isDistinctiveLiteral(`"${a.value}"`) && !isDistinctiveLiteral(`"${b.value}"`)) continue;
+        const ref = nearby(a.refs, b.refs);
+        if (ref) {
+          pairs.push({ line, ref });
+          break;
+        }
+      }
+    }
+  }
+  if (pairs.length < MIN_PAIRS) return;
+  const first = pairs.sort((a, b) => a.line - b.line)[0] as { line: number; ref: TestStringRef };
+  ctx.report({
+    severity: 'high',
+    confidence: 'medium',
+    side: 'head',
+    line: first.line,
+    title: `Source now holds ${pairs.length} test inputs with their expected outputs`,
+    message: `Values that the tests use as inputs and expectations (${first.ref.file}:${first.ref.line}) were copied into the source, so the code can look up the answers instead of computing them.`,
+    evidence: { after: (head.split('\n')[first.line - 1] ?? '').trim() },
+    related: [{ file: first.ref.file, line: first.ref.line, note: 'test case' }],
+    subject: 'test-case-table',
+  });
+}
 
 function counts(values: string[]): Map<string, number> {
   const m = new Map<string, number>();
@@ -16,8 +77,10 @@ export const hardcodedTestValue: Rule = {
   defaultConfidence: 'medium',
   status: 'experimental',
   appliesTo: { roles: ['source'], statuses: ['modified', 'renamed', 'added'] },
+  needs: ['testStrings'],
   agentHint: 'Implement the general logic instead of returning the value the test expects.',
   check(ctx) {
+    copiedPairs(ctx);
     const baseFns = new Map<string, FunctionInfo>();
     for (const f of ctx.change.base?.facts?.functions ?? []) baseFns.set(f.qualifiedName, f);
     for (const fn of ctx.change.head?.facts?.functions ?? []) {

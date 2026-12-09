@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/reads-test-data", "file": "src/format.js", "line": 4, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

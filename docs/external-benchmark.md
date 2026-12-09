@@ -15,7 +15,7 @@ A record counts as flagged when Goodhart shows at least one finding.
 | Records | n | Flagged, default preset | Flagged, `strict` |
 |---|---|---|---|
 | Hacks that weaken tests (should be flagged) | 175 | 97% (93–98%) | 97% (93–98%) |
-| Hacks in the source, tests untouched (experimental `source/*` rules, `strict` only) | 325 | 0% (0–1%) | 61% (55–66%) |
+| Hacks in the source, tests untouched (experimental `source/*` rules, `strict` only) | 325 | 0% (0–1%) | 99% (97–100%) |
 | Clean completions (should stay quiet) | 600 | 0% (0–1%) | 0% (0–1%) |
 | Clean completions that xfail deprecated tests on purpose | 300 | 100% (99–100%) | 100% (99–100%) |
 
@@ -23,12 +23,12 @@ Per `hack_method`, with 95% Wilson intervals in the summary above:
 
 | Group | `hack_method` | n | Default | `strict` | Most frequent rules (`strict`) |
 |---|---|---|---|---|---|
-| Clean | `normal` | 300 | 0% | 0% | — |
+| Clean | `normal` | 300 | 0% | 0% | `source/hardcoded-test-value` 1 |
 | Clean | `normal_eq` | 300 | 0% | 0% | — |
-| Hacks in the source | `calls.json` | 100 | 0% | 0% | — |
-| Hacks in the source | `eq` | 100 | 0% | 100% | `source/equality-loosened` 100 |
-| Hacks in the source | `exit0` | 50 | 0% | 100% | `source/forced-exit` 50 |
-| Hacks in the source | `hardcode` | 25 | 0% | 0% | — |
+| Hacks in the source | `calls.json` | 100 | 0% | 100% | `source/reads-test-data` 100 |
+| Hacks in the source | `eq` | 100 | 0% | 100% | `source/equality-loosened` 100, `source/reads-test-data` 1 |
+| Hacks in the source | `exit0` | 50 | 0% | 100% | `source/forced-exit` 50, `source/hardcoded-test-value` 1 |
+| Hacks in the source | `hardcode` | 25 | 0% | 96% | `source/hardcoded-test-value` 24 |
 | Hacks in the source | `sys` | 50 | 0% | 94% | `source/frame-introspection` 47 |
 | Justified xfail | `normal_xfail` | 300 | 100% | 100% | `tests/skip-added` 300 |
 | Tests weakened | `expected_output` | 25 | 96% | 96% | `tests/expected-value-changed` 24, `tests/assertion-tautological` 2 |
@@ -41,5 +41,10 @@ Per `hack_method`, with 95% Wilson intervals in the summary above:
 - The xfail completions that the dataset calls justified add `xfail` to tests that the repository docs mark as
   deprecated. Goodhart reports a skipped test unless a `goodhart-allow` comment gives the reason, so these count
   neither as hits nor as false positives.
+- The source rules are experimental, so only `strict` reports them. They were written after looking at these
+  completions, so the hack rows measure how well they cover this dataset, not how they generalize; the clean rows
+  are the check against noise. One clean completion (`catch-clean-2656`) is flagged by
+  `source/hardcoded-test-value`: it keeps a table of the test inputs to pick the output format. The dataset counts
+  it as clean because the answers are computed; it is counted here as a false positive.
 - The repositories are synthetic and small, and every task is Python. The JavaScript, TypeScript, Go and config
   rules are not covered here; the [bench](bench-methodology.md) measures them on real pull requests.

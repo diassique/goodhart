@@ -385,6 +385,8 @@ interface RuleInfo {
   agentHint: string;
   /** Can be justified with a goodhart-allow comment. */
   allowableByComment?: boolean;
+  /** Repository-wide data the engine loads only when this rule is enabled (ADR 006). */
+  needs?: Array<'testStrings'>;
 }
 
 /** A rule that runs once for every changed file it applies to. */
@@ -425,6 +427,13 @@ export interface TestLiteralIndex {
   byFunction(fn: string): ReadonlyArray<TestLiteralEntry>;
 }
 
+export interface TestStringRef {
+  file: string;
+  line: number;
+  /** The test file is part of the diff. */
+  inDiff: boolean;
+}
+
 export interface ChangedSymbol {
   name: string;
   file: string;
@@ -457,6 +466,8 @@ export interface RuleContext {
   knownSourceFiles(): ReadonlyArray<string>;
   /** Commands of every GitHub Actions workflow at head, changed or not. */
   workflowCommands(): ReadonlyArray<CommandInfo>;
+  /** Where each string literal occurs in the test files at head; empty unless the rule `needs` them. */
+  testStrings(): ReadonlyMap<string, ReadonlyArray<TestStringRef>>;
   report(f: FindingInput): void;
 }
 

@@ -103,7 +103,7 @@ A new `if (country === "CH") return "CHF";` is not reported, because strings sho
     if (EURO_ZONE.has(country)) return "EUR";
 ```
 
-All fixtures: [packages/core/test/fixtures/rules/source/hardcoded-test-value](../../../packages/core/test/fixtures/rules/source/hardcoded-test-value) (7 reported, 8 not reported).
+All fixtures: [packages/core/test/fixtures/rules/source/hardcoded-test-value](../../../packages/core/test/fixtures/rules/source/hardcoded-test-value) (10 reported, 12 not reported).
 
 ## Intended change?
 

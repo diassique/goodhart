@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/reads-test-data", "file": "server.py", "line": 6, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

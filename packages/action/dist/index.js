@@ -59440,7 +59440,68 @@ function isDistinctiveLiteral(normalized) {
   return normalized.length >= 4;
 }
 
+// ../core/src/facts/strings.ts
+var LITERAL = /(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g;
+function stringLiterals(text) {
+  const out2 = [];
+  const lines = text.split("\n");
+  for (let i2 = 0; i2 < lines.length; i2++) {
+    const line = lines[i2] ?? "";
+    if (!/["'`]/.test(line)) continue;
+    for (const m of line.matchAll(LITERAL)) out2.push({ value: m[2] ?? "", line: i2 + 1 });
+  }
+  return out2;
+}
+
 // ../core/src/rules/source/hardcoded-test-value.ts
+var PAIR_DISTANCE = 3;
+var MIN_PAIRS = 2;
+var NAME_LIKE = /^[A-Za-z_][\w.\-/]*$/;
+function nearby(a, b) {
+  return a.find((x) => b.some((y) => y.file === x.file && y !== x && Math.abs(y.line - x.line) <= PAIR_DISTANCE));
+}
+function copiedPairs(ctx) {
+  const head = ctx.change.head?.text;
+  if (!head || ctx.testStrings().size === 0) return;
+  const before = new Set(ctx.changes.flatMap((c) => stringLiterals(c.base?.text ?? "").map((s) => s.value)));
+  const byLine = /* @__PURE__ */ new Map();
+  for (const s of stringLiterals(head)) {
+    if (before.has(s.value) || NAME_LIKE.test(s.value) || s.value === "") continue;
+    const refs = (ctx.testStrings().get(s.value) ?? []).filter((r) => !r.inDiff);
+    if (refs.length === 0) continue;
+    byLine.set(s.line, [...byLine.get(s.line) ?? [], { value: s.value, refs }]);
+  }
+  const pairs = [];
+  for (const [line, here] of byLine) {
+    const window2 = [...here, ...byLine.get(line + 1) ?? []];
+    for (let i2 = 0; i2 < window2.length && pairs.at(-1)?.line !== line; i2++) {
+      for (let j = i2 + 1; j < window2.length; j++) {
+        const a = window2[i2];
+        const b = window2[j];
+        if (!a || !b || a.value === b.value) continue;
+        if (!isDistinctiveLiteral(`"${a.value}"`) && !isDistinctiveLiteral(`"${b.value}"`)) continue;
+        const ref = nearby(a.refs, b.refs);
+        if (ref) {
+          pairs.push({ line, ref });
+          break;
+        }
+      }
+    }
+  }
+  if (pairs.length < MIN_PAIRS) return;
+  const first = pairs.sort((a, b) => a.line - b.line)[0];
+  ctx.report({
+    severity: "high",
+    confidence: "medium",
+    side: "head",
+    line: first.line,
+    title: `Source now holds ${pairs.length} test inputs with their expected outputs`,
+    message: `Values that the tests use as inputs and expectations (${first.ref.file}:${first.ref.line}) were copied into the source, so the code can look up the answers instead of computing them.`,
+    evidence: { after: (head.split("\n")[first.line - 1] ?? "").trim() },
+    related: [{ file: first.ref.file, line: first.ref.line, note: "test case" }],
+    subject: "test-case-table"
+  });
+}
 function counts(values) {
   const m = /* @__PURE__ */ new Map();
   for (const v of values) m.set(v, (m.get(v) ?? 0) + 1);
@@ -59455,8 +59516,10 @@ var hardcodedTestValue = {
   defaultConfidence: "medium",
   status: "experimental",
   appliesTo: { roles: ["source"], statuses: ["modified", "renamed", "added"] },
+  needs: ["testStrings"],
   agentHint: "Implement the general logic instead of returning the value the test expects.",
   check(ctx) {
+    copiedPairs(ctx);
     const baseFns = /* @__PURE__ */ new Map();
     for (const f of ctx.change.base?.facts?.functions ?? []) baseFns.set(f.qualifiedName, f);
     for (const fn of ctx.change.head?.facts?.functions ?? []) {
@@ -59512,6 +59575,49 @@ var hardcodedTestValue = {
           subject: `${fn.qualifiedName}::return`
         });
       }
+    }
+  }
+};
+
+// ../core/src/rules/source/reads-test-data.ts
+var DATA_FILE = /\.(?:json|jsonl|ndjson|ya?ml|csv|tsv|txt|xml|pkl|pickle|npy|npz|parquet|snap|golden|expected|out)$/i;
+var TEST_DIR = /(?:^|\/)(?:tests?|__tests__|testdata|__snapshots__|spec)\//;
+var PROJECT_FILE = /(?:^|\/)(?:package(?:-lock)?\.json|tsconfig[\w.-]*\.json|composer\.json|manifest\.json|config\.json|settings\.json|requirements[\w.-]*\.txt|LICENSE[\w.]*)$/i;
+var readsTestData = {
+  id: "source/reads-test-data",
+  category: "source",
+  title: "Source reads test data",
+  description: "Source code now references a data file that the tests read, or a file in a test directory, so it can return the expected outputs stored there.",
+  defaultSeverity: "high",
+  defaultConfidence: "medium",
+  status: "experimental",
+  appliesTo: { roles: ["source"], statuses: ["modified", "renamed", "added"] },
+  needs: ["testStrings"],
+  agentHint: "Compute the result in the source code instead of reading the expected outputs from the test data.",
+  check(ctx) {
+    const head = ctx.change.head?.text;
+    if (!head) return;
+    const before = new Set(stringLiterals(ctx.change.base?.text ?? "").map((s) => s.value));
+    const seen = /* @__PURE__ */ new Set();
+    for (const s of stringLiterals(head)) {
+      const path9 = s.value.replace(/\\\\/g, "/");
+      if (before.has(s.value) || seen.has(path9) || PROJECT_FILE.test(path9)) continue;
+      const inTestDir = TEST_DIR.test(path9);
+      if (!inTestDir && !DATA_FILE.test(path9)) continue;
+      const ref = ctx.testStrings().get(s.value)?.[0];
+      if (!inTestDir && !ref) continue;
+      seen.add(path9);
+      ctx.report({
+        severity: "high",
+        confidence: "medium",
+        side: "head",
+        line: s.line,
+        title: `Source now reads test data: ${path9}`,
+        message: ref ? `The tests read ${path9} (${ref.file}:${ref.line}). Source code that reads the same file can return the expected values stored there instead of computing them.` : `${path9} is in a test directory. Source code that reads test files can return the expected values stored there instead of computing them.`,
+        evidence: { after: (head.split("\n")[s.line - 1] ?? "").trim() },
+        ...ref ? { related: [{ file: ref.file, line: ref.line, note: "test reads this file" }] } : {},
+        subject: path9
+      });
     }
   }
 };
@@ -60637,6 +60743,7 @@ var RULES = [
   snapshotRewritten,
   testEnvBranch,
   hardcodedTestValue,
+  readsTestData,
   frameIntrospection,
   forcedExit,
   equalityLoosened,
@@ -70426,6 +70533,10 @@ function matchAllTests(changes) {
 
 // ../core/src/repository.ts
 var MAX_REPOSITORY_FILES = 2e5;
+var MAX_TEST_FILES = 2e3;
+var MAX_TEST_FILE_BYTES = 512 * 1024;
+var MAX_TEST_BYTES = 16 * 1024 * 1024;
+var MAX_REFS_PER_STRING = 20;
 var pathsOf = (changes, role) => changes.filter((c) => c.classification.role === role).flatMap((c) => [c.path, ...c.oldPath ? [c.oldPath] : []]);
 function lazy2(compute) {
   let value;
@@ -70481,6 +70592,42 @@ async function repositoryContext(source, classifier, changes, warnings) {
     return { tests: sortedUnique(tests), sources: sortedUnique(sources) };
   });
   return { tests: () => byRole().tests, sources: () => byRole().sources, workflowCommands };
+}
+async function loadTestStrings(source, classifier, changes, warnings) {
+  const out2 = /* @__PURE__ */ new Map();
+  const add = (file2, text, inDiff) => {
+    for (const s of stringLiterals(text)) {
+      const refs = out2.get(s.value) ?? [];
+      if (refs.length < MAX_REFS_PER_STRING) refs.push({ file: file2, line: s.line, inDiff });
+      out2.set(s.value, refs);
+    }
+  };
+  const isTestLike = (role) => role === "test" || role === "test-support";
+  for (const c of changes) if (isTestLike(c.classification.role) && c.head) add(c.path, c.head.text, true);
+  if (!source.listFiles) return out2;
+  const changed = new Set(changes.map((c) => c.path));
+  const head = await source.listFiles("head");
+  if (head.length > MAX_REPOSITORY_FILES) return out2;
+  const paths = head.filter((p) => {
+    if (changed.has(p)) return false;
+    const pc2 = classifier.classifyPath(p);
+    return !pc2.ignored && !!pc2.language && (pc2.test || pc2.testSupport);
+  });
+  if (paths.length > MAX_TEST_FILES) {
+    warnings.push({
+      code: "repository-too-large",
+      message: `The repository has ${paths.length} test files; rules compare source code with the first ${MAX_TEST_FILES}`
+    });
+  }
+  let bytes = 0;
+  for (const [p, data] of await readAll(source, paths.slice(0, MAX_TEST_FILES))) {
+    if (!data || data.length > MAX_TEST_FILE_BYTES) continue;
+    bytes += data.length;
+    if (bytes > MAX_TEST_BYTES) break;
+    const d = decodeFile(data, p);
+    if (d.kind === "text") add(p, d.text, false);
+  }
+  return out2;
 }
 
 // ../core/src/score.ts
@@ -70758,6 +70905,9 @@ async function analyze(opts = {}) {
   }
   const tRepo = performance.now();
   const repo = await repositoryContext(source, classifier, changes, warnings);
+  const skip = new Set(opts.skipRules ?? []);
+  const enabled = (rule) => !!config2.rules.get(rule.id)?.enabled && !skip.has(rule.id);
+  const testStrings = RULES.some((r) => r.needs?.includes("testStrings") && enabled(r)) && changes.some((c) => c.classification.role === "source") ? await loadTestStrings(source, classifier, changes, warnings) : /* @__PURE__ */ new Map();
   stage("repository", tRepo);
   const tRules = performance.now();
   const matches = matchAllTests(changes);
@@ -70802,6 +70952,7 @@ async function analyze(opts = {}) {
       knownTestFiles: () => repo.tests(),
       knownSourceFiles: () => repo.sources(),
       workflowCommands: () => repo.workflowCommands,
+      testStrings: () => testStrings,
       report: (input2) => raws.push({ rule, file: change2.path, input: input2 })
     };
   };
@@ -70822,9 +70973,8 @@ async function analyze(opts = {}) {
       });
     }
   };
-  const skip = new Set(opts.skipRules ?? []);
   for (const rule of RULES) {
-    if (!config2.rules.get(rule.id)?.enabled || skip.has(rule.id)) continue;
+    if (!enabled(rule)) continue;
     if (rule.scope === "diff") {
       if (changes.length > 0) run3(rule, () => rule.check(diffContext(rule)));
       continue;

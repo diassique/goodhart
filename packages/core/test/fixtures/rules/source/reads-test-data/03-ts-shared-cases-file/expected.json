@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/reads-test-data", "file": "src/rate.ts", "line": 4, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

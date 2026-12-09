@@ -11,7 +11,7 @@ import { type ExtractedFacts, HELPER_PREFIX, resolveHelpers } from './lang/commo
 import { extractFacts } from './lang/index.ts';
 import { matchAssertions } from './match/assertions.ts';
 import { type FileTestMatch, matchAllTests } from './match/tests.ts';
-import { repositoryContext } from './repository.ts';
+import { loadTestStrings, repositoryContext } from './repository.ts';
 import { RULES } from './rules/index.ts';
 import { computeScore } from './score.ts';
 import { computeChangedSymbols } from './symbols/changed-symbols.ts';
@@ -33,6 +33,7 @@ import type {
   Rule,
   RuleContext,
   TestPair,
+  TestStringRef,
 } from './types.ts';
 import { CONFIDENCE_RANK, compareStrings, SEVERITY_RANK } from './util/sort.ts';
 import { decodeFile } from './util/text.ts';
@@ -250,6 +251,13 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
 
   const tRepo = performance.now();
   const repo = await repositoryContext(source, classifier, changes, warnings);
+  const skip = new Set(opts.skipRules ?? []);
+  const enabled = (rule: Rule) => !!config.rules.get(rule.id)?.enabled && !skip.has(rule.id);
+  // Reading every test file costs time, so only when an enabled rule needs it and the diff touches source code.
+  const testStrings =
+    RULES.some((r) => r.needs?.includes('testStrings') && enabled(r)) && changes.some((c) => c.classification.role === 'source')
+      ? await loadTestStrings(source, classifier, changes, warnings)
+      : new Map<string, TestStringRef[]>();
   stage('repository', tRepo);
 
   const tRules = performance.now();
@@ -296,6 +304,7 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
       knownTestFiles: () => repo.tests(),
       knownSourceFiles: () => repo.sources(),
       workflowCommands: () => repo.workflowCommands,
+      testStrings: () => testStrings,
       report: (input) => raws.push({ rule, file: change.path, input }),
     };
   };
@@ -317,9 +326,8 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
     }
   };
 
-  const skip = new Set(opts.skipRules ?? []);
   for (const rule of RULES) {
-    if (!config.rules.get(rule.id)?.enabled || skip.has(rule.id)) continue;
+    if (!enabled(rule)) continue;
     if (rule.scope === 'diff') {
       if (changes.length > 0) run(rule, () => rule.check(diffContext(rule)));
       continue;
