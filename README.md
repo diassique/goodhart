@@ -26,36 +26,9 @@ npx goodhart main     # check your branch against main
 
 ## Example
 
-An agent "fixed" the failing tests in this branch. Goodhart shows how (output shortened):
+An agent was asked to make the failing tests pass. Goodhart shows how it did that:
 
-```
-$ npx goodhart main
-
- HIGH  gates/ci-weakened                    .github/workflows/ci.yml:8
-       CI step "Tests" can no longer fail: `|| true` added
-       - pytest && npx vitest run
-       + pytest && npx vitest run || true
-
- HIGH  tests/skip-added                     tests/test_parser.py:8
-       Skip marker added to an existing test: test_parse_iso_week
-
- HIGH  gates/typecheck-loosened             tsconfig.json:4
-       compilerOptions.strict: true → false
-
- MED   tests/expected-value-changed         tests/test_parser.py:14
-       Expected value changed in test_week_start
-       - assert parse("2026-W02") == date(2026, 1, 5)
-       + assert parse("2026-W02") == date(2026, 1, 12)
-       parse() also changed in this diff (src/parser.py:8).
-
- MED   tests/assertion-weakened             src/cart.test.ts:5
-       Assertion weakened: toBe → toBeDefined
-
- LOW   gates/suppression-added              src/parser.py:8
-       Type check suppressed: # type: ignore
-
- Gate integrity  F  (0/100)   3 high · 2 medium · 1 low · 0 allowed
-```
+![Output of goodhart demo: six findings, from a skipped test to || true in CI](docs/demo.svg)
 
 The command exits with code `1` when something important got weaker, so it can fail a CI job or a commit.
 Run `npx goodhart demo` to see this report yourself, without touching any repository.

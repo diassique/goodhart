@@ -18,6 +18,7 @@
     "fetch:grammars": "node scripts/fetch-grammars.ts",
     "gen:rule-docs": "node scripts/gen-rule-docs.ts",
     "check:dist": "node scripts/check-dist.ts",
+    "render:demo": "node scripts/render-demo.ts",
     "bench:fetch": "pnpm --filter @goodhart/bench run fetch",
     "bench:run": "pnpm --filter @goodhart/bench run run",
     "bench:sample": "pnpm --filter @goodhart/bench run sample",
