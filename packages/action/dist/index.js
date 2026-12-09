@@ -70120,7 +70120,7 @@ function buildTestLiteralIndex(changes) {
 // ../core/package.json
 var package_default = {
   name: "@goodhart/core",
-  version: "0.2.0",
+  version: "0.3.0",
   private: true,
   type: "module",
   description: "Goodhart analysis engine (internal workspace package, bundled into the goodhart CLI).",
