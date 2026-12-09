@@ -1,5 +1,5 @@
 # 005 — Approvals in pull request comments
-Date: 2026-12-09 · Status: proposed
+Date: 2026-12-09 · Status: accepted
 
 ## Context
 A finding is allowed with a `goodhart-allow` comment in the code, a `Goodhart-Allow:` commit trailer or an `allow:`
