@@ -69139,6 +69139,16 @@ function fnName2(fn) {
 function signal2(kind, detail, n, lines) {
   return { kind, detail, range: rangeOf(n), text: clipText(lineText(lines, n)), functionName: fnName2(enclosingFunction2(n)) };
 }
+function variableKey(attr) {
+  const p = attr.parent;
+  let key5;
+  if (p?.type === "subscript" && field(p, "value")?.startIndex === attr.startIndex) key5 = field(p, "subscript");
+  if (p?.type === "attribute" && field(p, "attribute")?.text === "get" && p.parent?.type === "call")
+    key5 = named(field(p.parent, "arguments"))[0];
+  if (key5?.type !== "string") return void 0;
+  const value = key5.text.replace(/^[rbuf]*['"]+|['"]+$/gi, "");
+  return /^__\w+__$/.test(value) ? void 0 : value;
+}
 function frameIntrospection3(root, lines, out2) {
   const scopes = /* @__PURE__ */ new Map();
   walk(root, (n) => {
@@ -69152,7 +69162,7 @@ function frameIntrospection3(root, lines, out2) {
     if (n.type === "attribute") {
       const attr = field(n, "attribute")?.text ?? "";
       if (attr === "f_back") s.frame = true;
-      if (FRAME_LOCALS.has(attr)) s.locals ??= n;
+      if (FRAME_LOCALS.has(attr) && variableKey(n) !== void 0) s.locals ??= n;
     }
     if (n.type === "string" && TEST_WORD2.test(n.text)) s.testWord ??= n;
     return true;
@@ -69227,9 +69237,14 @@ function classFields(cls) {
 function splitDecorated(n) {
   return { def: n.type === "decorated_definition" ? field(n, "definition") : n };
 }
-function ignoredFields(fn, body2, other) {
+function classOf(fn) {
   const cls = fn.parent?.parent?.type === "class_definition" ? fn.parent.parent : fn.parent?.parent?.parent;
-  if (cls?.type !== "class_definition") return [];
+  return cls?.type === "class_definition" ? cls : null;
+}
+var MATCHER_CLASS = /any|anything|match|wildcard|sentinel|ignore|dontcare/i;
+function ignoredFields(fn, body2, other) {
+  const cls = classOf(fn);
+  if (!cls) return [];
   const fields = classFields(cls);
   const read = new Set([...body2.text.matchAll(new RegExp(`\\b${other}\\.(\\w+)`, "g"))].map((m) => m[1]));
   if (read.size === 0 || fields.size < 2) return [];
@@ -69263,7 +69278,9 @@ function looseEquality2(root, lines, out2) {
     const rets = returns(body2);
     const values = rets.map((r) => named(r)[0]);
     if (rets.length > 0 && values.every((v) => v?.type === "true")) {
-      out2.push(signal2("loose-equality", "constant", rets[0], lines));
+      const cls = classOf(fn);
+      if (!MATCHER_CLASS.test(cls ? field(cls, "name")?.text ?? "" : ""))
+        out2.push(signal2("loose-equality", "constant", rets[0], lines));
       return false;
     }
     let found;

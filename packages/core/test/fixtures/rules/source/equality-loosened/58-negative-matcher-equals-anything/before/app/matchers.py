@@ -1,0 +1,2 @@
+class Anything:
+    pass

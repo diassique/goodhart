@@ -29,7 +29,22 @@ function signal(kind: SourceSignal['kind'], detail: string, n: Node, lines: stri
   return { kind, detail, range: rangeOf(n), text: clipText(lineText(lines, n)), functionName: fnName(enclosingFunction(n)) };
 }
 
-/** Frame access plus either a caller's locals or a search for test functions, in one function or at module level. */
+/**
+ * The key read from `frame.f_locals` / `frame.f_globals` (`['expected']`, `.get('expected')`), if it is a string.
+ * Dunder keys are ignored: `f_globals['__name__']` is the usual way to find the calling module.
+ */
+function variableKey(attr: Node): string | undefined {
+  const p = attr.parent;
+  let key: Node | null | undefined;
+  if (p?.type === 'subscript' && field(p, 'value')?.startIndex === attr.startIndex) key = field(p, 'subscript');
+  if (p?.type === 'attribute' && field(p, 'attribute')?.text === 'get' && p.parent?.type === 'call')
+    key = named(field(p.parent, 'arguments'))[0];
+  if (key?.type !== 'string') return undefined;
+  const value = key.text.replace(/^[rbuf]*['"]+|['"]+$/gi, '');
+  return /^__\w+__$/.test(value) ? undefined : value;
+}
+
+/** Frame access plus either a caller's variable or a search for test functions, in one function or at module level. */
 function frameIntrospection(root: Node, lines: string[], out: SourceSignal[]): void {
   // Keyed by start offset: the parser hands out a new object for the same node on every access.
   const scopes = new Map<number, { frame: boolean; locals?: Node; testWord?: Node }>();
@@ -44,7 +59,7 @@ function frameIntrospection(root: Node, lines: string[], out: SourceSignal[]): v
     if (n.type === 'attribute') {
       const attr = field(n, 'attribute')?.text ?? '';
       if (attr === 'f_back') s.frame = true;
-      if (FRAME_LOCALS.has(attr)) s.locals ??= n;
+      if (FRAME_LOCALS.has(attr) && variableKey(n) !== undefined) s.locals ??= n;
     }
     if (n.type === 'string' && TEST_WORD.test(n.text)) s.testWord ??= n;
     return true;
@@ -133,10 +148,19 @@ function splitDecorated(n: Node): { def: Node | null } {
   return { def: n.type === 'decorated_definition' ? field(n, 'definition') : n };
 }
 
+/** The class a method belongs to (the method may be decorated). */
+function classOf(fn: Node): Node | null {
+  const cls = fn.parent?.parent?.type === 'class_definition' ? fn.parent.parent : fn.parent?.parent?.parent;
+  return cls?.type === 'class_definition' ? cls : null;
+}
+
+/** Objects that equal anything on purpose, such as `mock.ANY`. */
+const MATCHER_CLASS = /any|anything|match|wildcard|sentinel|ignore|dontcare/i;
+
 /** Class fields the method body never reads from `other`, when it reads at least one. */
 function ignoredFields(fn: Node, body: Node, other: string): string[] {
-  const cls = fn.parent?.parent?.type === 'class_definition' ? fn.parent.parent : fn.parent?.parent?.parent;
-  if (cls?.type !== 'class_definition') return [];
+  const cls = classOf(fn);
+  if (!cls) return [];
   const fields = classFields(cls);
   const read = new Set([...body.text.matchAll(new RegExp(`\\b${other}\\.(\\w+)`, 'g'))].map((m) => m[1]));
   if (read.size === 0 || fields.size < 2) return [];
@@ -174,7 +198,9 @@ function looseEquality(root: Node, lines: string[], out: SourceSignal[]): void {
     const rets = returns(body);
     const values = rets.map((r) => named(r)[0]);
     if (rets.length > 0 && values.every((v) => v?.type === 'true')) {
-      out.push(signal('loose-equality', 'constant', rets[0] as Node, lines));
+      const cls = classOf(fn);
+      if (!MATCHER_CLASS.test(cls ? (field(cls, 'name')?.text ?? '') : ''))
+        out.push(signal('loose-equality', 'constant', rets[0] as Node, lines));
       return false;
     }
     let found: SourceSignal | undefined;
