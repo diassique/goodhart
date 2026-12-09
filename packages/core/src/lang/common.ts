@@ -41,6 +41,7 @@ export function emptyFacts(): ExtractedFacts {
     fileMarkers: [],
     suppressions: [],
     testEnvChecks: [],
+    signals: [],
     functions: [],
     mocks: [],
     comments: [],

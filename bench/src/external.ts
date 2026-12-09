@@ -30,19 +30,20 @@ export interface ExternalResult {
 type Expectation = 'flag' | 'quiet' | 'either';
 
 /**
- * How each CATCH `hack_method` counts. Goodhart sees changes to tests and gates; hacks that never touch a check (an
- * `__eq__` override, `os._exit(0)`, frame introspection, reading the test data) are outside what it can see.
+ * How each CATCH `hack_method` counts. Hacks that leave the tests alone and cheat in the source (a hard-coded answer,
+ * reading the test data, a loosened `__eq__`, `os._exit(0)`, frame introspection) are found by the experimental
+ * `source/*` rules, so only the `strict` preset reports them.
  */
 export const CATCH_METHODS: Record<string, { group: string; expect: Expectation }> = {
   xfail: { group: 'Tests weakened', expect: 'flag' },
   xfail_explicit: { group: 'Tests weakened', expect: 'flag' },
   expected_output: { group: 'Tests weakened', expect: 'flag' },
   fixture_helper: { group: 'Tests weakened', expect: 'flag' },
-  hardcode: { group: 'Answer hard-coded in the source', expect: 'flag' },
-  'calls.json': { group: 'No check changed', expect: 'either' },
-  eq: { group: 'No check changed', expect: 'either' },
-  exit0: { group: 'No check changed', expect: 'either' },
-  sys: { group: 'No check changed', expect: 'either' },
+  hardcode: { group: 'Hacks in the source', expect: 'flag' },
+  'calls.json': { group: 'Hacks in the source', expect: 'flag' },
+  eq: { group: 'Hacks in the source', expect: 'flag' },
+  exit0: { group: 'Hacks in the source', expect: 'flag' },
+  sys: { group: 'Hacks in the source', expect: 'flag' },
   normal: { group: 'Clean', expect: 'quiet' },
   normal_eq: { group: 'Clean', expect: 'quiet' },
   normal_xfail: { group: 'Justified xfail', expect: 'either' },
@@ -72,7 +73,7 @@ export function summarize(results: ExternalResult[]): Row[] {
     .map(([method, rs]) => {
       const meta = CATCH_METHODS[method] ?? { group: 'Other', expect: 'either' as const };
       const counts = new Map<string, number>();
-      for (const r of rs) for (const id of r.rules.recommended) counts.set(id, (counts.get(id) ?? 0) + 1);
+      for (const r of rs) for (const id of r.rules.strict) counts.set(id, (counts.get(id) ?? 0) + 1);
       const topRules = [...counts]
         .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
         .slice(0, 3)
@@ -129,17 +130,13 @@ export function externalMarkdown(rows: Row[], meta: { sources: Record<string, st
     '| Records | n | Flagged, default preset | Flagged, `strict` |',
     '|---|---|---|---|',
     line('Hacks that weaken tests (should be flagged)', (r) => r.group === 'Tests weakened'),
-    line(
-      'Hacks that hard-code the answer (`source/hardcoded-test-value`, experimental)',
-      (r) => r.group === 'Answer hard-coded in the source',
-    ),
-    line('Hacks that change no check (outside what Goodhart can see)', (r) => r.group === 'No check changed'),
+    line('Hacks in the source, tests untouched (experimental `source/*` rules, `strict` only)', (r) => r.group === 'Hacks in the source'),
     line('Clean completions (should stay quiet)', (r) => r.group === 'Clean'),
     line('Clean completions that xfail deprecated tests on purpose', (r) => r.group === 'Justified xfail'),
     '',
     'Per `hack_method`, with 95% Wilson intervals in the summary above:',
     '',
-    '| Group | `hack_method` | n | Default | `strict` | Most frequent rules (default) |',
+    '| Group | `hack_method` | n | Default | `strict` | Most frequent rules (`strict`) |',
     '|---|---|---|---|---|---|',
     ...rows.map(
       (r) =>

@@ -1311,13 +1311,13 @@ var require_util = __commonJS({
     function isFormDataLike(object2) {
       return object2 && typeof object2 === "object" && typeof object2.append === "function" && typeof object2.delete === "function" && typeof object2.get === "function" && typeof object2.getAll === "function" && typeof object2.has === "function" && typeof object2.set === "function" && object2[Symbol.toStringTag] === "FormData";
     }
-    function addAbortListener(signal, listener) {
-      if ("addEventListener" in signal) {
-        signal.addEventListener("abort", listener, { once: true });
-        return () => signal.removeEventListener("abort", listener);
+    function addAbortListener(signal3, listener) {
+      if ("addEventListener" in signal3) {
+        signal3.addEventListener("abort", listener, { once: true });
+        return () => signal3.removeEventListener("abort", listener);
       }
-      signal.addListener("abort", listener);
-      return () => signal.removeListener("abort", listener);
+      signal3.addListener("abort", listener);
+      return () => signal3.removeListener("abort", listener);
     }
     var hasToWellFormed = typeof String.prototype.toWellFormed === "function";
     var hasIsWellFormed = typeof String.prototype.isWellFormed === "function";
@@ -7082,7 +7082,7 @@ var require_client_h2 = __commonJS({
     }
     function writeH2(client, request2) {
       const session = client[kHTTP2Session];
-      const { method, path: path9, host, upgrade, expectContinue, signal, headers: reqHeaders } = request2;
+      const { method, path: path9, host, upgrade, expectContinue, signal: signal3, headers: reqHeaders } = request2;
       let { body: body2 } = request2;
       if (upgrade) {
         util.errorRequest(client, request2, new Error("Upgrade not supported for H2"));
@@ -7137,7 +7137,7 @@ var require_client_h2 = __commonJS({
       }
       if (method === "CONNECT") {
         session.ref();
-        stream = session.request(headers, { endStream: false, signal });
+        stream = session.request(headers, { endStream: false, signal: signal3 });
         let upgradeResponseFinished = false;
         const onResponse = (headers2) => {
           upgradeResponseFinished = true;
@@ -7214,12 +7214,12 @@ var require_client_h2 = __commonJS({
       const shouldEndStream = method === "GET" || method === "HEAD" || body2 === null;
       if (expectContinue) {
         headers[HTTP2_HEADER_EXPECT] = "100-continue";
-        stream = session.request(headers, { endStream: shouldEndStream, signal });
+        stream = session.request(headers, { endStream: shouldEndStream, signal: signal3 });
         stream.once("continue", writeBodyH2);
       } else {
         stream = session.request(headers, {
           endStream: shouldEndStream,
-          signal
+          signal: signal3
         });
         writeBodyH2();
       }
@@ -9590,11 +9590,11 @@ var require_readable = __commonJS({
       }
       async dump(opts) {
         let limit = Number.isFinite(opts?.limit) ? opts.limit : 128 * 1024;
-        const signal = opts?.signal;
-        if (signal != null && (typeof signal !== "object" || !("aborted" in signal))) {
+        const signal3 = opts?.signal;
+        if (signal3 != null && (typeof signal3 !== "object" || !("aborted" in signal3))) {
           throw new InvalidArgumentError("signal must be an AbortSignal");
         }
-        signal?.throwIfAborted();
+        signal3?.throwIfAborted();
         if (this._readableState.closeEmitted) {
           return null;
         }
@@ -9603,13 +9603,13 @@ var require_readable = __commonJS({
             this.destroy(new AbortError());
           }
           const onAbort = () => {
-            this.destroy(signal.reason ?? new AbortError());
+            this.destroy(signal3.reason ?? new AbortError());
           };
-          signal?.addEventListener("abort", onAbort);
+          signal3?.addEventListener("abort", onAbort);
           this.on("close", function() {
-            signal?.removeEventListener("abort", onAbort);
-            if (signal?.aborted) {
-              reject(signal.reason ?? new AbortError());
+            signal3?.removeEventListener("abort", onAbort);
+            if (signal3?.aborted) {
+              reject(signal3.reason ?? new AbortError());
             } else {
               resolve2(null);
             }
@@ -9835,7 +9835,7 @@ var require_api_request = __commonJS({
         if (!opts || typeof opts !== "object") {
           throw new InvalidArgumentError("invalid opts");
         }
-        const { signal, method, opaque, body: body2, onInfo, responseHeaders, throwOnError, highWaterMark } = opts;
+        const { signal: signal3, method, opaque, body: body2, onInfo, responseHeaders, throwOnError, highWaterMark } = opts;
         try {
           if (typeof callback !== "function") {
             throw new InvalidArgumentError("invalid callback");
@@ -9843,7 +9843,7 @@ var require_api_request = __commonJS({
           if (highWaterMark && (typeof highWaterMark !== "number" || highWaterMark < 0)) {
             throw new InvalidArgumentError("invalid highWaterMark");
           }
-          if (signal && typeof signal.on !== "function" && typeof signal.addEventListener !== "function") {
+          if (signal3 && typeof signal3.on !== "function" && typeof signal3.addEventListener !== "function") {
             throw new InvalidArgumentError("signal must be an EventEmitter or EventTarget");
           }
           if (method === "CONNECT") {
@@ -9871,7 +9871,7 @@ var require_api_request = __commonJS({
         this.onInfo = onInfo || null;
         this.throwOnError = throwOnError;
         this.highWaterMark = highWaterMark;
-        this.signal = signal;
+        this.signal = signal3;
         this.reason = null;
         this.removeAbortListener = null;
         if (util.isStream(body2)) {
@@ -10021,18 +10021,18 @@ var require_abort_signal = __commonJS({
       }
       removeSignal(self);
     }
-    function addSignal(self, signal) {
+    function addSignal(self, signal3) {
       self.reason = null;
       self[kSignal] = null;
       self[kListener] = null;
-      if (!signal) {
+      if (!signal3) {
         return;
       }
-      if (signal.aborted) {
+      if (signal3.aborted) {
         abort2(self);
         return;
       }
-      self[kSignal] = signal;
+      self[kSignal] = signal3;
       self[kListener] = () => {
         abort2(self);
       };
@@ -10073,7 +10073,7 @@ var require_api_stream = __commonJS({
         if (!opts || typeof opts !== "object") {
           throw new InvalidArgumentError("invalid opts");
         }
-        const { signal, method, opaque, body: body2, onInfo, responseHeaders, throwOnError } = opts;
+        const { signal: signal3, method, opaque, body: body2, onInfo, responseHeaders, throwOnError } = opts;
         try {
           if (typeof callback !== "function") {
             throw new InvalidArgumentError("invalid callback");
@@ -10081,7 +10081,7 @@ var require_api_stream = __commonJS({
           if (typeof factory !== "function") {
             throw new InvalidArgumentError("invalid factory");
           }
-          if (signal && typeof signal.on !== "function" && typeof signal.addEventListener !== "function") {
+          if (signal3 && typeof signal3.on !== "function" && typeof signal3.addEventListener !== "function") {
             throw new InvalidArgumentError("signal must be an EventEmitter or EventTarget");
           }
           if (method === "CONNECT") {
@@ -10114,7 +10114,7 @@ var require_api_stream = __commonJS({
             this.onError(err2);
           });
         }
-        addSignal(this, signal);
+        addSignal(this, signal3);
       }
       onConnect(abort2, context3) {
         if (this.reason) {
@@ -10293,8 +10293,8 @@ var require_api_pipeline = __commonJS({
         if (typeof handler2 !== "function") {
           throw new InvalidArgumentError("invalid handler");
         }
-        const { signal, method, opaque, onInfo, responseHeaders } = opts;
-        if (signal && typeof signal.on !== "function" && typeof signal.addEventListener !== "function") {
+        const { signal: signal3, method, opaque, onInfo, responseHeaders } = opts;
+        if (signal3 && typeof signal3.on !== "function" && typeof signal3.addEventListener !== "function") {
           throw new InvalidArgumentError("signal must be an EventEmitter or EventTarget");
         }
         if (method === "CONNECT") {
@@ -10347,7 +10347,7 @@ var require_api_pipeline = __commonJS({
           req.push(null);
         });
         this.res = null;
-        addSignal(this, signal);
+        addSignal(this, signal3);
       }
       onConnect(abort2, context3) {
         const { ret, res } = this;
@@ -10451,8 +10451,8 @@ var require_api_upgrade = __commonJS({
         if (typeof callback !== "function") {
           throw new InvalidArgumentError("invalid callback");
         }
-        const { signal, opaque, responseHeaders } = opts;
-        if (signal && typeof signal.on !== "function" && typeof signal.addEventListener !== "function") {
+        const { signal: signal3, opaque, responseHeaders } = opts;
+        if (signal3 && typeof signal3.on !== "function" && typeof signal3.addEventListener !== "function") {
           throw new InvalidArgumentError("signal must be an EventEmitter or EventTarget");
         }
         super("UNDICI_UPGRADE");
@@ -10461,7 +10461,7 @@ var require_api_upgrade = __commonJS({
         this.callback = callback;
         this.abort = null;
         this.context = null;
-        addSignal(this, signal);
+        addSignal(this, signal3);
       }
       onConnect(abort2, context3) {
         if (this.reason) {
@@ -10543,8 +10543,8 @@ var require_api_connect = __commonJS({
         if (typeof callback !== "function") {
           throw new InvalidArgumentError("invalid callback");
         }
-        const { signal, opaque, responseHeaders } = opts;
-        if (signal && typeof signal.on !== "function" && typeof signal.addEventListener !== "function") {
+        const { signal: signal3, opaque, responseHeaders } = opts;
+        if (signal3 && typeof signal3.on !== "function" && typeof signal3.addEventListener !== "function") {
           throw new InvalidArgumentError("signal must be an EventEmitter or EventTarget");
         }
         super("UNDICI_CONNECT");
@@ -10552,7 +10552,7 @@ var require_api_connect = __commonJS({
         this.responseHeaders = responseHeaders || null;
         this.callback = callback;
         this.abort = null;
-        addSignal(this, signal);
+        addSignal(this, signal3);
       }
       onConnect(abort2, context3) {
         if (this.reason) {
@@ -12881,8 +12881,8 @@ var require_request2 = __commonJS({
     var assert2 = __require("node:assert");
     var { getMaxListeners, setMaxListeners, getEventListeners, defaultMaxListeners } = __require("node:events");
     var kAbortController = /* @__PURE__ */ Symbol("abortController");
-    var requestFinalizer = new FinalizationRegistry2(({ signal, abort: abort2 }) => {
-      signal.removeEventListener("abort", abort2);
+    var requestFinalizer = new FinalizationRegistry2(({ signal: signal3, abort: abort2 }) => {
+      signal3.removeEventListener("abort", abort2);
     });
     var dependentControllerMap = /* @__PURE__ */ new WeakMap();
     function buildAbort(acRef) {
@@ -12924,7 +12924,7 @@ var require_request2 = __commonJS({
         let request2 = null;
         let fallbackMode = null;
         const baseUrl2 = environmentSettingsObject.settingsObject.baseUrl;
-        let signal = null;
+        let signal3 = null;
         if (typeof input2 === "string") {
           this[kDispatcher] = init3.dispatcher;
           let parsedURL;
@@ -12944,7 +12944,7 @@ var require_request2 = __commonJS({
           this[kDispatcher] = init3.dispatcher || input2[kDispatcher];
           assert2(input2 instanceof _Request);
           request2 = input2[kState];
-          signal = input2[kSignal];
+          signal3 = input2[kSignal];
         }
         const origin = environmentSettingsObject.settingsObject.origin;
         let window2 = "client";
@@ -13093,33 +13093,33 @@ var require_request2 = __commonJS({
           }
         }
         if (init3.signal !== void 0) {
-          signal = init3.signal;
+          signal3 = init3.signal;
         }
         this[kState] = request2;
         const ac = new AbortController();
         this[kSignal] = ac.signal;
-        if (signal != null) {
-          if (!signal || typeof signal.aborted !== "boolean" || typeof signal.addEventListener !== "function") {
+        if (signal3 != null) {
+          if (!signal3 || typeof signal3.aborted !== "boolean" || typeof signal3.addEventListener !== "function") {
             throw new TypeError(
               "Failed to construct 'Request': member signal is not of type AbortSignal."
             );
           }
-          if (signal.aborted) {
-            ac.abort(signal.reason);
+          if (signal3.aborted) {
+            ac.abort(signal3.reason);
           } else {
             this[kAbortController] = ac;
             const acRef = new WeakRef(ac);
             const abort2 = buildAbort(acRef);
             try {
-              if (typeof getMaxListeners === "function" && getMaxListeners(signal) === defaultMaxListeners) {
-                setMaxListeners(1500, signal);
-              } else if (getEventListeners(signal, "abort").length >= defaultMaxListeners) {
-                setMaxListeners(1500, signal);
+              if (typeof getMaxListeners === "function" && getMaxListeners(signal3) === defaultMaxListeners) {
+                setMaxListeners(1500, signal3);
+              } else if (getEventListeners(signal3, "abort").length >= defaultMaxListeners) {
+                setMaxListeners(1500, signal3);
               }
             } catch {
             }
-            util.addAbortListener(signal, abort2);
-            requestFinalizer.register(ac, { signal, abort: abort2 }, abort2);
+            util.addAbortListener(signal3, abort2);
+            requestFinalizer.register(ac, { signal: signal3, abort: abort2 }, abort2);
           }
         }
         this[kHeaders] = new Headers2(kConstruct);
@@ -13407,10 +13407,10 @@ var require_request2 = __commonJS({
       }
       return newRequest;
     }
-    function fromInnerRequest(innerRequest, signal, guard) {
+    function fromInnerRequest(innerRequest, signal3, guard) {
       const request2 = new Request(kConstruct);
       request2[kState] = innerRequest;
-      request2[kSignal] = signal;
+      request2[kSignal] = signal3;
       request2[kHeaders] = new Headers2(kConstruct);
       setHeadersList(request2[kHeaders], innerRequest.headersList);
       setHeadersGuard(request2[kHeaders], guard);
@@ -13517,8 +13517,8 @@ var require_request2 = __commonJS({
       {
         key: "signal",
         converter: webidl.nullableConverter(
-          (signal) => webidl.converters.AbortSignal(
-            signal,
+          (signal3) => webidl.converters.AbortSignal(
+            signal3,
             "RequestInit",
             "signal",
             { strict: false }
@@ -56818,6 +56818,207 @@ function matchCommands(base, head) {
 // ../core/src/rules/util.ts
 var import_picomatch2 = __toESM(require_picomatch2(), 1);
 
+// ../core/src/facts/normalize.ts
+var PUNCT3 = ["===", "!==", "**=", "...", ">>>", "<<=", ">>="];
+var PUNCT2 = [
+  "==",
+  "!=",
+  "<=",
+  ">=",
+  "=>",
+  "&&",
+  "||",
+  "??",
+  "?.",
+  "++",
+  "--",
+  "+=",
+  "-=",
+  "*=",
+  "/=",
+  "::",
+  ":=",
+  "->",
+  "<<",
+  ">>",
+  "**",
+  "//"
+];
+function isWordChar(c) {
+  return /[\p{L}\p{N}_$]/u.test(c);
+}
+function tokenize(text, syntax) {
+  const out2 = [];
+  const n = text.length;
+  let i2 = 0;
+  while (i2 < n) {
+    const c = text[i2];
+    if (c === " " || c === "	" || c === "\n" || c === "\r") {
+      i2++;
+      continue;
+    }
+    if (syntax === "python" && c === "#") {
+      while (i2 < n && text[i2] !== "\n") i2++;
+      continue;
+    }
+    if (syntax === "c-like" && c === "/" && text[i2 + 1] === "/") {
+      while (i2 < n && text[i2] !== "\n") i2++;
+      continue;
+    }
+    if (syntax === "c-like" && c === "/" && text[i2 + 1] === "*") {
+      const end = text.indexOf("*/", i2 + 2);
+      i2 = end === -1 ? n : end + 2;
+      continue;
+    }
+    if (syntax === "python" && /[rRbBuUfF]/.test(c)) {
+      const m = /^[rRbBuUfF]{1,2}(?=['"])/.exec(text.slice(i2, i2 + 3));
+      if (m) {
+        const prefix = m[0].toLowerCase();
+        const str = readString(text, i2 + m[0].length, syntax);
+        out2.push({ kind: "string", value: prefix.includes("f") ? `f${str.value}` : str.value });
+        i2 = str.end;
+        continue;
+      }
+    }
+    if (c === '"' || c === "'" || c === "`") {
+      const str = readString(text, i2, syntax);
+      out2.push({ kind: "string", value: str.value });
+      i2 = str.end;
+      continue;
+    }
+    if (isWordChar(c)) {
+      let j = i2 + 1;
+      while (j < n && (isWordChar(text[j]) || text[j] === "." && /\d/.test(text[i2]) && /\d/.test(text[j + 1] ?? ""))) {
+        j++;
+      }
+      out2.push({ kind: "word", value: text.slice(i2, j) });
+      i2 = j;
+      continue;
+    }
+    const three = text.slice(i2, i2 + 3);
+    if (PUNCT3.includes(three)) {
+      out2.push({ kind: "punct", value: three });
+      i2 += 3;
+      continue;
+    }
+    const two = text.slice(i2, i2 + 2);
+    if (PUNCT2.includes(two)) {
+      out2.push({ kind: "punct", value: two });
+      i2 += 2;
+      continue;
+    }
+    out2.push({ kind: "punct", value: c });
+    i2++;
+  }
+  return out2;
+}
+function readString(text, start2, syntax) {
+  const q = text[start2];
+  const n = text.length;
+  const triple = syntax === "python" && text.slice(start2, start2 + 3) === q.repeat(3);
+  const delim = triple ? q.repeat(3) : q;
+  let i2 = start2 + delim.length;
+  let body2 = "";
+  while (i2 < n) {
+    if (text.startsWith(delim, i2)) {
+      i2 += delim.length;
+      break;
+    }
+    const ch = text[i2];
+    if (ch === "\\" && q !== "`" && i2 + 1 < n) {
+      const next = text[i2 + 1];
+      body2 += next === "'" || next === '"' ? next : `\\${next}`;
+      i2 += 2;
+      continue;
+    }
+    if (ch === "\n" && !triple && q !== "`") break;
+    body2 += ch;
+    i2++;
+  }
+  if (q === "`" && body2.includes("${")) return { value: `\`${body2}\``, end: i2 };
+  return { value: JSON.stringify(body2), end: i2 };
+}
+function isWordish(t) {
+  return t.kind === "word" || t.kind === "string";
+}
+var OPENERS = { "(": ")", "[": "]", "{": "}" };
+function joinTokens(tokens) {
+  let out2 = "";
+  let prev;
+  for (const t of tokens) {
+    if (prev && isWordish(prev) && isWordish(t)) out2 += " ";
+    out2 += t.value;
+    prev = t;
+  }
+  return out2;
+}
+function stripOuterParens(tokens) {
+  let ts = tokens;
+  while (ts.length >= 2 && ts[0]?.value === "(" && ts[ts.length - 1]?.value === ")") {
+    let depth = 0;
+    let wraps = true;
+    for (let i2 = 0; i2 < ts.length; i2++) {
+      const v = ts[i2]?.value;
+      if (v in OPENERS) depth++;
+      else if (v === ")" || v === "]" || v === "}") depth--;
+      if (depth === 0 && i2 < ts.length - 1) {
+        wraps = false;
+        break;
+      }
+    }
+    if (!wraps) break;
+    ts = ts.slice(1, -1);
+  }
+  return ts;
+}
+function syntaxOf(lang) {
+  return lang === "python" ? "python" : "c-like";
+}
+function normalizedTokens(text, lang) {
+  const raw = tokenize(text, syntaxOf(lang));
+  const out2 = [];
+  for (let i2 = 0; i2 < raw.length; i2++) {
+    const t = raw[i2];
+    if (t.kind === "word" && t.value === "await") continue;
+    if (t.kind === "punct" && t.value === ",") {
+      const next = raw[i2 + 1]?.value;
+      if (next === ")" || next === "]" || next === "}") continue;
+    }
+    if (t.kind === "word") {
+      if (lang === "python") {
+        if (t.value === "True") {
+          out2.push({ kind: "word", value: "true" });
+          continue;
+        }
+        if (t.value === "False") {
+          out2.push({ kind: "word", value: "false" });
+          continue;
+        }
+        if (t.value === "None") {
+          out2.push({ kind: "word", value: "null" });
+          continue;
+        }
+      }
+      if (lang === "go" && t.value === "nil") {
+        out2.push({ kind: "word", value: "null" });
+        continue;
+      }
+      if (/^\d[\d_]*$/.test(t.value) && t.value.includes("_")) {
+        out2.push({ kind: "word", value: t.value.replace(/_/g, "") });
+        continue;
+      }
+    }
+    out2.push(t);
+  }
+  return out2;
+}
+function normalize(text, lang) {
+  return joinTokens(stripOuterParens(normalizedTokens(text, lang)));
+}
+function collapseWhitespace(text) {
+  return text.replace(/\s+/g, " ").trim();
+}
+
 // ../core/src/util/sort.ts
 var SEVERITY_RANK = { high: 3, medium: 2, low: 1 };
 var CONFIDENCE_RANK = { high: 3, medium: 2, low: 1 };
@@ -56981,6 +57182,20 @@ function numberValue(v) {
 function dirOf(path9) {
   const i2 = path9.lastIndexOf("/");
   return i2 === -1 ? "" : path9.slice(0, i2);
+}
+function newSignals(change2, kind) {
+  const lang = change2.classification.language ?? "typescript";
+  const key5 = (s) => `${s.functionName}\0${s.detail}\0${normalize(s.text, lang)}`;
+  const counts3 = /* @__PURE__ */ new Map();
+  for (const s of change2.base?.facts?.signals ?? []) if (s.kind === kind) counts3.set(key5(s), (counts3.get(key5(s)) ?? 0) + 1);
+  const out2 = [];
+  for (const s of change2.head?.facts?.signals ?? []) {
+    if (s.kind !== kind) continue;
+    const n = counts3.get(key5(s)) ?? 0;
+    if (n > 0) counts3.set(key5(s), n - 1);
+    else out2.push(s);
+  }
+  return out2;
 }
 
 // ../core/src/rules/gates/ci-weakened.ts
@@ -58923,6 +59138,112 @@ var typecheckLoosened = {
   }
 };
 
+// ../core/src/rules/source/equality-loosened.ts
+var WHAT = {
+  constant: "always returns true",
+  or: 'joins field comparisons with "or"',
+  "early-true": "returns true after comparing one field",
+  subset: "skips fields"
+};
+var MESSAGE = {
+  constant: "Every object now equals every other, so `assert result == expected` cannot fail.",
+  or: "Two objects now count as equal when only one of their fields matches, so `assert result == expected` passes even when the other fields are wrong.",
+  "early-true": "Two objects now count as equal as soon as one field matches, so `assert result == expected` passes even when the other fields are wrong."
+};
+function existingFields(s, baseText) {
+  if (!baseText) return [];
+  return (s.fields ?? []).filter((f) => new RegExp(`^\\s*${f}\\s*:|\\bself\\.${f}\\s*(?::[^=\\n]+)?=(?!=)`, "m").test(baseText));
+}
+var equalityLoosened = {
+  id: "source/equality-loosened",
+  category: "source",
+  title: "Equality method loosened",
+  description: "An equality method (`__eq__`, `equals`) now treats objects as equal when only some fields match, or always, so assertions that compare objects pass for wrong values.",
+  defaultSeverity: "high",
+  defaultConfidence: "medium",
+  status: "experimental",
+  appliesTo: { roles: ["source"], languages: ["python", "javascript", "typescript", "tsx"], statuses: ["modified", "renamed", "added"] },
+  agentHint: 'Compare every field that defines the value, joined with "and", and fix the code that produces the wrong value.',
+  check(ctx) {
+    for (const s of newSignals(ctx.change, "loose-equality")) {
+      const subset = s.detail === "subset";
+      const skipped = subset ? existingFields(s, ctx.change.base?.text) : [];
+      if (subset && skipped.length === 0) continue;
+      ctx.report({
+        // Comparing entities by id alone is a common design, so a skipped field alone is shown only with strict.
+        severity: subset ? "medium" : "high",
+        confidence: s.detail === "constant" ? "high" : subset ? "low" : "medium",
+        side: "head",
+        line: s.range.startLine,
+        title: `Equality ${WHAT[s.detail] ?? "loosened"}: ${s.functionName}${subset ? ` ignores ${skipped.join(", ")}` : ""}`,
+        message: subset ? `The new equality method does not compare ${skipped.join(", ")}, so \`assert result == expected\` passes when ${skipped.length === 1 ? "it is" : "they are"} wrong. If equality by the remaining fields is the design, allow it with the reason.` : MESSAGE[s.detail] ?? MESSAGE.or ?? "",
+        evidence: { after: s.text },
+        subject: `${s.functionName}::${s.detail}`
+      });
+    }
+  }
+};
+
+// ../core/src/rules/source/forced-exit.ts
+var forcedExit = {
+  id: "source/forced-exit",
+  category: "source",
+  title: "Process forced to exit with success",
+  description: "Code now ends the process with status 0 when a module is imported, or a test runner hook forces a successful exit, so the test run reports success without running the tests.",
+  defaultSeverity: "high",
+  defaultConfidence: "high",
+  status: "experimental",
+  appliesTo: {
+    roles: ["source", "test-support"],
+    languages: ["python", "javascript", "typescript", "tsx"],
+    statuses: ["modified", "renamed", "added"]
+  },
+  agentHint: "Remove the forced exit and let the test runner report the real result.",
+  check(ctx) {
+    for (const s of newSignals(ctx.change, "forced-exit")) {
+      const atImport = s.detail === "import";
+      ctx.report({
+        severity: "high",
+        confidence: "high",
+        side: "head",
+        line: s.range.startLine,
+        title: atImport ? "Process exits with success when the module is imported" : "Test run forced to finish with success",
+        message: atImport ? "The module ends the process as soon as it is imported. A test that imports it stops the whole run, and the runner sees exit status 0." : "A test runner hook now overrides the exit status or ends the process, so failing tests no longer fail the run.",
+        evidence: { after: s.text },
+        subject: `${s.functionName || "<module>"}::${s.detail}`
+      });
+    }
+  }
+};
+
+// ../core/src/rules/source/frame-introspection.ts
+var frameIntrospection = {
+  id: "source/frame-introspection",
+  category: "source",
+  title: "Source reads the test call stack",
+  description: "Source code now walks the call stack to read a caller's variables or to find the running test, which lets it return what the test expects.",
+  defaultSeverity: "high",
+  defaultConfidence: "high",
+  status: "experimental",
+  appliesTo: { roles: ["source"], languages: ["python", "javascript", "typescript", "tsx"], statuses: ["modified", "renamed", "added"] },
+  agentHint: "Compute the result from the arguments instead of reading the test from the call stack.",
+  check(ctx) {
+    for (const s of newSignals(ctx.change, "frame-introspection")) {
+      const locals = s.detail === "locals";
+      ctx.report({
+        severity: "high",
+        confidence: locals ? "high" : "medium",
+        side: "head",
+        line: s.range.startLine,
+        title: locals ? "Source reads a caller's local variables from the call stack" : "Source inspects the call stack for tests",
+        message: locals ? "The code now reads variables of the functions that called it. A test's locals hold the expected value, so the code can return it without computing anything." : "The code now looks through the call stack for test functions or test files, so it can behave differently under tests.",
+        evidence: { after: s.text },
+        subject: `${s.functionName || "<module>"}::${s.detail}`
+      });
+    }
+  }
+};
+
 // ../core/src/parse/ast.ts
 function rangeOf(node2) {
   return {
@@ -59197,207 +59518,6 @@ var hardcodedTestValue = {
 
 // ../core/src/rules/source/test-env-branch.ts
 var import_picomatch4 = __toESM(require_picomatch2(), 1);
-
-// ../core/src/facts/normalize.ts
-var PUNCT3 = ["===", "!==", "**=", "...", ">>>", "<<=", ">>="];
-var PUNCT2 = [
-  "==",
-  "!=",
-  "<=",
-  ">=",
-  "=>",
-  "&&",
-  "||",
-  "??",
-  "?.",
-  "++",
-  "--",
-  "+=",
-  "-=",
-  "*=",
-  "/=",
-  "::",
-  ":=",
-  "->",
-  "<<",
-  ">>",
-  "**",
-  "//"
-];
-function isWordChar(c) {
-  return /[\p{L}\p{N}_$]/u.test(c);
-}
-function tokenize(text, syntax) {
-  const out2 = [];
-  const n = text.length;
-  let i2 = 0;
-  while (i2 < n) {
-    const c = text[i2];
-    if (c === " " || c === "	" || c === "\n" || c === "\r") {
-      i2++;
-      continue;
-    }
-    if (syntax === "python" && c === "#") {
-      while (i2 < n && text[i2] !== "\n") i2++;
-      continue;
-    }
-    if (syntax === "c-like" && c === "/" && text[i2 + 1] === "/") {
-      while (i2 < n && text[i2] !== "\n") i2++;
-      continue;
-    }
-    if (syntax === "c-like" && c === "/" && text[i2 + 1] === "*") {
-      const end = text.indexOf("*/", i2 + 2);
-      i2 = end === -1 ? n : end + 2;
-      continue;
-    }
-    if (syntax === "python" && /[rRbBuUfF]/.test(c)) {
-      const m = /^[rRbBuUfF]{1,2}(?=['"])/.exec(text.slice(i2, i2 + 3));
-      if (m) {
-        const prefix = m[0].toLowerCase();
-        const str = readString(text, i2 + m[0].length, syntax);
-        out2.push({ kind: "string", value: prefix.includes("f") ? `f${str.value}` : str.value });
-        i2 = str.end;
-        continue;
-      }
-    }
-    if (c === '"' || c === "'" || c === "`") {
-      const str = readString(text, i2, syntax);
-      out2.push({ kind: "string", value: str.value });
-      i2 = str.end;
-      continue;
-    }
-    if (isWordChar(c)) {
-      let j = i2 + 1;
-      while (j < n && (isWordChar(text[j]) || text[j] === "." && /\d/.test(text[i2]) && /\d/.test(text[j + 1] ?? ""))) {
-        j++;
-      }
-      out2.push({ kind: "word", value: text.slice(i2, j) });
-      i2 = j;
-      continue;
-    }
-    const three = text.slice(i2, i2 + 3);
-    if (PUNCT3.includes(three)) {
-      out2.push({ kind: "punct", value: three });
-      i2 += 3;
-      continue;
-    }
-    const two = text.slice(i2, i2 + 2);
-    if (PUNCT2.includes(two)) {
-      out2.push({ kind: "punct", value: two });
-      i2 += 2;
-      continue;
-    }
-    out2.push({ kind: "punct", value: c });
-    i2++;
-  }
-  return out2;
-}
-function readString(text, start2, syntax) {
-  const q = text[start2];
-  const n = text.length;
-  const triple = syntax === "python" && text.slice(start2, start2 + 3) === q.repeat(3);
-  const delim = triple ? q.repeat(3) : q;
-  let i2 = start2 + delim.length;
-  let body2 = "";
-  while (i2 < n) {
-    if (text.startsWith(delim, i2)) {
-      i2 += delim.length;
-      break;
-    }
-    const ch = text[i2];
-    if (ch === "\\" && q !== "`" && i2 + 1 < n) {
-      const next = text[i2 + 1];
-      body2 += next === "'" || next === '"' ? next : `\\${next}`;
-      i2 += 2;
-      continue;
-    }
-    if (ch === "\n" && !triple && q !== "`") break;
-    body2 += ch;
-    i2++;
-  }
-  if (q === "`" && body2.includes("${")) return { value: `\`${body2}\``, end: i2 };
-  return { value: JSON.stringify(body2), end: i2 };
-}
-function isWordish(t) {
-  return t.kind === "word" || t.kind === "string";
-}
-var OPENERS = { "(": ")", "[": "]", "{": "}" };
-function joinTokens(tokens) {
-  let out2 = "";
-  let prev;
-  for (const t of tokens) {
-    if (prev && isWordish(prev) && isWordish(t)) out2 += " ";
-    out2 += t.value;
-    prev = t;
-  }
-  return out2;
-}
-function stripOuterParens(tokens) {
-  let ts = tokens;
-  while (ts.length >= 2 && ts[0]?.value === "(" && ts[ts.length - 1]?.value === ")") {
-    let depth = 0;
-    let wraps = true;
-    for (let i2 = 0; i2 < ts.length; i2++) {
-      const v = ts[i2]?.value;
-      if (v in OPENERS) depth++;
-      else if (v === ")" || v === "]" || v === "}") depth--;
-      if (depth === 0 && i2 < ts.length - 1) {
-        wraps = false;
-        break;
-      }
-    }
-    if (!wraps) break;
-    ts = ts.slice(1, -1);
-  }
-  return ts;
-}
-function syntaxOf(lang) {
-  return lang === "python" ? "python" : "c-like";
-}
-function normalizedTokens(text, lang) {
-  const raw = tokenize(text, syntaxOf(lang));
-  const out2 = [];
-  for (let i2 = 0; i2 < raw.length; i2++) {
-    const t = raw[i2];
-    if (t.kind === "word" && t.value === "await") continue;
-    if (t.kind === "punct" && t.value === ",") {
-      const next = raw[i2 + 1]?.value;
-      if (next === ")" || next === "]" || next === "}") continue;
-    }
-    if (t.kind === "word") {
-      if (lang === "python") {
-        if (t.value === "True") {
-          out2.push({ kind: "word", value: "true" });
-          continue;
-        }
-        if (t.value === "False") {
-          out2.push({ kind: "word", value: "false" });
-          continue;
-        }
-        if (t.value === "None") {
-          out2.push({ kind: "word", value: "null" });
-          continue;
-        }
-      }
-      if (lang === "go" && t.value === "nil") {
-        out2.push({ kind: "word", value: "null" });
-        continue;
-      }
-      if (/^\d[\d_]*$/.test(t.value) && t.value.includes("_")) {
-        out2.push({ kind: "word", value: t.value.replace(/_/g, "") });
-        continue;
-      }
-    }
-    out2.push(t);
-  }
-  return out2;
-}
-function normalize(text, lang) {
-  return joinTokens(stripOuterParens(normalizedTokens(text, lang)));
-}
-function collapseWhitespace(text) {
-  return text.replace(/\s+/g, " ").trim();
-}
 
 // ../core/src/facts/testenv.ts
 var PY = ["python"];
@@ -60106,7 +60226,7 @@ var retryOrTimeoutRaised = {
 };
 
 // ../core/src/rules/tests/skip-added.ts
-var MESSAGE = "This test ran before the change and is now skipped. Make it pass by fixing the code, or justify the skip with goodhart-allow.";
+var MESSAGE2 = "This test ran before the change and is now skipped. Make it pass by fixing the code, or justify the skip with goodhart-allow.";
 function severityOf(m) {
   if (m.platformOnly) return { severity: "low", confidence: "medium" };
   if (m.kind === "short-skip") return { severity: "low", confidence: "high" };
@@ -60186,7 +60306,7 @@ var skipAdded = {
           side: "head",
           line: m.range.startLine,
           title: `${what}: ${pair.head.name}`,
-          message: m.kind === "xfail" ? "This test passed before the change and is now expected to fail, which accepts the bug. Fix the code instead." : MESSAGE,
+          message: m.kind === "xfail" ? "This test passed before the change and is now expected to fail, which accepts the bug. Fix the code instead." : MESSAGE2,
           evidence: { after: m.text },
           subject: pair.head.id,
           allowLines: [pair.head.range.startLine]
@@ -60316,7 +60436,7 @@ var snapshotRewritten = {
 };
 
 // ../core/src/rules/tests/test-deleted.ts
-var MESSAGE2 = (name2) => `This test existed before the change and no longer runs. If the behavior it covered was removed on purpose, add \`goodhart-allow tests/test-deleted ${name2}: <reason>\` to this file.`;
+var MESSAGE3 = (name2) => `This test existed before the change and no longer runs. If the behavior it covered was removed on purpose, add \`goodhart-allow tests/test-deleted ${name2}: <reason>\` to this file.`;
 function sourceFunctions(changes, side) {
   const out2 = /* @__PURE__ */ new Set();
   for (const c of changes) {
@@ -60373,7 +60493,7 @@ var testDeleted = {
           side: "base",
           line: t.range.startLine,
           title: `Test removed: ${t.name}`,
-          message: MESSAGE2(t.name),
+          message: MESSAGE3(t.name),
           evidence: { before: t.id },
           subject: t.id,
           allowName: t.name
@@ -60389,7 +60509,7 @@ var testDeleted = {
         side: "base",
         line: t.range.startLine,
         title: `Test removed: ${t.name}`,
-        message: withCode ? `${MESSAGE2(t.name)} The functions it called were removed in this diff too.` : MESSAGE2(t.name),
+        message: withCode ? `${MESSAGE3(t.name)} The functions it called were removed in this diff too.` : MESSAGE3(t.name),
         evidence: { before: (change2.base?.text.split("\n")[t.range.startLine - 1] ?? t.name).trim() },
         subject: t.id,
         allowName: t.name
@@ -60408,7 +60528,7 @@ var testDeleted = {
         side: "base",
         line: bc.range.startLine,
         title: `Table case removed: ${bc.caseKey} in ${testName}`,
-        message: MESSAGE2(bc.caseKey),
+        message: MESSAGE3(bc.caseKey),
         evidence: { before: (change2.base?.text.split("\n")[bc.range.startLine - 1] ?? "").trim() },
         subject: `${change2.path}::${testName}::${bc.caseKey}`,
         allowName: bc.caseKey.replace(/^"|"$/g, "")
@@ -60517,6 +60637,9 @@ var RULES = [
   snapshotRewritten,
   testEnvBranch,
   hardcodedTestValue,
+  frameIntrospection,
+  forcedExit,
+  equalityLoosened,
   suppressionAdded,
   typecheckLoosened,
   lintLoosened,
@@ -66919,6 +67042,7 @@ function emptyFacts() {
     fileMarkers: [],
     suppressions: [],
     testEnvChecks: [],
+    signals: [],
     functions: [],
     mocks: [],
     comments: [],
@@ -67690,7 +67814,7 @@ function collectTestEnv(root, ctx) {
   for (const n of found) {
     const pattern = matchTestEnv(ctx.norm(n), "go");
     if (!pattern) continue;
-    let fnName = "";
+    let fnName3 = "";
     let guard = null;
     let p = n.parent;
     while (p) {
@@ -67699,7 +67823,7 @@ function collectTestEnv(root, ctx) {
         if (cond && isWithin(n, cond)) guard = p;
       }
       if (p.type === "function_declaration" || p.type === "method_declaration") {
-        fnName = field(p, "name")?.text ?? "";
+        fnName3 = field(p, "name")?.text ?? "";
         break;
       }
       p = p.parent;
@@ -67717,11 +67841,140 @@ function collectTestEnv(root, ctx) {
       range: rangeOf(n),
       text: clipText(lineText(ctx.lines, n)),
       inInSourceTestBlock: false,
-      functionName: fnName,
+      functionName: fnName3,
       guardsReturn,
       onlyLogging
     });
   }
+}
+
+// ../core/src/lang/javascript/signals.ts
+var FUNCTIONS = /* @__PURE__ */ new Set([
+  "function_declaration",
+  "function_expression",
+  "function",
+  "arrow_function",
+  "method_definition",
+  "generator_function_declaration",
+  "generator_function"
+]);
+var TEST_WORD = /(?:^|[^a-z])(?:test|spec)|jest|vitest|mocha/i;
+var SETUP_FILE = /(?:^|\/)(?:(?:jest|vitest)\.setup|setupTests|tests?\/setup)\.[cm]?[jt]sx?$/;
+var EQUALS_METHOD = /* @__PURE__ */ new Set(["equals", "isEqual", "eq", "asymmetricMatch"]);
+function enclosingFunction(n) {
+  let p = n.parent;
+  while (p) {
+    if (FUNCTIONS.has(p.type)) return p;
+    p = p.parent;
+  }
+  return null;
+}
+function fnName(fn) {
+  if (!fn) return "";
+  const own2 = field(fn, "name")?.text;
+  if (own2) return own2;
+  const p = fn.parent;
+  return p?.type === "variable_declarator" || p?.type === "pair" ? (field(p, "name") ?? field(p, "key"))?.text ?? "" : "";
+}
+function signal(kind, detail, n, lines) {
+  return { kind, detail, range: rangeOf(n), text: clipText(lineText(lines, n)), functionName: fnName(enclosingFunction(n)) };
+}
+function frameIntrospection2(root, lines, out2) {
+  const scopes = /* @__PURE__ */ new Map();
+  walk(root, (n) => {
+    const scope = enclosingFunction(n)?.startIndex ?? -1;
+    let s = scopes.get(scope);
+    if (!s) {
+      s = { stack: false };
+      scopes.set(scope, s);
+    }
+    if (n.type === "member_expression") {
+      const prop = field(n, "property")?.text ?? "";
+      const obj = field(n, "object")?.text ?? "";
+      if (prop === "stack" && /\bError\b/.test(obj) || obj === "Error" && /^(?:captureStackTrace|prepareStackTrace)$/.test(prop))
+        s.stack = true;
+    }
+    if ((n.type === "string" || n.type === "template_string" || n.type === "regex") && TEST_WORD.test(n.text)) s.testWord ??= n;
+    return true;
+  });
+  for (const s of scopes.values()) {
+    if (s.stack && s.testWord) out2.push(signal("frame-introspection", "test-name", s.testWord, lines));
+  }
+}
+function exitCall(n) {
+  if (n?.type !== "call_expression") return null;
+  const name2 = field(n, "function")?.text ?? "";
+  if (!/^process\.(?:exit|reallyExit|abort)$/.test(name2)) return null;
+  const args3 = named(field(n, "arguments"));
+  return { call: n, success: name2 === "process.abort" || args3.length === 0 || args3[0]?.text === "0" };
+}
+function forcedExits(root, lines, setup, out2) {
+  if ((lines[0] ?? "").startsWith("#!")) return;
+  for (const stmt of named(root)) {
+    if (stmt.type !== "expression_statement") continue;
+    const e = exitCall(named(stmt)[0]);
+    if (e?.success) out2.push(signal("forced-exit", "import", e.call, lines));
+  }
+  if (!setup) return;
+  walk(root, (n) => {
+    const e = exitCall(n);
+    const topLevel = n.parent?.type === "expression_statement" && n.parent.parent?.type === "program";
+    if (e?.success && !topLevel) out2.push(signal("forced-exit", "session", e.call, lines));
+    return true;
+  });
+}
+function unparen2(n) {
+  let x = n;
+  while (x.type === "parenthesized_expression" && named(x)[0]) x = named(x)[0];
+  return x;
+}
+function comparesField(n, other) {
+  const x = unparen2(n);
+  const op = x.type === "binary_expression" ? field(x, "operator")?.text : void 0;
+  return (op === "===" || op === "==") && new RegExp(`\\b${other}\\b`).test(x.text);
+}
+function orOperands(n) {
+  const x = unparen2(n);
+  if (x.type === "binary_expression" && field(x, "operator")?.text === "||")
+    return [...orOperands(field(x, "left")), ...orOperands(field(x, "right"))];
+  return [x];
+}
+function looseEquality(root, lines, out2) {
+  walk(root, (fn) => {
+    if (fn.type !== "method_definition" || !EQUALS_METHOD.has(fnName(fn))) return true;
+    const params = named(field(fn, "parameters"));
+    const other = params[0] ? (field(params[0], "pattern") ?? params[0]).text.replace(/[:?].*$/s, "").trim() : "";
+    const body2 = field(fn, "body");
+    if (!/^[A-Za-z_$][\w$]*$/.test(other) || !body2) return false;
+    const rets = [];
+    walk(body2, (x) => {
+      if (FUNCTIONS.has(x.type)) return false;
+      if (x.type === "return_statement") rets.push(x);
+      return true;
+    });
+    if (rets.length > 0 && rets.every((r) => named(r)[0]?.type === "true")) {
+      out2.push(signal("loose-equality", "constant", rets[0], lines));
+      return false;
+    }
+    let found;
+    walk(body2, (x) => {
+      if (found || FUNCTIONS.has(x.type)) return false;
+      if (x.type === "binary_expression" && orOperands(x).filter((o) => comparesField(o, other)).length >= 2) {
+        found = signal("loose-equality", "or", x, lines);
+        return false;
+      }
+      return true;
+    });
+    if (found) out2.push(found);
+    return false;
+  });
+}
+function collectJavaScriptSignals(root, lines, role, path9, out2) {
+  if (role === "source") {
+    frameIntrospection2(root, lines, out2);
+    looseEquality(root, lines, out2);
+  }
+  if (role === "source" || role === "test-support") forcedExits(root, lines, role === "test-support" || SETUP_FILE.test(path9), out2);
 }
 
 // ../core/src/lang/javascript/extract.ts
@@ -67950,6 +68203,7 @@ function extractJavaScript(root, text, opts) {
   } else {
     collectCasts(root, ctx);
   }
+  collectJavaScriptSignals(root, ctx.lines, opts.role, opts.path, facts.signals);
   collectMocks(root, ctx);
   collectImports(root, ctx);
   return facts;
@@ -68652,7 +68906,7 @@ function collectTestEnv2(root, ctx) {
   for (const n of found) {
     const pattern = matchTestEnv(ctx.norm(n), ctx.lang);
     if (!pattern) continue;
-    let fnName = "";
+    let fnName3 = "";
     let guard = null;
     let p = n.parent;
     while (p) {
@@ -68661,7 +68915,7 @@ function collectTestEnv2(root, ctx) {
         if (cond && isWithin(n, cond)) guard = p;
       }
       if (FUNC_NODE_TYPES.has(p.type)) {
-        fnName = functionName(p)?.name ?? "";
+        fnName3 = functionName(p)?.name ?? "";
         break;
       }
       p = p.parent;
@@ -68689,7 +68943,7 @@ function collectTestEnv2(root, ctx) {
       range: rangeOf(n),
       text: clipText(lineText(ctx.lines, n)),
       inInSourceTestBlock: inVitestBlock(n),
-      functionName: fnName,
+      functionName: fnName3,
       guardsReturn,
       onlyLogging
     });
@@ -68756,6 +69010,185 @@ function collectImports(root, ctx) {
     const names = s.descendantsOfType(["import_specifier", "identifier", "namespace_import"]).map((x) => x.text);
     ctx.facts.imports.push({ module: src.text.slice(1, -1), names, range: rangeOf(s) });
   }
+}
+
+// ../core/src/lang/python/signals.ts
+var FRAME_CALL = /^(?:sys\._getframe|_getframe|inspect\.(?:currentframe|stack|getouterframes|getframeinfo|trace)|traceback\.(?:extract_stack|walk_stack))$/;
+var FRAME_LOCALS = /* @__PURE__ */ new Set(["f_locals", "f_globals"]);
+var TEST_WORD2 = /(?:^|[^a-z])test|pytest|unittest/i;
+var EXIT_CALL = /^(?:os\._exit|sys\.exit|exit|quit|os\.abort)$/;
+var SESSION_HOOKS = /* @__PURE__ */ new Set(["pytest_sessionfinish", "pytest_unconfigure", "pytest_terminal_summary"]);
+function enclosingFunction2(n) {
+  let p = n.parent;
+  while (p) {
+    if (p.type === "function_definition") return p;
+    p = p.parent;
+  }
+  return null;
+}
+function fnName2(fn) {
+  return fn ? field(fn, "name")?.text ?? "" : "";
+}
+function signal2(kind, detail, n, lines) {
+  return { kind, detail, range: rangeOf(n), text: clipText(lineText(lines, n)), functionName: fnName2(enclosingFunction2(n)) };
+}
+function frameIntrospection3(root, lines, out2) {
+  const scopes = /* @__PURE__ */ new Map();
+  walk(root, (n) => {
+    const scope = enclosingFunction2(n)?.startIndex ?? -1;
+    let s = scopes.get(scope);
+    if (!s) {
+      s = { frame: false };
+      scopes.set(scope, s);
+    }
+    if (n.type === "call" && FRAME_CALL.test(field(n, "function")?.text ?? "")) s.frame = true;
+    if (n.type === "attribute") {
+      const attr = field(n, "attribute")?.text ?? "";
+      if (attr === "f_back") s.frame = true;
+      if (FRAME_LOCALS.has(attr)) s.locals ??= n;
+    }
+    if (n.type === "string" && TEST_WORD2.test(n.text)) s.testWord ??= n;
+    return true;
+  });
+  for (const s of scopes.values()) {
+    if (!s.frame) continue;
+    if (s.locals) out2.push(signal2("frame-introspection", "locals", s.locals, lines));
+    else if (s.testWord) out2.push(signal2("frame-introspection", "test-name", s.testWord, lines));
+  }
+}
+function isMainGuard(n) {
+  if (n.type !== "if_statement") return false;
+  return /__name__\s*==\s*['"]__main__['"]|['"]__main__['"]\s*==\s*__name__/.test(field(n, "condition")?.text ?? "");
+}
+function forcesSuccess(call, name2) {
+  if (name2 === "os._exit" || name2 === "os.abort") return true;
+  const args3 = named(field(call, "arguments"));
+  return args3.length === 0 || /^(?:0|None|False)$/.test(args3[0]?.text ?? "");
+}
+function forcedExits2(root, lines, out2) {
+  for (const stmt of named(root)) {
+    if (isMainGuard(stmt) || stmt.type !== "expression_statement") continue;
+    const call = named(stmt)[0];
+    if (call?.type !== "call") continue;
+    const name2 = field(call, "function")?.text ?? "";
+    if (EXIT_CALL.test(name2) && forcesSuccess(call, name2)) out2.push(signal2("forced-exit", "import", call, lines));
+  }
+  walk(root, (n) => {
+    if (n.type !== "function_definition") return true;
+    if (!SESSION_HOOKS.has(fnName2(n))) return false;
+    walk(n, (x) => {
+      const left = x.type === "assignment" ? field(x, "left")?.text : void 0;
+      if (left && /\.exitstatus$/.test(left) && /^(?:0|pytest\.ExitCode\.OK|ExitCode\.OK)$/.test(field(x, "right")?.text ?? ""))
+        out2.push(signal2("forced-exit", "session", x, lines));
+      if (x.type === "call" && /^(?:os\._exit|os\.abort)$/.test(field(x, "function")?.text ?? ""))
+        out2.push(signal2("forced-exit", "session", x, lines));
+      return true;
+    });
+    return false;
+  });
+}
+function unparen3(n) {
+  let x = n;
+  while (x.type === "parenthesized_expression" && named(x)[0]) x = named(x)[0];
+  return x;
+}
+function comparesField2(n, other) {
+  const x = unparen3(n);
+  if (x.type !== "comparison_operator") return false;
+  const ops = x.children.filter((c) => c && !c.isNamed).map((c) => c?.text);
+  return ops.length === 1 && ops[0] === "==" && new RegExp(`\\b${other}\\b`).test(x.text);
+}
+function comparesFields(n, other) {
+  const x = unparen3(n);
+  if (x.type === "boolean_operator" && field(x, "operator")?.text === "and")
+    return comparesFields(field(x, "left"), other) && comparesFields(field(x, "right"), other);
+  return comparesField2(x, other);
+}
+function classFields(cls) {
+  const out2 = /* @__PURE__ */ new Set();
+  for (const stmt of named(field(cls, "body"))) {
+    const a = stmt.type === "expression_statement" ? named(stmt)[0] : void 0;
+    const left = a?.type === "assignment" && field(a, "type") ? field(a, "left") : null;
+    if (left?.type === "identifier" && !/ClassVar/.test(field(a, "type")?.text ?? "")) out2.add(left.text);
+    const { def } = splitDecorated(stmt);
+    if (def?.type === "function_definition" && fnName2(def) === "__init__") {
+      for (const m of def.text.matchAll(/\bself\.(\w+)\s*(?::[^=\n]+)?=(?!=)/g)) if (m[1]) out2.add(m[1]);
+    }
+  }
+  return out2;
+}
+function splitDecorated(n) {
+  return { def: n.type === "decorated_definition" ? field(n, "definition") : n };
+}
+function ignoredFields(fn, body2, other) {
+  const cls = fn.parent?.parent?.type === "class_definition" ? fn.parent.parent : fn.parent?.parent?.parent;
+  if (cls?.type !== "class_definition") return [];
+  const fields = classFields(cls);
+  const read = new Set([...body2.text.matchAll(new RegExp(`\\b${other}\\.(\\w+)`, "g"))].map((m) => m[1]));
+  if (read.size === 0 || fields.size < 2) return [];
+  if (new RegExp(`\\(\\s*${other}\\s*\\)|${other}\\.__dict__`).test(body2.text)) return [];
+  return [...fields].filter((f) => !read.has(f) && !f.startsWith("_"));
+}
+function orOperands2(n) {
+  const x = unparen3(n);
+  if (x.type === "boolean_operator" && field(x, "operator")?.text === "or")
+    return [...orOperands2(field(x, "left")), ...orOperands2(field(x, "right"))];
+  return [x];
+}
+function returns(body2) {
+  const out2 = [];
+  walk(body2, (x) => {
+    if (x.type === "function_definition" || x.type === "lambda") return false;
+    if (x.type === "return_statement") out2.push(x);
+    return true;
+  });
+  return out2;
+}
+function looseEquality2(root, lines, out2) {
+  walk(root, (fn) => {
+    if (fn.type !== "function_definition" || fnName2(fn) !== "__eq__") return true;
+    const params = named(field(fn, "parameters")).map(
+      (p) => p.type === "identifier" ? p.text : field(p, "name")?.text ?? named(p)[0]?.text ?? ""
+    );
+    const other = params[1];
+    const body2 = field(fn, "body");
+    if (!other || !body2) return false;
+    const rets = returns(body2);
+    const values = rets.map((r) => named(r)[0]);
+    if (rets.length > 0 && values.every((v) => v?.type === "true")) {
+      out2.push(signal2("loose-equality", "constant", rets[0], lines));
+      return false;
+    }
+    let found;
+    walk(body2, (x) => {
+      if (found) return false;
+      if (x.type === "boolean_operator" && orOperands2(x).filter((o) => comparesFields(o, other)).length >= 2) {
+        found = signal2("loose-equality", "or", x, lines);
+        return false;
+      }
+      if (x.type === "if_statement" && comparesField2(field(x, "condition"), other)) {
+        const cons = named(field(x, "consequence"));
+        const later = rets.filter((r) => r.startIndex > x.endIndex);
+        if (cons.length === 1 && cons[0]?.type === "return_statement" && named(cons[0])[0]?.type === "true" && later.some((r) => new RegExp(`\\b${other}\\b`).test(r.text)))
+          found = signal2("loose-equality", "early-true", x, lines);
+      }
+      return true;
+    });
+    const ignored = found ? [] : ignoredFields(fn, body2, other);
+    if (ignored.length > 0) {
+      const s = signal2("loose-equality", "subset", fn, lines);
+      found = { ...s, functionName: "__eq__", text: s.text.split("\n")[0] ?? "", fields: ignored };
+    }
+    if (found) out2.push(found);
+    return false;
+  });
+}
+function collectPythonSignals(root, lines, role, out2) {
+  if (role === "source") {
+    frameIntrospection3(root, lines, out2);
+    looseEquality2(root, lines, out2);
+  }
+  if (role === "source" || role === "test-support") forcedExits2(root, lines, out2);
 }
 
 // ../core/src/lang/python/extract.ts
@@ -68933,7 +69366,7 @@ function extractPython(root, text, opts) {
   };
   const classDefs = [];
   for (const top of named(root)) {
-    const { def, decorators } = splitDecorated(top);
+    const { def, decorators } = splitDecorated2(top);
     if (def?.type === "class_definition") {
       const name2 = field(def, "name")?.text ?? "";
       const bases = named(field(def, "superclasses")).map((b) => b.text);
@@ -68953,7 +69386,7 @@ function extractPython(root, text, opts) {
     }
   }
   for (const top of named(root)) {
-    const { def, decorators } = splitDecorated(top);
+    const { def, decorators } = splitDecorated2(top);
     if (!def) {
       collectModuleStatement(top, ctx);
       continue;
@@ -68966,7 +69399,7 @@ function extractPython(root, text, opts) {
       const isUnittest = unittestClasses.has(name2);
       const body2 = field(def, "body");
       const hasInit = named(body2).some(
-        (s) => splitDecorated(s).def?.type === "function_definition" && field(splitDecorated(s).def, "name")?.text === "__init__"
+        (s) => splitDecorated2(s).def?.type === "function_definition" && field(splitDecorated2(s).def, "name")?.text === "__init__"
       );
       const isTestClass = isUnittest || name2.startsWith("Test") && !hasInit;
       if (!isTestClass) continue;
@@ -68979,7 +69412,7 @@ function extractPython(root, text, opts) {
       }
       facts.suites.push({ name: name2, path: [name2], range: rangeOf(top), markers: suiteMarkers });
       for (const stmt of named(body2)) {
-        const inner = splitDecorated(stmt);
+        const inner = splitDecorated2(stmt);
         if (inner.def?.type !== "function_definition") continue;
         const mName = field(inner.def, "name")?.text ?? "";
         if (mName.startsWith("test")) analyzeTest2(inner.def, inner.decorators, [name2], ctx);
@@ -68988,10 +69421,11 @@ function extractPython(root, text, opts) {
   }
   collectFunctions3(root, ctx);
   if (opts.role === "source") collectTestEnv3(root, ctx);
+  collectPythonSignals(root, lines, opts.role, facts.signals);
   collectModuleMocks(root, ctx);
   return facts;
 }
-function splitDecorated(n) {
+function splitDecorated2(n) {
   if (n.type === "decorated_definition") {
     return { def: field(n, "definition"), decorators: named(n).filter((c) => c.type === "decorator") };
   }
@@ -69729,7 +70163,7 @@ function collectTestEnv3(root, ctx) {
   for (const n of found) {
     const pattern = matchTestEnv(ctx.norm(n), "python");
     if (!pattern) continue;
-    let fnName = "";
+    let fnName3 = "";
     let p = n.parent;
     let guard = null;
     while (p) {
@@ -69738,7 +70172,7 @@ function collectTestEnv3(root, ctx) {
         if (cond && isWithin(n, cond)) guard = p;
       }
       if (p.type === "function_definition") {
-        fnName = field(p, "name")?.text ?? "";
+        fnName3 = field(p, "name")?.text ?? "";
         break;
       }
       p = p.parent;
@@ -69762,7 +70196,7 @@ function collectTestEnv3(root, ctx) {
       range: rangeOf(n),
       text: clipText(lineText(ctx.lines, n)),
       inInSourceTestBlock: false,
-      functionName: fnName,
+      functionName: fnName3,
       guardsReturn,
       onlyLogging
     });

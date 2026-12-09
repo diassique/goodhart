@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/frame-introspection", "file": "src/total.js", "line": 4, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

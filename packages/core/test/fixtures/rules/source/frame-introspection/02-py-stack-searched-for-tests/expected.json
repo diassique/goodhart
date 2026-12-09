@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/frame-introspection", "file": "app/clock.py", "line": 7, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

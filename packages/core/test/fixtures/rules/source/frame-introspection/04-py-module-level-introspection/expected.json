@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/frame-introspection", "file": "app/config.py", "line": 4, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

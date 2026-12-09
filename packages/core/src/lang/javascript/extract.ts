@@ -17,6 +17,7 @@ import {
   type PendingCall,
   type TestExtras,
 } from '../common.ts';
+import { collectJavaScriptSignals } from './signals.ts';
 
 const TEST_BASES = new Set(['it', 'test', 'specify', 'xit', 'xtest', 'fit', 'xspecify']);
 const SUITE_BASES = new Set(['describe', 'context', 'suite', 'xdescribe', 'fdescribe', 'xcontext', 'xsuite']);
@@ -276,6 +277,7 @@ export function extractJavaScript(root: Node, text: string, opts: ExtractOptions
   } else {
     collectCasts(root, ctx);
   }
+  collectJavaScriptSignals(root, ctx.lines, opts.role, opts.path, facts.signals);
   collectMocks(root, ctx);
   collectImports(root, ctx);
   return facts;

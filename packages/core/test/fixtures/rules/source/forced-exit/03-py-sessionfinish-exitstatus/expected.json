@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/forced-exit", "file": "tests/conftest.py", "line": 5, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

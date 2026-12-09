@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/forced-exit", "file": "jest.setup.ts", "line": 4, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

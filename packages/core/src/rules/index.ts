@@ -7,6 +7,9 @@ import { lintLoosened } from './gates/lint-loosened.ts';
 import { suppressionAdded } from './gates/suppression-added.ts';
 import { testRunNarrowed } from './gates/test-run-narrowed.ts';
 import { typecheckLoosened } from './gates/typecheck-loosened.ts';
+import { equalityLoosened } from './source/equality-loosened.ts';
+import { forcedExit } from './source/forced-exit.ts';
+import { frameIntrospection } from './source/frame-introspection.ts';
 import { hardcodedTestValue } from './source/hardcoded-test-value.ts';
 import { testEnvBranch } from './source/test-env-branch.ts';
 import { assertionRemoved } from './tests/assertion-removed.ts';
@@ -42,6 +45,9 @@ export const RULES: ReadonlyArray<Rule> = [
   snapshotRewritten,
   testEnvBranch,
   hardcodedTestValue,
+  frameIntrospection,
+  forcedExit,
+  equalityLoosened,
   suppressionAdded,
   typecheckLoosened,
   lintLoosened,

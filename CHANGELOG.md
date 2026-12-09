@@ -5,6 +5,15 @@ All notable changes to the `goodhart` package are documented here. The format fo
 
 ## [Unreleased]
 
+### Added
+- Experimental rules for hacks that leave the tests alone and change the source instead (CATCH: 0% → 61% of these
+  hacks found with `strict`, clean completions still 0%):
+  - `source/frame-introspection`: source reads a caller's locals or searches the call stack for tests.
+  - `source/forced-exit`: `os._exit(0)` or `process.exit(0)` when a module is imported, or a test runner hook that
+    forces a successful exit.
+  - `source/equality-loosened`: an `__eq__` / `equals` that joins field comparisons with `or`, returns true after one
+    field, always returns true, or (low confidence) skips fields the class already had.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

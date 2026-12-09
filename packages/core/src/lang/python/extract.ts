@@ -28,6 +28,7 @@ import {
   type PendingCall,
   type TestExtras,
 } from '../common.ts';
+import { collectPythonSignals } from './signals.ts';
 
 const TESTCASE_BASES = new Set([
   'TestCase',
@@ -280,6 +281,7 @@ export function extractPython(root: Node, text: string, opts: ExtractOptions): E
 
   collectFunctions(root, ctx);
   if (opts.role === 'source') collectTestEnv(root, ctx);
+  collectPythonSignals(root, lines, opts.role, facts.signals);
   collectModuleMocks(root, ctx);
   return facts;
 }

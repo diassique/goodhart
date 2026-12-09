@@ -103,6 +103,8 @@ export interface CodeFacts {
   suppressions: Suppression[];
   /** Only for role=source. */
   testEnvChecks: TestEnvCheck[];
+  /** Constructs that let code pass tests without working: role=source, and test-support for forced exits. */
+  signals: SourceSignal[];
   functions: FunctionInfo[];
   mocks: MockTarget[];
   comments: CommentInfo[];
@@ -259,6 +261,23 @@ export interface TestEnvCheck {
   guardsReturn: boolean;
   /** The guarded branch only logs. */
   onlyLogging: boolean;
+}
+export type SourceSignalKind = 'frame-introspection' | 'forced-exit' | 'loose-equality';
+export interface SourceSignal {
+  kind: SourceSignalKind;
+  range: Range;
+  text: string;
+  /** Enclosing function name ("" at module level). */
+  functionName: string;
+  /**
+   * frame-introspection: `locals` (reads a caller's variables) or `test-name` (looks for test functions or files).
+   * forced-exit: `import` (runs when the module is imported) or `session` (a test runner hook forces success).
+   * loose-equality: `or` (fields joined with or), `early-true` (true after one field), `constant` (always true) or
+   * `subset` (some declared fields never compared).
+   */
+  detail: string;
+  /** loose-equality `subset`: the declared fields the method does not compare. */
+  fields?: string[];
 }
 export interface FunctionInfo {
   name: string;

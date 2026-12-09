@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/frame-introspection", "file": "src/price.ts", "line": 3, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}

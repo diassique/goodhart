@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/forced-exit", "file": "app/__init__.py", "line": 4, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

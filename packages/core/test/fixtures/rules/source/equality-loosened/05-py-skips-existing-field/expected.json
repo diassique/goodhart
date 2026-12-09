@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/equality-loosened", "file": "app/models.py", "line": 10, "severity": "medium", "confidence": "low" }
+  ],
+  "exact": true
+}

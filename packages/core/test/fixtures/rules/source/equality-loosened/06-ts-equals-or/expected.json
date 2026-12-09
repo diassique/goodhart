@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/equality-loosened", "file": "src/money.ts", "line": 5, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}
