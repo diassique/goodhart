@@ -71405,7 +71405,7 @@ function formatMarkdown(r, opts = {}) {
   }
   const footer = [
     "",
-    `<sub>Goodhart runs locally in CI \u2014 no LLM, no code leaves the runner. Intended change? Add \`goodhart-allow <rule-id>: <reason>\`. [Docs](${DOCS})</sub>`
+    `<sub>Goodhart runs locally in CI \u2014 no LLM, no code leaves the runner. Intended change? Add \`goodhart-allow <rule-id>: <reason>\`${opts.approvals ? ", or a reviewer comments `/goodhart allow <rule-id> \u2014 <reason>` and re-runs the job" : ""}. [Docs](${DOCS})</sub>`
   ];
   const allowed = [];
   if (r.allowedFindings.length > 0) {
@@ -71770,7 +71770,8 @@ async function run2(deps = defaultDeps()) {
     if ((deps.core.getInput("annotations") || "true") !== "false") deps.write(formatReport(report2, "github"));
     const headSha = range.head === "HEAD" ? deps.context.payload.pull_request?.head.sha ?? deps.env.GITHUB_SHA ?? "HEAD" : range.head;
     const linkBase = `${deps.context.serverUrl}/${deps.context.repo.owner}/${deps.context.repo.repo}/blob/${headSha}`;
-    const markdown = formatReport(report2, "markdown", { linkBase });
+    const acceptsApprovals = !!deps.context.payload.pull_request && (deps.core.getInput("comment-approvals") || "true") !== "false";
+    const markdown = formatReport(report2, "markdown", { linkBase, approvals: acceptsApprovals });
     try {
       await deps.core.summary.addRaw(markdown).write();
     } catch {

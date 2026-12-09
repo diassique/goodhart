@@ -148,6 +148,7 @@ describe('GitHub Action', () => {
     expect(rec.summary[0]).toContain('<!-- goodhart:report v1 -->');
     expect(rec.summary[0]).toContain('https://github.com/o/r/blob/def/tests/test_a.py#L3');
     expect(rec.comments.created).toHaveLength(1);
+    expect(rec.comments.created[0]).toContain('/goodhart allow <rule-id>');
     expect(rec.outputs).toMatchObject({ grade: 'D', score: '70', high: '2', medium: '0', low: '0' });
     expect(JSON.parse(readFileSync(rec.outputs['report-path'] as string, 'utf8')).summary.counts.high).toBe(2);
     expect(JSON.parse(readFileSync(path.join(d.env.GITHUB_WORKSPACE as string, 'out', 'goodhart.sarif'), 'utf8')).version).toBe('2.1.0');

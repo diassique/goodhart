@@ -251,7 +251,8 @@ export async function run(deps: ActionDeps = defaultDeps()): Promise<number> {
     if ((deps.core.getInput('annotations') || 'true') !== 'false') deps.write(formatReport(report, 'github'));
     const headSha = range.head === 'HEAD' ? (deps.context.payload.pull_request?.head.sha ?? deps.env.GITHUB_SHA ?? 'HEAD') : range.head;
     const linkBase = `${deps.context.serverUrl}/${deps.context.repo.owner}/${deps.context.repo.repo}/blob/${headSha}`;
-    const markdown = formatReport(report, 'markdown', { linkBase });
+    const acceptsApprovals = !!deps.context.payload.pull_request && (deps.core.getInput('comment-approvals') || 'true') !== 'false';
+    const markdown = formatReport(report, 'markdown', { linkBase, approvals: acceptsApprovals });
     try {
       await deps.core.summary.addRaw(markdown).write();
     } catch {

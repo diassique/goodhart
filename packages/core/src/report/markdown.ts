@@ -6,6 +6,8 @@ export interface MarkdownOptions {
   /** e.g. https://github.com/o/r/blob/<sha>; links become `<linkBase>/<file>#L<line>`. */
   linkBase?: string;
   maxLength?: number;
+  /** The GitHub Action accepts `/goodhart allow` from reviewers; say so in the footer. */
+  approvals?: boolean;
 }
 
 export const MARKDOWN_MARKER = '<!-- goodhart:report v1 -->';
@@ -50,7 +52,7 @@ export function formatMarkdown(r: Report, opts: MarkdownOptions = {}): string {
   }
   const footer = [
     '',
-    `<sub>Goodhart runs locally in CI — no LLM, no code leaves the runner. Intended change? Add \`goodhart-allow <rule-id>: <reason>\`. [Docs](${DOCS})</sub>`,
+    `<sub>Goodhart runs locally in CI — no LLM, no code leaves the runner. Intended change? Add \`goodhart-allow <rule-id>: <reason>\`${opts.approvals ? ', or a reviewer comments `/goodhart allow <rule-id> — <reason>` and re-runs the job' : ''}. [Docs](${DOCS})</sub>`,
   ];
   const allowed: string[] = [];
   if (r.allowedFindings.length > 0) {

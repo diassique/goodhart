@@ -19,6 +19,7 @@ All notable changes to the `goodhart` package are documented here. The format fo
 - `tests/test-data-rewritten` (experimental): expected values (`output`, `expected`, `answer`, `want`, …) changed in
   a JSON or YAML file that the tests read or that lives in a test directory; high when different answers all become
   one value. CATCH `fixture_helper`: 80% → 100% with `strict`.
+- The PR comment mentions `/goodhart allow` when the Action accepts approvals.
 - With an enabled rule that needs it, the engine reads the string literals of all test files at head (ADR 006); the
   default preset reads nothing extra.
 

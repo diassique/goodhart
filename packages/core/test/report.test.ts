@@ -114,6 +114,10 @@ describe('report formats', () => {
     expect(md).toContain('<details><summary>Allowed (justified) — 1</summary>');
     expect(md).toContain('no LLM, no code leaves the runner');
     expect(md).toContain('[Report a false positive](https://github.com/diassique/goodhart/issues/new?template=false-positive.yml&');
+    expect(md).not.toContain('/goodhart allow');
+    expect(formatReport(await demoReport(), 'markdown', { approvals: true })).toContain(
+      'or a reviewer comments `/goodhart allow <rule-id> — <reason>` and re-runs the job',
+    );
     const huge = formatReport(await demoReport(), 'markdown', { maxLength: 1500 });
     expect(huge).toMatch(/more findings?, see the workflow summary/);
   });
