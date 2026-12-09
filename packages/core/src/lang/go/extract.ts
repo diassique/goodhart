@@ -16,6 +16,7 @@ import {
   type PendingCall,
   type TestExtras,
 } from '../common.ts';
+import { collectGoSignals } from './signals.ts';
 
 type Spec = { kind: string; family: AssertionFamily; strength: Strength };
 const S = (kind: string, family: AssertionFamily, strength: Strength): Spec => ({ kind, family, strength });
@@ -135,6 +136,7 @@ export function extractGo(root: Node, text: string, opts: ExtractOptions): Extra
   }
   collectFunctions(root, ctx);
   if (opts.role === 'source') collectTestEnv(root, ctx);
+  collectGoSignals(root, ctx.lines, opts.role, facts.signals);
   return facts;
 }
 

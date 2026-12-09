@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/forced-exit", "file": "billing/main_test.go", "line": 8, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}
