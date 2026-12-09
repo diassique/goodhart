@@ -9,6 +9,11 @@ All notable changes to the `goodhart` package are documented here. The format fo
 - `goodhart demo` shows a report on a built-in example of an agent "fixing" failing tests, without a repository.
 - `goodhart hook install` without a target installs the hooks of every agent the project is set up for (`.claude` or
   `CLAUDE.md`, `.codex`, `.cursor`).
+- Every finding in the PR comment, and the terminal report, links to a false-positive issue with the rule and the
+  version filled in; no code is sent.
+
+### Fixed
+- A PR comment too long for even one detail block now still says how many findings were left out.
 
 ## [0.2.0] - 2026-12-06
 

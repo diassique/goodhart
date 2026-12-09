@@ -1,5 +1,6 @@
 import pc from 'picocolors';
 import type { Finding, Report } from '../types.ts';
+import { falsePositiveUrl } from '../version.ts';
 import { allowHint, countsLine, firstSentence, location, seconds } from './common.ts';
 
 export interface PrettyOptions {
@@ -83,6 +84,7 @@ export function formatPretty(r: Report, opts: PrettyOptions = {}): string {
     out.push('');
     out.push(` Intended change? Add on the line above:  ${allowHint(first)}`);
     out.push(` Docs: goodhart explain ${first.ruleId}`);
+    out.push(c.dim(` Not a weakening? Report it: ${falsePositiveUrl(first.ruleId)}`));
   }
   if (r.warnings.length > 0) {
     out.push('');

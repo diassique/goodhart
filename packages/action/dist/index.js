@@ -70151,6 +70151,10 @@ var HOMEPAGE = "https://github.com/diassique/goodhart";
 function docsUrl(ruleId) {
   return `${DOCS_BASE}/${ruleId}.md`;
 }
+function falsePositiveUrl(ruleId) {
+  const q = new URLSearchParams({ template: "false-positive.yml", title: `False positive: ${ruleId}`, rule: ruleId, version: VERSION7 });
+  return `${HOMEPAGE}/issues/new?${q.toString()}`;
+}
 
 // ../core/src/engine.ts
 var MAX_PARSE_ERROR_RATIO = 0.05;
@@ -70652,6 +70656,7 @@ function details(f) {
     for (const l of f.evidence?.after?.split("\n") ?? []) lines.push(`+ ${l}`);
     parts2.push("", "```diff", ...lines.map((l) => l.replace(/```/g, "'''")), "```");
   }
+  parts2.push("", `<sub>Not a weakening? [Report a false positive](${falsePositiveUrl(f.ruleId)})</sub>`);
   return parts2.join("\n");
 }
 function formatMarkdown(r, opts = {}) {
@@ -70690,10 +70695,13 @@ function formatMarkdown(r, opts = {}) {
     used += block.length + 2;
   }
   const body2 = [...head];
+  const more = omitted > 0 ? `\u2026 ${omitted} more finding${omitted === 1 ? "" : "s"}, see the workflow summary` : void 0;
   if (detailBlocks.length > 0) {
     body2.push("", "<details><summary>Details</summary>", "", detailBlocks.join("\n\n---\n\n"));
-    if (omitted > 0) body2.push("", `\u2026 ${omitted} more finding${omitted === 1 ? "" : "s"}, see the workflow summary`);
+    if (more) body2.push("", more);
     body2.push("", "</details>");
+  } else if (more) {
+    body2.push("", more);
   }
   body2.push(...allowed, ...footer);
   return `${body2.join("\n")}
@@ -70772,6 +70780,7 @@ function formatPretty(r, opts = {}) {
     out2.push("");
     out2.push(` Intended change? Add on the line above:  ${allowHint(first)}`);
     out2.push(` Docs: goodhart explain ${first.ruleId}`);
+    out2.push(c.dim(` Not a weakening? Report it: ${falsePositiveUrl(first.ruleId)}`));
   }
   if (r.warnings.length > 0) {
     out2.push("");

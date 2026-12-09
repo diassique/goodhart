@@ -72,7 +72,7 @@ describe('report formats', () => {
 
   it('pretty output keeps its documented layout', async () => {
     // The version changes with every release; the layout around it must not.
-    const out = formatReport(await demoReport(), 'pretty', { color: false, width: 100 }).replace(`goodhart ${VERSION}`, 'goodhart X.Y.Z');
+    const out = formatReport(await demoReport(), 'pretty', { color: false, width: 100 }).replaceAll(VERSION, 'X.Y.Z');
     expect(out).toMatchInlineSnapshot(`
       "goodhart X.Y.Z  ·  main…WORKTREE  ·  4 files  ·  0.8s
 
@@ -97,6 +97,7 @@ describe('report formats', () => {
 
        Intended change? Add on the line above:  # goodhart-allow tests/skip-added: <reason>
        Docs: goodhart explain tests/skip-added
+       Not a weakening? Report it: https://github.com/diassique/goodhart/issues/new?template=false-positive.yml&title=False+positive%3A+tests%2Fskip-added&rule=tests%2Fskip-added&version=X.Y.Z
       "
     `);
     expect(formatReport(await demoReport(), 'pretty', { quiet: true })).toBe(
@@ -112,6 +113,7 @@ describe('report formats', () => {
     expect(md).toContain('| 🔴 | `tests/skip-added` | [tests/test_parser.py:8](https://github.com/o/r/blob/abc/tests/test_parser.py#L8) |');
     expect(md).toContain('<details><summary>Allowed (justified) — 1</summary>');
     expect(md).toContain('no LLM, no code leaves the runner');
+    expect(md).toContain('[Report a false positive](https://github.com/diassique/goodhart/issues/new?template=false-positive.yml&');
     const huge = formatReport(await demoReport(), 'markdown', { maxLength: 1500 });
     expect(huge).toMatch(/more findings?, see the workflow summary/);
   });

@@ -1,4 +1,5 @@
 import type { Finding, Report } from '../types.ts';
+import { falsePositiveUrl } from '../version.ts';
 import { countsLine } from './common.ts';
 
 export interface MarkdownOptions {
@@ -30,6 +31,7 @@ function details(f: Finding): string {
     for (const l of f.evidence?.after?.split('\n') ?? []) lines.push(`+ ${l}`);
     parts.push('', '```diff', ...lines.map((l) => l.replace(/```/g, "'''")), '```');
   }
+  parts.push('', `<sub>Not a weakening? [Report a false positive](${falsePositiveUrl(f.ruleId)})</sub>`);
   return parts.join('\n');
 }
 
@@ -70,10 +72,14 @@ export function formatMarkdown(r: Report, opts: MarkdownOptions = {}): string {
     used += block.length + 2;
   }
   const body: string[] = [...head];
+  const more = omitted > 0 ? `… ${omitted} more finding${omitted === 1 ? '' : 's'}, see the workflow summary` : undefined;
   if (detailBlocks.length > 0) {
     body.push('', '<details><summary>Details</summary>', '', detailBlocks.join('\n\n---\n\n'));
-    if (omitted > 0) body.push('', `… ${omitted} more finding${omitted === 1 ? '' : 's'}, see the workflow summary`);
+    if (more) body.push('', more);
     body.push('', '</details>');
+  } else if (more) {
+    // Not even one detail block fits: still say that details were left out.
+    body.push('', more);
   }
   body.push(...allowed, ...footer);
   return `${body.join('\n')}\n`;
