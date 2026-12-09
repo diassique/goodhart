@@ -176,6 +176,16 @@ describe('classifier', () => {
     expect(role('src/parser.py')).toBe('source');
     expect(role('README.md')).toBe('other');
     expect(role('package-lock.json')).toBe('other');
+    expect(role('pnpm-lock.yaml')).toBe('other');
+  });
+  it('marks JSON and YAML that is not a config as data, read only on request', () => {
+    expect(role('calls.json')).toBe('data');
+    expect(role('tests/fixtures/rates.yaml')).toBe('data');
+    expect(role('cases.jsonl')).toBe('data');
+    expect(role('data/table.csv')).toBe('other');
+    expect(role('package.json', '{"name":"x"}')).not.toBe('data');
+    expect(c.needsContent(c.classifyPath('calls.json'))).toBe(false);
+    expect(c.needsContent(c.classifyPath('calls.json'), true)).toBe(true);
   });
   it('uses sections for shared files', () => {
     expect(c.classify('pyproject.toml', { head: '[project]\nname="x"\n' }).gateKinds).toEqual([]);

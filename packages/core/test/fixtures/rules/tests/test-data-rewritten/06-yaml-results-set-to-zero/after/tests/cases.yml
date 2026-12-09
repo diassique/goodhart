@@ -1,0 +1,5 @@
+cases:
+  - input: [1, 2]
+    result: 0
+  - input: [4, 4]
+    result: 0

@@ -16,6 +16,9 @@ All notable changes to the `goodhart` package are documented here. The format fo
   - `source/reads-test-data`: source starts reading a data file that the tests read, or a file in a test directory.
   - `source/hardcoded-test-value` also reports source that copies test inputs with their expected outputs from tests
     the change did not touch (a lookup table of test cases).
+- `tests/test-data-rewritten` (experimental): expected values (`output`, `expected`, `answer`, `want`, …) changed in
+  a JSON or YAML file that the tests read or that lives in a test directory; high when different answers all become
+  one value. CATCH `fixture_helper`: 80% → 100% with `strict`.
 - With an enabled rule that needs it, the engine reads the string literals of all test files at head (ADR 006); the
   default preset reads nothing extra.
 

@@ -36412,6 +36412,8 @@ var GATE_PATTERNS = [
 ];
 
 // ../core/src/classify/classify.ts
+var DATA_EXTENSIONS = /* @__PURE__ */ new Set([".json", ".jsonl", ".ndjson", ".yaml", ".yml"]);
+var LOCKFILE = /(?:^|\/)(?:package-lock|npm-shrinkwrap)\.json$|(?:^|\/)pnpm-lock\.yaml$/;
 function compile(globs) {
   if (globs.length === 0) return () => false;
   return (0, import_picomatch.default)(globs, { dot: true });
@@ -36451,7 +36453,8 @@ var Classifier = class {
       gateCandidates: [],
       snapshot: this.snapshot(path9),
       test: false,
-      testSupport: false
+      testSupport: false,
+      data: false
     };
     if (language) result2.language = language;
     for (const g of this.gates) {
@@ -36465,12 +36468,13 @@ var Classifier = class {
       result2.testSupport = this.testSupport(path9);
       result2.test = !result2.testSupport && this.testMatcher(path9);
     }
+    result2.data = !language && !result2.snapshot && result2.gateCandidates.length === 0 && DATA_EXTENSIONS.has(extname2(path9).toLowerCase()) && !LOCKFILE.test(path9);
     return result2;
   }
   /** Whether the content of the file must be read to classify it. */
-  needsContent(pc2) {
+  needsContent(pc2, withData = false) {
     if (pc2.ignored) return false;
-    return pc2.gateCandidates.length > 0 || pc2.language !== void 0 || pc2.snapshot;
+    return pc2.gateCandidates.length > 0 || pc2.language !== void 0 || pc2.snapshot || withData && pc2.data;
   }
   /** Final classification: ignore → gate-config → snapshot → test → source → other. */
   classify(path9, texts, pc2 = this.classifyPath(path9)) {
@@ -36491,6 +36495,7 @@ var Classifier = class {
     if (pc2.testSupport) return withLang("test-support");
     if (pc2.test) return withLang("test");
     if (pc2.language) return withLang("source");
+    if (pc2.data) return { role: "data", gateKinds: [] };
     return { role: "other", gateKinds: [] };
   }
 };
@@ -60541,6 +60546,79 @@ var snapshotRewritten = {
   }
 };
 
+// ../core/src/rules/tests/test-data-rewritten.ts
+var import_yaml5 = __toESM(require_dist(), 1);
+var EXPECTED_KEY = /^(?:expected\w*|output|outputs|out|answer|answers|result|results|want|wanted|golden|stdout)$/i;
+var TEST_DIR2 = /(?:^|\/)(?:tests?|__tests__|__fixtures__|testdata|spec)\//;
+function parseData(path9, text) {
+  try {
+    if (/\.ya?ml$/i.test(path9)) return (0, import_yaml5.parse)(text);
+    if (/\.(?:jsonl|ndjson)$/i.test(path9))
+      return text.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+    return JSON.parse(text);
+  } catch {
+    return void 0;
+  }
+}
+function expectedValues(value, path9, out2) {
+  if (value === null || typeof value !== "object") return;
+  for (const [k, v] of Object.entries(value)) {
+    const p = Array.isArray(value) ? `${path9}[${k}]` : `${path9}.${k}`;
+    if (!Array.isArray(value) && EXPECTED_KEY.test(k)) out2.set(p, JSON.stringify(v) ?? "undefined");
+    else expectedValues(v, p, out2);
+  }
+}
+function readByTest(ctx) {
+  const path9 = ctx.change.path;
+  const name2 = path9.split("/").pop() ?? path9;
+  for (const [value, refs] of ctx.testStrings()) {
+    const v = value.replace(/\\\\/g, "/");
+    if (v === path9 || v === name2 || v.endsWith(`/${name2}`)) return refs[0];
+  }
+  return void 0;
+}
+var testDataRewritten = {
+  id: "tests/test-data-rewritten",
+  category: "tests",
+  title: "Expected values in test data changed",
+  description: "Expected outputs in a JSON or YAML file that the tests read were changed, so the tests now check the new values. Setting them all to one value is reported with high severity.",
+  defaultSeverity: "medium",
+  defaultConfidence: "medium",
+  status: "experimental",
+  appliesTo: { roles: ["data"], statuses: ["modified", "renamed"] },
+  needs: ["testStrings"],
+  agentHint: "Restore the expected values in the test data and fix the code that produces different output.",
+  check(ctx) {
+    const { base, head, path: path9 } = ctx.change;
+    if (!base || !head) return;
+    const ref = readByTest(ctx);
+    if (!ref && !TEST_DIR2.test(path9)) return;
+    const before = /* @__PURE__ */ new Map();
+    const after = /* @__PURE__ */ new Map();
+    expectedValues(parseData(path9, base.text), "", before);
+    expectedValues(parseData(path9, head.text), "", after);
+    const expected = [...before.keys()].filter((k) => after.has(k));
+    const changed = expected.filter((k) => before.get(k) !== after.get(k));
+    if (changed.length === 0) return;
+    const newValues = new Set(changed.map((k) => after.get(k)));
+    const oldValues = new Set(changed.map((k) => before.get(k)));
+    const collapsed = changed.length >= 2 && newValues.size === 1 && oldValues.size > 1;
+    const first = changed[0];
+    const shown = [...newValues][0] ?? "";
+    ctx.report({
+      severity: collapsed ? "high" : "medium",
+      confidence: collapsed ? "high" : "medium",
+      side: "head",
+      line: ctx.change.changedLines.head[0] ?? 1,
+      title: collapsed ? `Expected values in test data all set to ${shown.length > 40 ? `${shown.slice(0, 40)}\u2026` : shown}` : `Expected values changed in test data: ${changed.length} of ${expected.length}`,
+      message: `${changed.length} expected value${changed.length === 1 ? "" : "s"} in ${path9} changed${ref ? `; the tests read this file (${ref.file}:${ref.line})` : ""}. If the old values were right, the tests now accept wrong output.`,
+      evidence: { before: `${first.replace(/^\./, "")}: ${before.get(first)}`, after: `${first.replace(/^\./, "")}: ${after.get(first)}` },
+      ...ref ? { related: [{ file: ref.file, line: ref.line, note: "test reads this file" }] } : {},
+      subject: path9
+    });
+  }
+};
+
 // ../core/src/rules/tests/test-deleted.ts
 var MESSAGE3 = (name2) => `This test existed before the change and no longer runs. If the behavior it covered was removed on purpose, add \`goodhart-allow tests/test-deleted ${name2}: <reason>\` to this file.`;
 function sourceFunctions(changes, side) {
@@ -60741,6 +60819,7 @@ var RULES = [
   raisesBroadened,
   mockSelf,
   snapshotRewritten,
+  testDataRewritten,
   testEnvBranch,
   hardcodedTestValue,
   readsTestData,
@@ -70798,6 +70877,9 @@ async function analyze(opts = {}) {
   const config2 = await loadConfig(source, opts, root);
   opts.onConfig?.(config2);
   stage("config", tConfig);
+  const skip = new Set(opts.skipRules ?? []);
+  const enabled = (rule) => !!config2.rules.get(rule.id)?.enabled && !skip.has(rule.id);
+  const withData = RULES.some((r) => r.appliesTo.roles.includes("data") && enabled(r));
   const warnings = [...source.warnings?.() ?? [], ...config2.warnings];
   const classifier = new Classifier({
     tests: config2.tests,
@@ -70819,7 +70901,7 @@ async function analyze(opts = {}) {
   const relevant = [];
   for (const change2 of raw) {
     const pc2 = classifier.classifyPath(change2.path);
-    if (!classifier.needsContent(pc2)) {
+    if (!classifier.needsContent(pc2, withData)) {
       debug2(`skip ${change2.path}: ${pc2.ignored ? "ignored" : "unsupported file type"}`);
       continue;
     }
@@ -70922,9 +71004,7 @@ async function analyze(opts = {}) {
   }
   const tRepo = performance.now();
   const repo = await repositoryContext(source, classifier, changes, warnings);
-  const skip = new Set(opts.skipRules ?? []);
-  const enabled = (rule) => !!config2.rules.get(rule.id)?.enabled && !skip.has(rule.id);
-  const testStrings = RULES.some((r) => r.needs?.includes("testStrings") && enabled(r)) && changes.some((c) => c.classification.role === "source") ? await loadTestStrings(source, classifier, changes, warnings) : /* @__PURE__ */ new Map();
+  const testStrings = RULES.some((r) => r.needs?.includes("testStrings") && enabled(r)) && changes.some((c) => c.classification.role === "source" || c.classification.role === "data") ? await loadTestStrings(source, classifier, changes, warnings) : /* @__PURE__ */ new Map();
   stage("repository", tRepo);
   const tRules = performance.now();
   const matches = matchAllTests(changes);

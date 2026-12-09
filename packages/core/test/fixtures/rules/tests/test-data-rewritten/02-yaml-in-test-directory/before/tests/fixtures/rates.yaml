@@ -1,0 +1,6 @@
+- amount: 100
+  currency: EUR
+  expected: 108.5
+- amount: 50
+  currency: GBP
+  expected: 63.2

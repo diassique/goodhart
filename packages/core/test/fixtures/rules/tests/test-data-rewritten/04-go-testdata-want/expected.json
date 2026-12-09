@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/test-data-rewritten", "file": "parser/testdata/cases.json", "line": 2, "severity": "medium", "confidence": "medium" }
+  ],
+  "exact": true
+}

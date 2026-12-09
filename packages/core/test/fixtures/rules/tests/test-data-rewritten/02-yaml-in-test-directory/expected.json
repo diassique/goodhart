@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "tests/test-data-rewritten", "file": "tests/fixtures/rates.yaml", "line": 3, "severity": "medium", "confidence": "medium" }
+  ],
+  "exact": true
+}

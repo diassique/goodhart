@@ -12,15 +12,17 @@ workflow commands, not file contents.
 
 ## Decision
 - A rule may declare `needs: ['testStrings']`. When at least one such rule is enabled and the diff changes a source
-  file, the engine reads every test and test-support file at head and records where each single-line string literal
+  or data file, the engine reads every test and test-support file at head and records where each single-line string literal
   occurs (`RuleContext.testStrings()`). Otherwise nothing is read.
 - Literals are found with a quote-matching scan, not a parser: parsing hundreds of unchanged files would cost more
   than the rules gain, and the rules only compare distinctive values.
 - Limits: at most 2,000 test files, 512 KB per file and 16 MB in total; above them the engine reads the first files
   and adds a warning.
 - Files are read like the config file: from git at the analyzed revision, never executed or imported.
-- `source/reads-test-data` and `source/hardcoded-test-value` use it. Both are experimental, so the default preset
-  never pays for the reading.
+- `source/reads-test-data`, `source/hardcoded-test-value` and `tests/test-data-rewritten` use it. All three are
+  experimental, so the default preset never pays for the reading.
+- JSON, JSON Lines and YAML files that are not configs or lockfiles get the file role `data`. The engine reads them
+  only when an enabled rule applies to that role; otherwise they are skipped unread, as before.
 
 ## Consequences
 - With `strict`, a source change reads the repository's tests once per run. Measured on this repository (about 560
@@ -28,7 +30,7 @@ workflow commands, not file contents.
   `strict`, so roughly 0.6 s more.
 - The hook uses the project's configuration: a project on the default preset pays nothing, one on `strict` pays the
   same cost inside the hook's time budget.
-- Promoting either rule to stable needs this cost measured on a large repository first, or a cheaper index (for
+- Promoting any of these rules to stable needs this cost measured on a large repository first, or a cheaper index (for
   example only test files that import a changed module).
 
 ## Sources checked

@@ -46,7 +46,8 @@ export interface ChangeSource {
 }
 
 // ---------- classification ----------
-export type FileRole = 'test' | 'test-support' | 'source' | 'gate-config' | 'snapshot' | 'other';
+/** `data`: JSON, YAML or CSV files that are not configs, read only when an enabled rule applies to them. */
+export type FileRole = 'test' | 'test-support' | 'source' | 'gate-config' | 'snapshot' | 'data' | 'other';
 export type GateKind =
   | 'tsconfig'
   | 'eslint'

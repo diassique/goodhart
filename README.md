@@ -42,7 +42,7 @@ Run `npx goodhart demo` to see this report yourself, without touching any reposi
 | Configs and CI | looser `tsconfig` / mypy / Pyright, disabled lint rules, lower coverage thresholds, removed CI steps, `\|\| true`, bypassed git hooks |
 | Suppressions | new `# type: ignore`, `eslint-disable`, `@ts-ignore`, `as any`, `# pragma: no cover` |
 
-28 rules in total: run `goodhart rules`, or read the [rule docs](docs/rules) with examples.
+29 rules in total: run `goodhart rules`, or read the [rule docs](docs/rules) with examples.
 
 ## Use it with
 

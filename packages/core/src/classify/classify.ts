@@ -5,6 +5,10 @@ import { DEFAULT_IGNORE, EXTENSION_LANGUAGE, GATE_PATTERNS, SNAPSHOT_PATTERNS, T
 
 type Matcher = (p: string) => boolean;
 
+/** Data formats that tests read expectations from. Lockfiles hold no test data and can be huge. */
+const DATA_EXTENSIONS = new Set(['.json', '.jsonl', '.ndjson', '.yaml', '.yml']);
+const LOCKFILE = /(?:^|\/)(?:package-lock|npm-shrinkwrap)\.json$|(?:^|\/)pnpm-lock\.yaml$/;
+
 function compile(globs: string[]): Matcher {
   if (globs.length === 0) return () => false;
   return picomatch(globs, { dot: true });
@@ -27,6 +31,8 @@ export interface PathClassification {
   snapshot: boolean;
   test: boolean;
   testSupport: boolean;
+  /** A data file (see FileRole `data`). */
+  data: boolean;
 }
 
 export class Classifier {
@@ -68,6 +74,7 @@ export class Classifier {
       snapshot: this.snapshot(path),
       test: false,
       testSupport: false,
+      data: false,
     };
     if (language) result.language = language;
     for (const g of this.gates) {
@@ -81,13 +88,19 @@ export class Classifier {
       result.testSupport = this.testSupport(path);
       result.test = !result.testSupport && this.testMatcher(path);
     }
+    result.data =
+      !language &&
+      !result.snapshot &&
+      result.gateCandidates.length === 0 &&
+      DATA_EXTENSIONS.has(extname(path).toLowerCase()) &&
+      !LOCKFILE.test(path);
     return result;
   }
 
   /** Whether the content of the file must be read to classify it. */
-  needsContent(pc: PathClassification): boolean {
+  needsContent(pc: PathClassification, withData = false): boolean {
     if (pc.ignored) return false;
-    return pc.gateCandidates.length > 0 || pc.language !== undefined || pc.snapshot;
+    return pc.gateCandidates.length > 0 || pc.language !== undefined || pc.snapshot || (withData && pc.data);
   }
 
   /** Final classification: ignore → gate-config → snapshot → test → source → other. */
@@ -110,6 +123,7 @@ export class Classifier {
     if (pc.testSupport) return withLang('test-support');
     if (pc.test) return withLang('test');
     if (pc.language) return withLang('source');
+    if (pc.data) return { role: 'data', gateKinds: [] };
     return { role: 'other', gateKinds: [] };
   }
 }

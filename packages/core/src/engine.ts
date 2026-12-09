@@ -121,6 +121,10 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
   const config = await loadConfig(source, opts, root);
   opts.onConfig?.(config);
   stage('config', tConfig);
+  const skip = new Set(opts.skipRules ?? []);
+  const enabled = (rule: Rule) => !!config.rules.get(rule.id)?.enabled && !skip.has(rule.id);
+  // JSON, YAML and CSV files are read only for an enabled rule about test data.
+  const withData = RULES.some((r) => r.appliesTo.roles.includes('data') && enabled(r));
   const warnings: ReportWarning[] = [...(source.warnings?.() ?? []), ...config.warnings];
   const classifier = new Classifier({
     tests: config.tests,
@@ -144,7 +148,7 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
   const relevant: Array<{ change: RawChange; pc: ReturnType<Classifier['classifyPath']> }> = [];
   for (const change of raw) {
     const pc = classifier.classifyPath(change.path);
-    if (!classifier.needsContent(pc)) {
+    if (!classifier.needsContent(pc, withData)) {
       debug(`skip ${change.path}: ${pc.ignored ? 'ignored' : 'unsupported file type'}`);
       continue;
     }
@@ -251,11 +255,10 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
 
   const tRepo = performance.now();
   const repo = await repositoryContext(source, classifier, changes, warnings);
-  const skip = new Set(opts.skipRules ?? []);
-  const enabled = (rule: Rule) => !!config.rules.get(rule.id)?.enabled && !skip.has(rule.id);
   // Reading every test file costs time, so only when an enabled rule needs it and the diff touches source code.
   const testStrings =
-    RULES.some((r) => r.needs?.includes('testStrings') && enabled(r)) && changes.some((c) => c.classification.role === 'source')
+    RULES.some((r) => r.needs?.includes('testStrings') && enabled(r)) &&
+    changes.some((c) => c.classification.role === 'source' || c.classification.role === 'data')
       ? await loadTestStrings(source, classifier, changes, warnings)
       : new Map<string, TestStringRef[]>();
   stage('repository', tRepo);

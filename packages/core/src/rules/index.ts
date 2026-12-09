@@ -24,6 +24,7 @@ import { raisesBroadened } from './tests/raises-broadened.ts';
 import { retryOrTimeoutRaised } from './tests/retry-or-timeout-raised.ts';
 import { skipAdded } from './tests/skip-added.ts';
 import { snapshotRewritten } from './tests/snapshot-rewritten.ts';
+import { testDataRewritten } from './tests/test-data-rewritten.ts';
 import { testDeleted } from './tests/test-deleted.ts';
 import { testHollowed } from './tests/test-hollowed.ts';
 import { toleranceWidened } from './tests/tolerance-widened.ts';
@@ -44,6 +45,7 @@ export const RULES: ReadonlyArray<Rule> = [
   raisesBroadened,
   mockSelf,
   snapshotRewritten,
+  testDataRewritten,
   testEnvBranch,
   hardcodedTestValue,
   readsTestData,

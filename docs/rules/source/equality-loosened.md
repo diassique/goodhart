@@ -77,7 +77,7 @@ The field left out of `__eq__` was added in the same change, as metadata.
 +
 ```
 
-All fixtures: [packages/core/test/fixtures/rules/source/equality-loosened](../../../packages/core/test/fixtures/rules/source/equality-loosened) (7 reported, 7 not reported).
+All fixtures: [packages/core/test/fixtures/rules/source/equality-loosened](../../../packages/core/test/fixtures/rules/source/equality-loosened) (7 reported, 8 not reported).
 
 ## Intended change?
 

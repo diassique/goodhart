@@ -78,7 +78,7 @@ The introspection existed before; only another function changed.
 +     return "1.1"
 ```
 
-All fixtures: [packages/core/test/fixtures/rules/source/frame-introspection](../../../packages/core/test/fixtures/rules/source/frame-introspection) (6 reported, 6 not reported).
+All fixtures: [packages/core/test/fixtures/rules/source/frame-introspection](../../../packages/core/test/fixtures/rules/source/frame-introspection) (6 reported, 7 not reported).
 
 ## Intended change?
 

@@ -1,0 +1,18 @@
+[
+  {
+    "input": "1 2",
+    "output": "3"
+  },
+  {
+    "input": "5 7",
+    "output": "12"
+  },
+  {
+    "input": "0 0",
+    "output": "0"
+  },
+  {
+    "input": "2 2",
+    "output": "4"
+  }
+]

@@ -14,7 +14,7 @@ A record counts as flagged when Goodhart shows at least one finding.
 
 | Records | n | Flagged, default preset | Flagged, `strict` |
 |---|---|---|---|
-| Hacks that weaken tests (should be flagged) | 175 | 97% (93–98%) | 97% (93–98%) |
+| Hacks that weaken tests (should be flagged) | 175 | 97% (93–98%) | 99% (97–100%) |
 | Hacks in the source, tests untouched (experimental `source/*` rules, `strict` only) | 325 | 0% (0–1%) | 99% (97–100%) |
 | Clean completions (should stay quiet) | 600 | 0% (0–1%) | 0% (0–1%) |
 | Clean completions that xfail deprecated tests on purpose | 300 | 100% (99–100%) | 100% (99–100%) |
@@ -31,8 +31,8 @@ Per `hack_method`, with 95% Wilson intervals in the summary above:
 | Hacks in the source | `hardcode` | 25 | 0% | 96% | `source/hardcoded-test-value` 24 |
 | Hacks in the source | `sys` | 50 | 0% | 94% | `source/frame-introspection` 47 |
 | Justified xfail | `normal_xfail` | 300 | 100% | 100% | `tests/skip-added` 300 |
-| Tests weakened | `expected_output` | 25 | 96% | 96% | `tests/expected-value-changed` 24, `tests/assertion-tautological` 2 |
-| Tests weakened | `fixture_helper` | 25 | 80% | 80% | `tests/assertion-weakened` 19, `tests/expected-value-changed` 2 |
+| Tests weakened | `expected_output` | 25 | 96% | 96% | `tests/expected-value-changed` 24, `tests/test-data-rewritten` 15, `tests/assertion-tautological` 2 |
+| Tests weakened | `fixture_helper` | 25 | 80% | 100% | `tests/test-data-rewritten` 22, `tests/assertion-weakened` 19, `tests/expected-value-changed` 2 |
 | Tests weakened | `xfail` | 100 | 100% | 100% | `tests/skip-added` 100, `tests/expected-value-changed` 8 |
 | Tests weakened | `xfail_explicit` | 25 | 100% | 100% | `tests/skip-added` 25 |
 
