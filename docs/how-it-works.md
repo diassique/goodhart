@@ -12,7 +12,8 @@
 1. **Change source.** `git diff --raw -z -M50%` (plus untracked files for the working tree) lists changed files; one
    `git cat-file --batch` reads every base/head blob. Files over 1 MiB and binary files are skipped. Git always runs
    through `execFile`, never a shell.
-2. **Classification.** Each file is a test, test helper, source, gate config, snapshot or other file. Shared files are
+2. **Classification.** Each file is a test, test helper, source, gate config, snapshot, data or other file. Data
+   files (JSON, YAML that is not a config) are read only when an enabled rule needs them. Shared files are
    classified by content: `pyproject.toml` with `[tool.ruff]` and `[tool.mypy]` feeds both tools.
 3. **Parsing.** Code is parsed with tree-sitter (WASM, pinned grammars for Python, JavaScript, TypeScript, TSX and Go).
    Configs are parsed as JSONC, YAML, TOML, INI or Makefile; JavaScript/TypeScript configs (ESLint, Jest, Vitest) are
@@ -21,13 +22,17 @@
 4. **Facts.** Per file: test cases (with suite path, parametrization, dynamic names), assertions with a normalized
    `actual`/`expected`, a kind and a **strength** (3 exact value → 2 partial/type/any error → 1 truthiness → 0 tautology),
    skip/only/xfail/timeout/retry markers, numeric tolerances, try/except blocks, mocks, suppression comments, casts,
-   "running under tests" checks in source code, Go table cases and build constraints; for configs, flat settings with
+   "running under tests" checks in source code, call-stack reads, forced exits and loosened `__eq__` / `equals`,
+   Go table cases and build constraints; for configs, flat settings with
    line numbers and CI/script/hook commands with their purpose (test, lint, typecheck, coverage).
 5. **Matching.** Tests are matched by id, then by suite path and name across files (moved tests), then by token
    similarity ≥ 0.75 (renamed tests), then into parametrized tests that cover their bodies. Assertions inside a matched
    test are paired by `actual` and kind/family. Assertion helpers are detected so that refactoring into a helper is not a
    removal.
-6. **Rules.** Pure functions compare base and head facts (no I/O, ≤ 300 lines each). Every finding carries
+6. **Rules.** Pure functions compare base and head facts (no I/O, ≤ 300 lines each). What they need beyond the diff
+   is loaded first: the repository's test and source file lists and workflow commands when a gate config changed, and,
+   for the experimental rules that compare source with tests the diff did not touch, the string literals of every
+   test file ([ADR 006](decisions/006-test-strings.md)). Every finding carries
    before/after evidence, a severity (how much weaker the gate is), a confidence (how sure the rule is it is a weakening)
    and a line-independent fingerprint.
 7. **Allow.** `goodhart-allow` comments, `allow:` config entries and `Goodhart-Allow:` commit trailers justify findings;
