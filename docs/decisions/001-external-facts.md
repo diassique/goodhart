@@ -52,7 +52,7 @@ implementation does because of it.
 - Workflow-command escaping follows `@actions/core`: `%`, `\r` and `\n` in data, additionally `:` and `,` in properties. GitHub shows at most 10 annotations of each level per step and 50 per job.
 
 ### npm trusted publishing
-- A Trusted Publisher (GitHub Actions: owner, repository, workflow file) is configured on npmjs.com. The job needs `permissions: id-token: write`, npm ≥ 11.5.1 and a GitHub-hosted runner. Provenance is generated automatically for public packages.
+- A Trusted Publisher (GitHub Actions: owner, repository, workflow file) is configured on npmjs.com. The job needs `permissions: id-token: write`, npm ≥ 11.5.1 and a GitHub-hosted runner. Provenance is generated automatically for public packages. The workflow filename must match exactly (`release.yml`), `repository.url` in `package.json` must match the GitHub repository, and Node.js must be ≥ 22.14.0. After the first trusted publish, Settings → Publishing access → "Require two-factor authentication and disallow tokens" turns off token publishing. Source: https://docs.npmjs.com/trusted-publishers (checked 2026-12-09).
 
 ### pre-commit
 - A `language: node` hook is installed with `npm install -g git+file://<clone>` from the repository root `package.json`; there is no option for a subdirectory. See ADR 003.
