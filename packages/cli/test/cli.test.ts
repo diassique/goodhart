@@ -318,3 +318,23 @@ describe('goodhart demo', () => {
     expect(out).toContain('npx goodhart');
   });
 });
+
+describe('hook install without a target', () => {
+  it('installs the hooks of the agents the project uses and asks when it finds none', async () => {
+    const r = tempRepo();
+    r.write('CLAUDE.md', '# Notes for Claude\n');
+    r.write('.codex/config.toml', '');
+    r.write('.cursor/rules.md', '');
+    const io = fakeIo(r.dir);
+    expect(await main(['hook', 'install', '--cwd', r.dir], io)).toBe(0);
+    expect(existsSync(path.join(r.dir, '.claude', 'settings.json'))).toBe(true);
+    expect(existsSync(path.join(r.dir, '.codex', 'hooks.json'))).toBe(true);
+    // Cursor runs the Claude Code hook, so no second hook.
+    expect(existsSync(path.join(r.dir, '.cursor', 'hooks.json'))).toBe(false);
+
+    const empty = tempRepo();
+    const err = fakeIo(empty.dir);
+    expect(await main(['hook', 'install', '--cwd', empty.dir], err)).toBe(2);
+    expect(err.err.join('')).toContain('No agent configuration found');
+  });
+});

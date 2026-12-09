@@ -4,7 +4,7 @@ import { type CheckFlags, runCheck } from './commands/check.ts';
 import { runDemo } from './commands/demo.ts';
 import { runInit } from './commands/init.ts';
 import { runExplain, runRules } from './commands/rules.ts';
-import { AGENTS, type Agent, installAgent, runAgent, type Scope, uninstallAgent } from './hook/agent.ts';
+import { AGENTS, type Agent, installAgent, installDetected, runAgent, type Scope, uninstallAgent } from './hook/agent.ts';
 import { type GitHookType, installGit, uninstallGit } from './hook/git.ts';
 import { type Io, processIo } from './io.ts';
 
@@ -48,15 +48,20 @@ function build(io: Io, argv: string[], noConfig: boolean, result: { code: number
   addCheckOptions(cli.command('[base]', 'Check changes for weakened quality gates (default command)')).action(runCheckWith);
   addCheckOptions(cli.command('check [base]', 'Check changes for weakened quality gates')).action(runCheckWith);
   cli
-    .command('hook <action> <target>', 'install | uninstall | run a hook for: claude | codex | cursor | git')
+    .command('hook <action> [target]', 'install | uninstall | run a hook for: claude | codex | cursor | git (install finds the agents)')
     .option('--scope <scope>', 'project | local (claude only) | user', { default: 'project' })
     .option('--type <type>', 'pre-commit | pre-push (git)', { default: 'pre-commit' })
     .option('--event <event>', 'Hook event for run: stop (default) | session-start')
     .option('--force', 'Install the cursor hook even though Cursor already runs the Claude Code hook')
     .option('--cwd <dir>', 'Working directory')
-    .action((action: string, target: string, options: Record<string, unknown>) => {
+    .action((action: string, target: string | undefined, options: Record<string, unknown>) => {
       result.run = async () => {
         const cwd = typeof options.cwd === 'string' ? options.cwd : io.cwd;
+        if (target === undefined) {
+          if (action !== 'install')
+            throw new GoodhartError('USAGE', `goodhart hook ${action} needs a target: ${[...AGENTS, 'git'].join(' | ')}`);
+          return installDetected(String(options.scope) as Scope, io, cwd, { force: options.force === true });
+        }
         const scope = String(options.scope) as Scope;
         const type = String(options.type) as GitHookType;
         if (target !== 'git' && !AGENTS.includes(target as Agent)) {

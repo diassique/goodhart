@@ -23,6 +23,15 @@ export type Agent = 'claude' | 'codex' | 'cursor';
 export type Scope = 'project' | 'local' | 'user';
 
 export const AGENTS: ReadonlyArray<Agent> = ['claude', 'codex', 'cursor'];
+
+/** Files that show a project uses an agent. Cursor also runs Claude Code hooks, so with both only claude is needed. */
+const MARKERS: Record<Agent, string[]> = { claude: ['.claude', 'CLAUDE.md'], codex: ['.codex'], cursor: ['.cursor'] };
+
+/** The agents a project is set up for, for `goodhart hook install` without a target. */
+export function detectAgents(root: string): Agent[] {
+  const found = AGENTS.filter((a) => MARKERS[a].some((m) => existsSync(path.join(root, m))));
+  return found.includes('claude') ? found.filter((a) => a !== 'cursor') : found;
+}
 const SCOPES: Record<Agent, ReadonlyArray<Scope>> = {
   claude: ['project', 'local', 'user'],
   codex: ['project', 'user'],
@@ -116,6 +125,23 @@ export interface InstallOptions {
   home?: string;
   /** Install the Cursor hook even when Cursor already runs the Claude Code hook. */
   force?: boolean;
+}
+
+/** `goodhart hook install` without a target: installs the hooks of every agent the project is set up for. */
+export async function installDetected(scope: Scope, io: Io, cwd: string, opts: InstallOptions = {}): Promise<number> {
+  const agents = detectAgents(await repoRoot(cwd));
+  if (agents.length === 0) {
+    throw new GoodhartError(
+      'USAGE',
+      'No agent configuration found (.claude, CLAUDE.md, .codex or .cursor). Name one: goodhart hook install claude | codex | cursor | git',
+    );
+  }
+  for (const agent of agents) {
+    io.stdout(`${agent}:\n`);
+    const code = await installAgent(agent, SCOPES[agent].includes(scope) ? scope : 'project', io, cwd, opts);
+    if (code !== 0) return code;
+  }
+  return 0;
 }
 
 /** `goodhart hook install <agent>`. Edits the file with jsonc-parser to keep comments and formatting. */

@@ -3,7 +3,8 @@
 ```
 goodhart [base] [options]                 # same as goodhart check
 goodhart check [base] [options]
-goodhart hook install <claude|codex|cursor|git> [--scope project|local|user] [--type pre-commit|pre-push] [--force]
+goodhart hook install [claude|codex|cursor|git] [--scope project|local|user] [--type pre-commit|pre-push] [--force]
+                                          # without a target: every agent found in the project
 goodhart hook uninstall <claude|codex|cursor|git> [--scope …] [--type …]
 goodhart hook run <claude|codex|cursor|git>   # internal: called by the hooks
 goodhart rules [--json]

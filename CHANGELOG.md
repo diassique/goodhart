@@ -7,6 +7,8 @@ All notable changes to the `goodhart` package are documented here. The format fo
 
 ### Added
 - `goodhart demo` shows a report on a built-in example of an agent "fixing" failing tests, without a repository.
+- `goodhart hook install` without a target installs the hooks of every agent the project is set up for (`.claude` or
+  `CLAUDE.md`, `.codex`, `.cursor`).
 
 ## [0.2.0] - 2026-12-06
 

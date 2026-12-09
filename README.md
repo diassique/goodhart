@@ -77,7 +77,8 @@ Run `npx goodhart demo` to see this report yourself, without touching any reposi
 lines to fix:
 
 ```bash
-npx goodhart hook install claude   # Claude Code; Cursor (now Grok Build) runs this hook too
+npx goodhart hook install          # finds .claude, .codex and .cursor and installs what the project needs
+npx goodhart hook install claude   # or name the agent; Cursor (now Grok Build) runs this hook too
 npx goodhart hook install codex    # then trust the hooks once in Codex: /hooks
 ```
 
