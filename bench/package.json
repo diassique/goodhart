@@ -12,7 +12,8 @@
     "metrics": "node src/metrics.ts",
     "site": "node src/site.ts",
     "all": "node src/all.ts",
-    "external": "node src/external.ts"
+    "external": "node src/external.ts",
+    "noise": "node src/noise.ts"
   },
   "dependencies": {
     "@goodhart/core": "workspace:*"

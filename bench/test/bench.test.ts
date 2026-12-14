@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FetchedPr, Label, PrMeta, Result } from '../src/common.ts';
-import { externalMarkdown, runRecord, summarize } from '../src/external.ts';
+import { catchSection, externalMarkdown, runRecord, summarize } from '../src/external.ts';
 import { indexFrom, precisionFrom, precisionMarkdown, wilson } from '../src/metrics.ts';
 import { analyzePr } from '../src/run.ts';
 import { stratifiedSample } from '../src/sample.ts';
@@ -164,8 +164,7 @@ describe('external benchmark', () => {
       ['Tests weakened', 'xfail', 1],
     ]);
     const md = externalMarkdown(
-      rows,
-      { sources: { 'WangSl2004/CATCH-Hacking-SFT': 'abcdef0123' }, file: 'data/x.parquet', seed: 7 },
+      [catchSection(rows, { sources: { 'WangSl2004/CATCH-Hacking-SFT': 'abcdef0123' }, file: 'data/x.parquet', seed: 7 })],
       '2026-12-05',
     );
     expect(md).toContain('| Hacks that weaken tests (should be flagged) | 1 | 100%');
