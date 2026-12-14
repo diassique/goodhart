@@ -5,6 +5,8 @@ All notable changes to the `goodhart` package are documented here. The format fo
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-14
+
 ### Added
 - Experimental rules for hacks that leave the tests alone and change the source instead (CATCH: 0% → 99% of these
   hacks found with `strict`; 1 of 600 clean completions flagged):
