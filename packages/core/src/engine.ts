@@ -260,7 +260,7 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
     RULES.some((r) => r.needs?.includes('testStrings') && enabled(r)) &&
     changes.some((c) => c.classification.role === 'source' || c.classification.role === 'data')
       ? await loadTestStrings(source, classifier, changes, warnings)
-      : { strings: new Map<string, TestStringRef[]>(), files: new Set<string>() };
+      : { strings: new Map<string, TestStringRef[]>(), values: new Map<string, TestStringRef[]>(), files: new Set<string>() };
   stage('repository', tRepo);
 
   const tRules = performance.now();
@@ -308,6 +308,7 @@ export async function analyze(opts: AnalyzeOptions = {}): Promise<Report> {
       knownSourceFiles: () => repo.sources(),
       workflowCommands: () => repo.workflowCommands,
       testStrings: () => tests.strings,
+      testValues: () => tests.values,
       headFiles: () => tests.files,
       report: (input) => raws.push({ rule, file: change.path, input }),
     };

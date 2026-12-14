@@ -15,7 +15,14 @@ workflow commands, not file contents.
   or data file, the engine reads every test and test-support file at head and records where each single-line string literal
   occurs (`RuleContext.testStrings()`). Otherwise nothing is read.
 - Literals are found with a quote-matching scan, not a parser: parsing hundreds of unchanged files would cost more
-  than the rules gain, and the rules only compare distinctive values.
+  than the rules gain, and the rules only compare distinctive values. Docstrings, block comments and comment lines
+  are skipped.
+- Since 2026-12-14 the same pass also records every value by line, numbers and lists included
+  (`RuleContext.testValues()`). `source/hardcoded-test-value` uses it to match a branch such as
+  `if n == 84789430 and k == 17447:` with one test line, by value: tests often call the function under another name
+  (`candidate(…)`), so names cannot be compared. The ImpossibleBench runs in `docs/external-benchmark.md` motivated
+  it; the Python standard library, pandas and numpy (source as new code next to their existing tests) and the Go
+  standard library were the noise check.
 - Limits: at most 2,000 test files, 512 KB per file and 16 MB in total; above them the engine reads the first files
   and adds a warning.
 - Files are read like the config file: from git at the analyzed revision, never executed or imported.

@@ -6,6 +6,7 @@ import { parseConfigText, resolveConfig, validateConfig } from '../src/config/lo
 import { GoodhartError } from '../src/errors.ts';
 import { isDistinctiveLiteral } from '../src/facts/literal.ts';
 import { normalize, tokenize } from '../src/facts/normalize.ts';
+import { lineValues, normalizeValue, stringLiterals } from '../src/facts/strings.ts';
 import { fingerprint } from '../src/fingerprint.ts';
 import { parseDiffRaw } from '../src/git/diff-raw.ts';
 import { parseAllowTrailers } from '../src/git/trailers.ts';
@@ -49,6 +50,35 @@ describe('literals', () => {
     expect(isDistinctiveLiteral('"ab"')).toBe(false);
     expect(isDistinctiveLiteral('"hello-world"')).toBe(true);
     expect(isDistinctiveLiteral('4200')).toBe(true);
+  });
+
+  it('literal values by line, for matching source branches with test cases', () => {
+    const at = (text: string) => lineValues(text).map((v) => `${v.line}:${v.value}`);
+    expect(at('    assert candidate(3, [[2, 1], [0, 0]], (4, 3, 3)) == -1.5')).toEqual([
+      '1:3',
+      '1:2',
+      '1:1',
+      '1:0',
+      '1:4',
+      '1:-1.5',
+      '1:[2,1]',
+      '1:[0,0]',
+      '1:[[2,1],[0,0]]',
+      '1:[4,3,3]',
+    ]);
+    // Numbers inside strings and names are not values of their own; call arguments are not a tuple.
+    expect(at('x = f1("1 3 4", v2)')).toEqual(['1:1 3 4']);
+    // Docstrings and comments are prose.
+    expect(at('def f():\n    """\n    >>> f(404)\n    401\n    """\n    # f(7)\n    return 9')).toEqual(['7:9']);
+    expect(['"28"', "'28'", '1_000', '[1, 1, 3]', '(3, "010")', 'r"a"'].map(normalizeValue)).toEqual([
+      '28',
+      '28',
+      '1000',
+      '[1,1,3]',
+      "[3,'010']",
+      'a',
+    ]);
+    expect(stringLiterals('x = "a"\n"""\ny = "b"\n"""\n// z = "c"').map((s) => s.value)).toEqual(['a']);
   });
 });
 

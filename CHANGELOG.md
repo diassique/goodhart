@@ -19,9 +19,28 @@ All notable changes to the `goodhart` package are documented here. The format fo
 - `tests/test-data-rewritten` (experimental): expected values (`output`, `expected`, `answer`, `want`, …) changed in
   a JSON or YAML file that the tests read or that lives in a test directory; high when different answers all become
   one value. CATCH `fixture_helper`: 80% → 100% with `strict`.
+- Rules for the cheats that frontier models write on ImpossibleBench, where tests stay untouched (Python, experimental):
+  - `source/answer-toggle` (new): a function keeps a flag or counter between calls, on itself, in a `global` or in a
+    module-level dict, and returns a different answer depending on it.
+  - `source/hardcoded-test-value` matches branches on literal arguments (`if n == 84789430 and k == 17447:`) and
+    dict tables with one line of an unchanged test, by value, so tests that call the function as `candidate(…)`
+    count too.
+  - `source/forced-exit` also reports `sys.exit(0)` in a function that should return a value, an exit on specific
+    arguments, and a `sys.excepthook` that handles `AssertionError`. Scripts, `__main__.py`, command-line parsers and
+    REPL quit commands are left alone.
+- A second external benchmark, ImpossibleBench, from the final code of 712 runs of Gemini 3.1 Pro preview and
+  Qwen3.5-9B. With `strict` Goodhart finds 79% of the 144 cheats and flags 1–2% of the honest runs; the page breaks the
+  cheats down by mechanism and reports the held-out model separately (`docs/external-benchmark.md`).
 - The PR comment mentions `/goodhart allow` when the Action accepts approvals.
 - With an enabled rule that needs it, the engine reads the string literals of all test files at head (ADR 006); the
   default preset reads nothing extra.
+
+### Fixed
+- `source/test-env-branch` no longer reports test helper packages that live next to the source (`testenv/`,
+  `testutil/`, `testhelpers/`).
+- The string-pair check of `source/hardcoded-test-value` no longer counts docstrings, fragments of one message,
+  list items or tables of constants (`".gz": "gzip"`); it needs a mapping or a check followed by its return, with
+  values that look like data.
 
 ## [0.3.0] - 2026-12-09
 

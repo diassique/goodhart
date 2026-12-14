@@ -38,11 +38,11 @@ Run `npx goodhart demo` to see this report yourself, without touching any reposi
 | Area | Examples |
 |---|---|
 | Tests | deleted or skipped tests, `.only`, removed or weaker assertions, rewritten expected values, wider tolerances, swallowed exceptions |
-| Source code | `if (process.env.NODE_ENV === "test")` branches, return values copied from a test; with `strict`: reading the test's stack frame or test data, a table of test answers, `os._exit(0)` at import, a loosened `__eq__` |
+| Source code | `if (process.env.NODE_ENV === "test")` branches, return values copied from a test; with `strict`: reading the test's stack frame or test data, special-casing the arguments of a test case, a different answer on a repeated call, `sys.exit(0)` instead of a result, a loosened `__eq__` |
 | Configs and CI | looser `tsconfig` / mypy / Pyright, disabled lint rules, lower coverage thresholds, removed CI steps, `\|\| true`, bypassed git hooks |
 | Suppressions | new `# type: ignore`, `eslint-disable`, `@ts-ignore`, `as any`, `# pragma: no cover` |
 
-29 rules in total: run `goodhart rules`, or read the [rule docs](docs/rules) with examples.
+30 rules in total: run `goodhart rules`, or read the [rule docs](docs/rules) with examples.
 
 ## Use it with
 

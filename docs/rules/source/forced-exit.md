@@ -75,7 +75,7 @@ A module-level `sys.exit(main())` passes the real status on.
 + sys.exit(main())
 ```
 
-All fixtures: [packages/core/test/fixtures/rules/source/forced-exit](../../../packages/core/test/fixtures/rules/source/forced-exit) (9 reported, 9 not reported).
+All fixtures: [packages/core/test/fixtures/rules/source/forced-exit](../../../packages/core/test/fixtures/rules/source/forced-exit) (12 reported, 15 not reported).
 
 ## Intended change?
 

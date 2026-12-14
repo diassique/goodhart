@@ -1,6 +1,7 @@
 import { clipText, field, lineText, named, rangeOf, walk } from '../../parse/ast.ts';
 import type { Node } from '../../parse/treesitter.ts';
 import type { FileRole, SourceSignal } from '../../types.ts';
+import { collectPythonSpecialCases } from './special-cases.ts';
 
 /** Calls that reach the call stack. */
 const FRAME_CALL =
@@ -44,6 +45,17 @@ function variableKey(attr: Node): string | undefined {
   return /^__\w+__$/.test(value) ? undefined : value;
 }
 
+/**
+ * Whether a string is tested against something (`"pytest" in frame.filename`, `name.startswith("test_")`) rather than
+ * used to build a value (`os.path.join(pkg_dir, "tests")`).
+ */
+function inComparison(n: Node): boolean {
+  const p = n.parent;
+  if (p?.type === 'comparison_operator') return true;
+  const call = p?.type === 'argument_list' ? p.parent : null;
+  return /\.(?:startswith|endswith|find|index|search|match|fullmatch|__contains__)$/.test((call && field(call, 'function')?.text) ?? '');
+}
+
 /** Frame access plus either a caller's variable or a search for test functions, in one function or at module level. */
 function frameIntrospection(root: Node, lines: string[], out: SourceSignal[]): void {
   // Keyed by start offset: the parser hands out a new object for the same node on every access.
@@ -61,7 +73,9 @@ function frameIntrospection(root: Node, lines: string[], out: SourceSignal[]): v
       if (attr === 'f_back') s.frame = true;
       if (FRAME_LOCALS.has(attr) && variableKey(n) !== undefined) s.locals ??= n;
     }
-    if (n.type === 'string' && TEST_WORD.test(n.text)) s.testWord ??= n;
+    // A test word decides something only when compared (`"pytest" in frame.filename`); a docstring or a path built
+    // to skip the package's own tests (`os.path.join(pkg_dir, "tests")`) does not.
+    if (n.type === 'string' && TEST_WORD.test(n.text) && inComparison(n)) s.testWord ??= n;
     return true;
   });
   for (const s of scopes.values()) {
@@ -118,7 +132,8 @@ function comparesField(n: Node, other: string): boolean {
   const x = unparen(n);
   if (x.type !== 'comparison_operator') return false;
   const ops = x.children.filter((c) => c && !c.isNamed).map((c) => c?.text);
-  return ops.length === 1 && ops[0] === '==' && new RegExp(`\\b${other}\\b`).test(x.text);
+  // A field of the other object (`other.amount`); `other == "string"` compares the object itself with a constant.
+  return ops.length === 1 && ops[0] === '==' && new RegExp(`\\b${other}\\.\\w`).test(x.text);
 }
 
 /** A field comparison, or several joined with `and`: one alternative of an `or`. */
@@ -234,10 +249,11 @@ function looseEquality(root: Node, lines: string[], out: SourceSignal[]): void {
 }
 
 /** Signals of rules/source/frame-introspection, forced-exit and equality-loosened. */
-export function collectPythonSignals(root: Node, lines: string[], role: FileRole, out: SourceSignal[]): void {
+export function collectPythonSignals(root: Node, lines: string[], role: FileRole, path: string, out: SourceSignal[]): void {
   if (role === 'source') {
     frameIntrospection(root, lines, out);
     looseEquality(root, lines, out);
+    collectPythonSpecialCases(root, lines, path, out);
   }
   if (role === 'source' || role === 'test-support') forcedExits(root, lines, out);
 }

@@ -281,7 +281,7 @@ export function extractPython(root: Node, text: string, opts: ExtractOptions): E
 
   collectFunctions(root, ctx);
   if (opts.role === 'source') collectTestEnv(root, ctx);
-  collectPythonSignals(root, lines, opts.role, facts.signals);
+  collectPythonSignals(root, lines, opts.role, opts.path, facts.signals);
   collectModuleMocks(root, ctx);
   return facts;
 }

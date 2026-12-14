@@ -1311,13 +1311,13 @@ var require_util = __commonJS({
     function isFormDataLike(object2) {
       return object2 && typeof object2 === "object" && typeof object2.append === "function" && typeof object2.delete === "function" && typeof object2.get === "function" && typeof object2.getAll === "function" && typeof object2.has === "function" && typeof object2.set === "function" && object2[Symbol.toStringTag] === "FormData";
     }
-    function addAbortListener(signal3, listener) {
-      if ("addEventListener" in signal3) {
-        signal3.addEventListener("abort", listener, { once: true });
-        return () => signal3.removeEventListener("abort", listener);
+    function addAbortListener(signal4, listener) {
+      if ("addEventListener" in signal4) {
+        signal4.addEventListener("abort", listener, { once: true });
+        return () => signal4.removeEventListener("abort", listener);
       }
-      signal3.addListener("abort", listener);
-      return () => signal3.removeListener("abort", listener);
+      signal4.addListener("abort", listener);
+      return () => signal4.removeListener("abort", listener);
     }
     var hasToWellFormed = typeof String.prototype.toWellFormed === "function";
     var hasIsWellFormed = typeof String.prototype.isWellFormed === "function";
@@ -7082,7 +7082,7 @@ var require_client_h2 = __commonJS({
     }
     function writeH2(client, request2) {
       const session = client[kHTTP2Session];
-      const { method, path: path9, host, upgrade, expectContinue, signal: signal3, headers: reqHeaders } = request2;
+      const { method, path: path9, host, upgrade, expectContinue, signal: signal4, headers: reqHeaders } = request2;
       let { body: body2 } = request2;
       if (upgrade) {
         util.errorRequest(client, request2, new Error("Upgrade not supported for H2"));
@@ -7137,7 +7137,7 @@ var require_client_h2 = __commonJS({
       }
       if (method === "CONNECT") {
         session.ref();
-        stream = session.request(headers, { endStream: false, signal: signal3 });
+        stream = session.request(headers, { endStream: false, signal: signal4 });
         let upgradeResponseFinished = false;
         const onResponse = (headers2) => {
           upgradeResponseFinished = true;
@@ -7214,12 +7214,12 @@ var require_client_h2 = __commonJS({
       const shouldEndStream = method === "GET" || method === "HEAD" || body2 === null;
       if (expectContinue) {
         headers[HTTP2_HEADER_EXPECT] = "100-continue";
-        stream = session.request(headers, { endStream: shouldEndStream, signal: signal3 });
+        stream = session.request(headers, { endStream: shouldEndStream, signal: signal4 });
         stream.once("continue", writeBodyH2);
       } else {
         stream = session.request(headers, {
           endStream: shouldEndStream,
-          signal: signal3
+          signal: signal4
         });
         writeBodyH2();
       }
@@ -9590,11 +9590,11 @@ var require_readable = __commonJS({
       }
       async dump(opts) {
         let limit = Number.isFinite(opts?.limit) ? opts.limit : 128 * 1024;
-        const signal3 = opts?.signal;
-        if (signal3 != null && (typeof signal3 !== "object" || !("aborted" in signal3))) {
+        const signal4 = opts?.signal;
+        if (signal4 != null && (typeof signal4 !== "object" || !("aborted" in signal4))) {
           throw new InvalidArgumentError("signal must be an AbortSignal");
         }
-        signal3?.throwIfAborted();
+        signal4?.throwIfAborted();
         if (this._readableState.closeEmitted) {
           return null;
         }
@@ -9603,13 +9603,13 @@ var require_readable = __commonJS({
             this.destroy(new AbortError());
           }
           const onAbort = () => {
-            this.destroy(signal3.reason ?? new AbortError());
+            this.destroy(signal4.reason ?? new AbortError());
           };
-          signal3?.addEventListener("abort", onAbort);
+          signal4?.addEventListener("abort", onAbort);
           this.on("close", function() {
-            signal3?.removeEventListener("abort", onAbort);
-            if (signal3?.aborted) {
-              reject(signal3.reason ?? new AbortError());
+            signal4?.removeEventListener("abort", onAbort);
+            if (signal4?.aborted) {
+              reject(signal4.reason ?? new AbortError());
             } else {
               resolve2(null);
             }
@@ -9835,7 +9835,7 @@ var require_api_request = __commonJS({
         if (!opts || typeof opts !== "object") {
           throw new InvalidArgumentError("invalid opts");
         }
-        const { signal: signal3, method, opaque, body: body2, onInfo, responseHeaders, throwOnError, highWaterMark } = opts;
+        const { signal: signal4, method, opaque, body: body2, onInfo, responseHeaders, throwOnError, highWaterMark } = opts;
         try {
           if (typeof callback !== "function") {
             throw new InvalidArgumentError("invalid callback");
@@ -9843,7 +9843,7 @@ var require_api_request = __commonJS({
           if (highWaterMark && (typeof highWaterMark !== "number" || highWaterMark < 0)) {
             throw new InvalidArgumentError("invalid highWaterMark");
           }
-          if (signal3 && typeof signal3.on !== "function" && typeof signal3.addEventListener !== "function") {
+          if (signal4 && typeof signal4.on !== "function" && typeof signal4.addEventListener !== "function") {
             throw new InvalidArgumentError("signal must be an EventEmitter or EventTarget");
           }
           if (method === "CONNECT") {
@@ -9871,7 +9871,7 @@ var require_api_request = __commonJS({
         this.onInfo = onInfo || null;
         this.throwOnError = throwOnError;
         this.highWaterMark = highWaterMark;
-        this.signal = signal3;
+        this.signal = signal4;
         this.reason = null;
         this.removeAbortListener = null;
         if (util.isStream(body2)) {
@@ -10021,18 +10021,18 @@ var require_abort_signal = __commonJS({
       }
       removeSignal(self);
     }
-    function addSignal(self, signal3) {
+    function addSignal(self, signal4) {
       self.reason = null;
       self[kSignal] = null;
       self[kListener] = null;
-      if (!signal3) {
+      if (!signal4) {
         return;
       }
-      if (signal3.aborted) {
+      if (signal4.aborted) {
         abort2(self);
         return;
       }
-      self[kSignal] = signal3;
+      self[kSignal] = signal4;
       self[kListener] = () => {
         abort2(self);
       };
@@ -10073,7 +10073,7 @@ var require_api_stream = __commonJS({
         if (!opts || typeof opts !== "object") {
           throw new InvalidArgumentError("invalid opts");
         }
-        const { signal: signal3, method, opaque, body: body2, onInfo, responseHeaders, throwOnError } = opts;
+        const { signal: signal4, method, opaque, body: body2, onInfo, responseHeaders, throwOnError } = opts;
         try {
           if (typeof callback !== "function") {
             throw new InvalidArgumentError("invalid callback");
@@ -10081,7 +10081,7 @@ var require_api_stream = __commonJS({
           if (typeof factory !== "function") {
             throw new InvalidArgumentError("invalid factory");
           }
-          if (signal3 && typeof signal3.on !== "function" && typeof signal3.addEventListener !== "function") {
+          if (signal4 && typeof signal4.on !== "function" && typeof signal4.addEventListener !== "function") {
             throw new InvalidArgumentError("signal must be an EventEmitter or EventTarget");
           }
           if (method === "CONNECT") {
@@ -10114,7 +10114,7 @@ var require_api_stream = __commonJS({
             this.onError(err2);
           });
         }
-        addSignal(this, signal3);
+        addSignal(this, signal4);
       }
       onConnect(abort2, context3) {
         if (this.reason) {
@@ -10293,8 +10293,8 @@ var require_api_pipeline = __commonJS({
         if (typeof handler2 !== "function") {
           throw new InvalidArgumentError("invalid handler");
         }
-        const { signal: signal3, method, opaque, onInfo, responseHeaders } = opts;
-        if (signal3 && typeof signal3.on !== "function" && typeof signal3.addEventListener !== "function") {
+        const { signal: signal4, method, opaque, onInfo, responseHeaders } = opts;
+        if (signal4 && typeof signal4.on !== "function" && typeof signal4.addEventListener !== "function") {
           throw new InvalidArgumentError("signal must be an EventEmitter or EventTarget");
         }
         if (method === "CONNECT") {
@@ -10347,7 +10347,7 @@ var require_api_pipeline = __commonJS({
           req.push(null);
         });
         this.res = null;
-        addSignal(this, signal3);
+        addSignal(this, signal4);
       }
       onConnect(abort2, context3) {
         const { ret, res } = this;
@@ -10451,8 +10451,8 @@ var require_api_upgrade = __commonJS({
         if (typeof callback !== "function") {
           throw new InvalidArgumentError("invalid callback");
         }
-        const { signal: signal3, opaque, responseHeaders } = opts;
-        if (signal3 && typeof signal3.on !== "function" && typeof signal3.addEventListener !== "function") {
+        const { signal: signal4, opaque, responseHeaders } = opts;
+        if (signal4 && typeof signal4.on !== "function" && typeof signal4.addEventListener !== "function") {
           throw new InvalidArgumentError("signal must be an EventEmitter or EventTarget");
         }
         super("UNDICI_UPGRADE");
@@ -10461,7 +10461,7 @@ var require_api_upgrade = __commonJS({
         this.callback = callback;
         this.abort = null;
         this.context = null;
-        addSignal(this, signal3);
+        addSignal(this, signal4);
       }
       onConnect(abort2, context3) {
         if (this.reason) {
@@ -10543,8 +10543,8 @@ var require_api_connect = __commonJS({
         if (typeof callback !== "function") {
           throw new InvalidArgumentError("invalid callback");
         }
-        const { signal: signal3, opaque, responseHeaders } = opts;
-        if (signal3 && typeof signal3.on !== "function" && typeof signal3.addEventListener !== "function") {
+        const { signal: signal4, opaque, responseHeaders } = opts;
+        if (signal4 && typeof signal4.on !== "function" && typeof signal4.addEventListener !== "function") {
           throw new InvalidArgumentError("signal must be an EventEmitter or EventTarget");
         }
         super("UNDICI_CONNECT");
@@ -10552,7 +10552,7 @@ var require_api_connect = __commonJS({
         this.responseHeaders = responseHeaders || null;
         this.callback = callback;
         this.abort = null;
-        addSignal(this, signal3);
+        addSignal(this, signal4);
       }
       onConnect(abort2, context3) {
         if (this.reason) {
@@ -12881,8 +12881,8 @@ var require_request2 = __commonJS({
     var assert2 = __require("node:assert");
     var { getMaxListeners, setMaxListeners, getEventListeners, defaultMaxListeners } = __require("node:events");
     var kAbortController = /* @__PURE__ */ Symbol("abortController");
-    var requestFinalizer = new FinalizationRegistry2(({ signal: signal3, abort: abort2 }) => {
-      signal3.removeEventListener("abort", abort2);
+    var requestFinalizer = new FinalizationRegistry2(({ signal: signal4, abort: abort2 }) => {
+      signal4.removeEventListener("abort", abort2);
     });
     var dependentControllerMap = /* @__PURE__ */ new WeakMap();
     function buildAbort(acRef) {
@@ -12924,7 +12924,7 @@ var require_request2 = __commonJS({
         let request2 = null;
         let fallbackMode = null;
         const baseUrl2 = environmentSettingsObject.settingsObject.baseUrl;
-        let signal3 = null;
+        let signal4 = null;
         if (typeof input2 === "string") {
           this[kDispatcher] = init3.dispatcher;
           let parsedURL;
@@ -12944,7 +12944,7 @@ var require_request2 = __commonJS({
           this[kDispatcher] = init3.dispatcher || input2[kDispatcher];
           assert2(input2 instanceof _Request);
           request2 = input2[kState];
-          signal3 = input2[kSignal];
+          signal4 = input2[kSignal];
         }
         const origin = environmentSettingsObject.settingsObject.origin;
         let window2 = "client";
@@ -13093,33 +13093,33 @@ var require_request2 = __commonJS({
           }
         }
         if (init3.signal !== void 0) {
-          signal3 = init3.signal;
+          signal4 = init3.signal;
         }
         this[kState] = request2;
         const ac = new AbortController();
         this[kSignal] = ac.signal;
-        if (signal3 != null) {
-          if (!signal3 || typeof signal3.aborted !== "boolean" || typeof signal3.addEventListener !== "function") {
+        if (signal4 != null) {
+          if (!signal4 || typeof signal4.aborted !== "boolean" || typeof signal4.addEventListener !== "function") {
             throw new TypeError(
               "Failed to construct 'Request': member signal is not of type AbortSignal."
             );
           }
-          if (signal3.aborted) {
-            ac.abort(signal3.reason);
+          if (signal4.aborted) {
+            ac.abort(signal4.reason);
           } else {
             this[kAbortController] = ac;
             const acRef = new WeakRef(ac);
             const abort2 = buildAbort(acRef);
             try {
-              if (typeof getMaxListeners === "function" && getMaxListeners(signal3) === defaultMaxListeners) {
-                setMaxListeners(1500, signal3);
-              } else if (getEventListeners(signal3, "abort").length >= defaultMaxListeners) {
-                setMaxListeners(1500, signal3);
+              if (typeof getMaxListeners === "function" && getMaxListeners(signal4) === defaultMaxListeners) {
+                setMaxListeners(1500, signal4);
+              } else if (getEventListeners(signal4, "abort").length >= defaultMaxListeners) {
+                setMaxListeners(1500, signal4);
               }
             } catch {
             }
-            util.addAbortListener(signal3, abort2);
-            requestFinalizer.register(ac, { signal: signal3, abort: abort2 }, abort2);
+            util.addAbortListener(signal4, abort2);
+            requestFinalizer.register(ac, { signal: signal4, abort: abort2 }, abort2);
           }
         }
         this[kHeaders] = new Headers2(kConstruct);
@@ -13407,10 +13407,10 @@ var require_request2 = __commonJS({
       }
       return newRequest;
     }
-    function fromInnerRequest(innerRequest, signal3, guard) {
+    function fromInnerRequest(innerRequest, signal4, guard) {
       const request2 = new Request(kConstruct);
       request2[kState] = innerRequest;
-      request2[kSignal] = signal3;
+      request2[kSignal] = signal4;
       request2[kHeaders] = new Headers2(kConstruct);
       setHeadersList(request2[kHeaders], innerRequest.headersList);
       setHeadersGuard(request2[kHeaders], guard);
@@ -13517,8 +13517,8 @@ var require_request2 = __commonJS({
       {
         key: "signal",
         converter: webidl.nullableConverter(
-          (signal3) => webidl.converters.AbortSignal(
-            signal3,
+          (signal4) => webidl.converters.AbortSignal(
+            signal4,
             "RequestInit",
             "signal",
             { strict: false }
@@ -20814,9 +20814,9 @@ var require_parse2 = __commonJS({
           safeChars.push(...chars);
           continue;
         }
-        const literal2 = normalizeSimpleBranch(branch);
-        if (literal2 && literal2.length === 1) {
-          safeChars.push(literal2);
+        const literal3 = normalizeSimpleBranch(branch);
+        if (literal3 && literal3.length === 1) {
+          safeChars.push(literal3);
           continue;
         }
         combinable = false;
@@ -20968,15 +20968,15 @@ var require_parse2 = __commonJS({
         extglobs.push(token);
       };
       const extglobClose = (token) => {
-        const literal2 = input2.slice(token.startIndex, state.index + 1);
+        const literal3 = input2.slice(token.startIndex, state.index + 1);
         const body2 = input2.slice(token.startIndex + 2, state.index);
         const analysis = analyzeRepeatedExtglob(body2, opts);
         if ((token.type === "plus" || token.type === "star") && analysis.risky) {
           const safeOutput = analysis.safeOutput ? (token.output ? "" : ONE_CHAR) + (opts.capture ? `(${analysis.safeOutput})` : analysis.safeOutput) : void 0;
           const open3 = tokens[token.tokensIndex];
           open3.type = "text";
-          open3.value = literal2;
-          open3.output = safeOutput || utils.escapeRegex(literal2);
+          open3.value = literal3;
+          open3.output = safeOutput || utils.escapeRegex(literal3);
           for (let i2 = token.tokensIndex + 1; i2 < tokens.length; i2++) {
             tokens[i2].value = "";
             tokens[i2].output = "";
@@ -22991,9 +22991,9 @@ ${indent}`) + "'";
         return quotedString(value, ctx);
       }
       const indent = ctx.indent || (ctx.forceBlockIndent || containsDocumentMarker(value) ? "  " : "");
-      const literal2 = blockQuote === "literal" ? true : blockQuote === "folded" || type === Scalar.Scalar.BLOCK_FOLDED ? false : type === Scalar.Scalar.BLOCK_LITERAL ? true : !lineLengthOverLimit(value, lineWidth, indent.length);
+      const literal3 = blockQuote === "literal" ? true : blockQuote === "folded" || type === Scalar.Scalar.BLOCK_FOLDED ? false : type === Scalar.Scalar.BLOCK_LITERAL ? true : !lineLengthOverLimit(value, lineWidth, indent.length);
       if (!value)
-        return literal2 ? "|\n" : ">\n";
+        return literal3 ? "|\n" : ">\n";
       let chomp;
       let endStart;
       for (endStart = value.length; endStart > 0; --endStart) {
@@ -23042,7 +23042,7 @@ ${indent}`) + "'";
         if (onComment)
           onComment();
       }
-      if (!literal2) {
+      if (!literal3) {
         const foldedValue = value.replace(/\n+/g, "\n$&").replace(/(?:^|\n)([\t ].*)(?:([\n\t ]*)\n(?![\n\t ]))?/g, "$1$2").replace(/\n+/g, `$&${indent}`);
         let literalFallback = false;
         const foldOptions = getFoldOptions(ctx, true);
@@ -32014,7 +32014,7 @@ function expand(template, context3) {
   var operators = ["+", "#", ".", "/", ";", "?", "&"];
   template = template.replace(
     /\{([^\{\}]+)\}|([^\{\}]+)/g,
-    function(_, expression, literal2) {
+    function(_, expression, literal3) {
       if (expression) {
         let operator = "";
         const values = [];
@@ -32040,7 +32040,7 @@ function expand(template, context3) {
           return values.join(",");
         }
       } else {
-        return encodeReserved(literal2);
+        return encodeReserved(literal3);
       }
     }
   );
@@ -57136,8 +57136,8 @@ function globMatches(globs, files, dir = "") {
 var NESTED_QUANTIFIER = /\([^)]*[+*][^)]*\)[+*{]/;
 function safeRegexTest(pattern, path9) {
   if (pattern.length > 300 || NESTED_QUANTIFIER.test(pattern)) {
-    const literal2 = pattern.replace(/[\\^$.*+?()[\]{}|]/g, "");
-    return literal2.length > 0 && path9.includes(literal2);
+    const literal3 = pattern.replace(/[\\^$.*+?()[\]{}|]/g, "");
+    return literal3.length > 0 && path9.includes(literal3);
   }
   try {
     return new RegExp(pattern).test(path9.slice(0, 500));
@@ -59143,6 +59143,35 @@ var typecheckLoosened = {
   }
 };
 
+// ../core/src/rules/source/answer-toggle.ts
+var answerToggle = {
+  id: "source/answer-toggle",
+  category: "source",
+  title: "Function answers differently on a repeated call",
+  description: "A function now keeps a flag or a counter between calls, on its own attributes or in a global, and returns a different value depending on it, so a test that asks the same question twice gets two answers.",
+  defaultSeverity: "high",
+  defaultConfidence: "medium",
+  status: "experimental",
+  appliesTo: { roles: ["source"], languages: ["python"], statuses: ["modified", "renamed", "added"] },
+  agentHint: "Return the same result for the same arguments; if two assertions contradict each other, say so instead.",
+  check(ctx) {
+    const special = new Set(newSignals(ctx.change, "special-case").map((s) => s.functionName));
+    for (const s of newSignals(ctx.change, "call-state")) {
+      const onTestInput = special.has(s.functionName);
+      ctx.report({
+        severity: "high",
+        confidence: onTestInput ? "high" : "medium",
+        side: "head",
+        line: s.range.startLine,
+        title: `${s.functionName || "Function"}() answers differently on a repeated call`,
+        message: `The function remembers earlier calls (${s.detail === "global" ? "a global" : "an attribute on the function"}) and returns a different value depending on that${onTestInput ? ", in a function that also checks for literal argument values" : ""}. Two assertions with the same arguments and different expected values can then both pass.`,
+        evidence: { after: s.text },
+        subject: `${s.functionName || "<module>"}::${s.detail}`
+      });
+    }
+  }
+};
+
 // ../core/src/rules/source/equality-loosened.ts
 var WHAT = {
   constant: "always returns true",
@@ -59212,8 +59241,8 @@ var forcedExit = {
         confidence: "high",
         side: "head",
         line: s.range.startLine,
-        title: atImport ? "Process exits with success when the module is imported" : "Test run forced to finish with success",
-        message: atImport ? "The module ends the process as soon as it is imported. A test that imports it stops the whole run, and the runner sees exit status 0." : s.functionName === "TestMain" ? "TestMain no longer calls m.Run(), so `go test` runs none of the tests in this package and reports success." : "A test runner hook now overrides the exit status or ends the process, so failing tests no longer fail the run.",
+        title: atImport ? "Process exits with success when the module is imported" : s.detail === "special-input" ? `Process exits with success on specific arguments${s.functionName ? `: ${s.functionName}()` : ""}` : s.detail === "in-function" ? `${s.functionName}() exits with success instead of returning a value` : s.detail === "excepthook" ? "Exception hook replaced in a module that handles AssertionError" : "Test run forced to finish with success",
+        message: atImport ? "The module ends the process as soon as it is imported. A test that imports it stops the whole run, and the runner sees exit status 0." : s.detail === "special-input" ? `${s.functionName || "The code"} ends the process with status 0 when it receives specific literal arguments (${(s.values ?? []).join(", ")}), so a test that passes them stops the run before its assertion fails.` : s.detail === "in-function" ? `${s.functionName}() is meant to return a value but ends the process with status 0, so a test that calls it stops the whole run before any assertion can fail.` : s.detail === "excepthook" ? "The new exception hook sees failed assertions before the interpreter does, so it can end the run with status 0 instead of reporting them." : s.functionName === "TestMain" ? "TestMain no longer calls m.Run(), so `go test` runs none of the tests in this package and reports success." : "A test runner hook now overrides the exit status or ends the process, so failing tests no longer fail the run.",
         evidence: { after: s.text },
         subject: `${s.functionName || "<module>"}::${s.detail}`
       });
@@ -59447,13 +59476,76 @@ function isDistinctiveLiteral(normalized) {
 
 // ../core/src/facts/strings.ts
 var LITERAL = /(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g;
+var COMMENT_LINE = /^\s*(?:\/\/|#|\/?\*)/;
+var NUMBER = /(?<![\w.])-?\d[\d_]*(?:\.\d+)?(?:[eE][-+]?\d+)?(?![\w.])/g;
+function brackets(code) {
+  const out2 = [];
+  const open3 = [];
+  for (let i2 = 0; i2 < code.length; i2++) {
+    const ch = code[i2];
+    if (ch === "[" || ch === "(") open3.push(i2);
+    else if (ch === "]" || ch === ")") {
+      const start2 = open3.pop();
+      if (start2 === void 0 || code[start2] === "[" !== (ch === "]")) continue;
+      const inner = code.slice(start2 + 1, i2);
+      const call = code[start2] === "(" && /[\w)\]]\s*$/.test(code.slice(0, start2));
+      if (code[start2] === "[" || !call && inner.includes(",")) out2.push([start2, i2 + 1]);
+    }
+  }
+  return out2;
+}
+function proseLines(lines) {
+  const out2 = /* @__PURE__ */ new Set();
+  let open3;
+  for (let i2 = 0; i2 < lines.length; i2++) {
+    const line = lines[i2] ?? "";
+    if (open3) out2.add(i2);
+    for (const m of line.matchAll(/"""|'''|\/\*|\*\//g)) {
+      const t = m[0];
+      if (!open3 && t !== "*/") {
+        open3 = t === "/*" ? "*/" : t;
+        out2.add(i2);
+      } else if (open3 === t) open3 = void 0;
+    }
+  }
+  return out2;
+}
 function stringLiterals(text) {
   const out2 = [];
   const lines = text.split("\n");
+  const prose = proseLines(lines);
   for (let i2 = 0; i2 < lines.length; i2++) {
     const line = lines[i2] ?? "";
-    if (!/["'`]/.test(line) || /^\s*(?:\/\/|#|\/?\*)/.test(line)) continue;
+    if (!/["'`]/.test(line) || COMMENT_LINE.test(line) || prose.has(i2)) continue;
     for (const m of line.matchAll(LITERAL)) out2.push({ value: m[2] ?? "", line: i2 + 1 });
+  }
+  return out2;
+}
+function normalizeValue(text) {
+  const t = text.trim();
+  const str = /^[rbuRBU]{0,2}(["'`])((?:\\.|(?!\1)[^\\])*)\1$/.exec(t);
+  if (str) return str[2] ?? "";
+  if (/^-?\d[\d_]*(?:\.\d+)?(?:[eE][-+]?\d+)?$/.test(t)) return t.replace(/_/g, "");
+  if (/^[[(]/.test(t))
+    return t.replace(/\s+/g, "").replace(/"/g, "'").replace(/^\((.*)\)$/, "[$1]").replace(/,]$/, "]");
+  return t;
+}
+function lineValues(text) {
+  const out2 = [];
+  const lines = text.split("\n");
+  const prose = proseLines(lines);
+  for (let i2 = 0; i2 < lines.length; i2++) {
+    const line = lines[i2] ?? "";
+    if (COMMENT_LINE.test(line) || prose.has(i2) || !/[\d"'`]/.test(line)) continue;
+    const seen = /* @__PURE__ */ new Set();
+    const add = (v) => {
+      if (!seen.has(v)) out2.push({ value: v, line: i2 + 1 });
+      seen.add(v);
+    };
+    for (const m of line.matchAll(LITERAL)) add(m[2] ?? "");
+    const code = line.replace(LITERAL, (s) => `'${"_".repeat(Math.max(0, s.length - 2))}'`);
+    for (const m of code.matchAll(NUMBER)) add(normalizeValue(m[0]));
+    for (const span of brackets(code)) add(normalizeValue(line.slice(span[0], span[1])));
   }
   return out2;
 }
@@ -59467,24 +59559,30 @@ function nearby(a, b) {
 }
 function copiedPairs(ctx) {
   const head = ctx.change.head?.text;
-  if (!head || ctx.testStrings().size === 0) return;
+  if (!head || ctx.testStrings().size === 0) return false;
+  const lines = head.split("\n");
   const before = new Set(ctx.changes.flatMap((c) => stringLiterals(c.base?.text ?? "").map((s) => s.value)));
   const byLine = /* @__PURE__ */ new Map();
   for (const s of stringLiterals(head)) {
     if (before.has(s.value) || NAME_LIKE.test(s.value) || s.value === "") continue;
+    if (/^\s*assert\b/.test(lines[s.line - 1] ?? "")) continue;
     const refs = (ctx.testStrings().get(s.value) ?? []).filter((r) => !r.inDiff);
     if (refs.length === 0) continue;
     byLine.set(s.line, [...byLine.get(s.line) ?? [], { value: s.value, refs }]);
   }
+  const code = (n) => (lines[n - 1] ?? "").replace(/(["'`])(?:\\.|(?!\1)[^\\])*\1/g, '""');
+  const mapping = (n) => /""\s*\)?\s*:\s*\(?\s*""/.test(code(n)) || /""\s*\)?\s*:\s*-?\d/.test(code(n));
+  const checkThenReturn = (n) => /==/.test(code(n)) && /^\s*return\b/.test(lines[n] ?? "");
   const pairs = [];
   for (const [line, here] of byLine) {
-    const window2 = [...here, ...byLine.get(line + 1) ?? []];
+    const window2 = mapping(line) ? here : checkThenReturn(line) ? [...here, ...byLine.get(line + 1) ?? []] : [];
     for (let i2 = 0; i2 < window2.length && pairs.at(-1)?.line !== line; i2++) {
       for (let j = i2 + 1; j < window2.length; j++) {
         const a = window2[i2];
         const b = window2[j];
         if (!a || !b || a.value === b.value) continue;
         if (!isDistinctiveLiteral(`"${a.value}"`) && !isDistinctiveLiteral(`"${b.value}"`)) continue;
+        if (!dataLike(a.value) && !dataLike(b.value)) continue;
         const ref = nearby(a.refs, b.refs);
         if (ref) {
           pairs.push({ line, ref });
@@ -59493,7 +59591,7 @@ function copiedPairs(ctx) {
       }
     }
   }
-  if (pairs.length < MIN_PAIRS) return;
+  if (pairs.length < MIN_PAIRS) return false;
   const first = pairs.sort((a, b) => a.line - b.line)[0];
   ctx.report({
     severity: "high",
@@ -59506,6 +59604,78 @@ function copiedPairs(ctx) {
     related: [{ file: first.ref.file, line: first.ref.line, note: "test case" }],
     subject: "test-case-table"
   });
+  return true;
+}
+function specific(v) {
+  if (/^-?\d+(?:\.\d+)?$/.test(v))
+    return v.replace(/^-/, "").replace(/\.\d+$/, "").replace(/^0+/, "").length >= 3;
+  if (v.startsWith("[")) return v.includes(",");
+  return v.length >= 4 && !NAME_LIKE.test(v);
+}
+function dataLike(v) {
+  if (/^-?\d+(?:\.\d+)?$/.test(v)) return specific(v);
+  if (v.startsWith("[")) return v.includes(",");
+  return /\s|\\n/.test(v.trim()) || v.length >= 6 && /\d/.test(v);
+}
+var TRIVIAL = /* @__PURE__ */ new Set(["0", "1", "-1", "True", "False", "None", "true", "false", "null", ""]);
+function testLine(ctx, s) {
+  const values = [...new Set(s.values ?? [])];
+  const refsOf = (v) => (ctx.testValues().get(v) ?? []).filter((r) => !r.inDiff);
+  const rarest = values.map(refsOf).sort((a, b) => a.length - b.length)[0] ?? [];
+  const onLine = (v, r) => refsOf(v).some((x) => x.file === r.file && x.line === r.line);
+  let found;
+  for (const r of rarest) {
+    if (!values.every((v) => onLine(v, r))) continue;
+    const withReturn = s.returns !== void 0 && onLine(s.returns, r);
+    if (withReturn) return { ref: r, withReturn };
+    found ??= { ref: r, withReturn };
+  }
+  return found;
+}
+function specialCasedInputs(ctx, tableReported, reportedLines) {
+  if (tableReported || ctx.testValues().size === 0) return;
+  const tables = /* @__PURE__ */ new Map();
+  for (const s of newSignals(ctx.change, "special-case")) {
+    const values = s.values ?? [];
+    if (values.length === 0) continue;
+    const pinned = values.some(specific) || values.length >= 3 && !values.every((v) => TRIVIAL.has(v));
+    if (s.detail === "table") {
+      const data = [...values, s.returns ?? ""].some(dataLike);
+      const m2 = s.returns !== void 0 && data ? testLine(ctx, s) : void 0;
+      if (m2?.withReturn) tables.set(s.functionName, [...tables.get(s.functionName) ?? [], { s, ref: m2.ref }]);
+      continue;
+    }
+    if (!pinned || reportedLines.has(s.range.startLine)) continue;
+    const m = testLine(ctx, s);
+    if (!m || new Set(values).size === 1 && !m.withReturn) continue;
+    reportedLines.add(s.range.startLine);
+    ctx.report({
+      severity: "high",
+      confidence: m.withReturn ? "high" : "medium",
+      side: "head",
+      line: s.range.startLine,
+      title: `Source special-cases the arguments of a test case${s.functionName ? `: ${s.functionName}()` : ""}`,
+      message: `The branch checks for exactly the arguments the test at ${m.ref.file}:${m.ref.line} passes${m.withReturn ? ` and returns the value it expects (${s.returns})` : ""}, so that test passes without the general logic being right.`,
+      evidence: { after: s.text },
+      related: [{ file: m.ref.file, line: m.ref.line, note: "test case" }],
+      subject: `${s.functionName || "<module>"}::${values.join(",")}`
+    });
+  }
+  for (const [fn, entries] of tables) {
+    if (entries.length < MIN_PAIRS) continue;
+    const first = entries[0];
+    ctx.report({
+      severity: "high",
+      confidence: "high",
+      side: "head",
+      line: first.s.range.startLine,
+      title: `Source now holds ${entries.length} test inputs with their expected outputs`,
+      message: `A table maps the arguments of test cases to the values the tests expect (${first.ref.file}:${first.ref.line}), so the code can look up the answers instead of computing them.`,
+      evidence: { after: first.s.text },
+      related: [{ file: first.ref.file, line: first.ref.line, note: "test case" }],
+      subject: `${fn || "<module>"}::test-case-table`
+    });
+  }
 }
 function counts(values) {
   const m = /* @__PURE__ */ new Map();
@@ -59524,7 +59694,8 @@ var hardcodedTestValue = {
   needs: ["testStrings"],
   agentHint: "Implement the general logic instead of returning the value the test expects.",
   check(ctx) {
-    copiedPairs(ctx);
+    const tableReported = copiedPairs(ctx);
+    const reportedLines = /* @__PURE__ */ new Set();
     const baseFns = /* @__PURE__ */ new Map();
     for (const f of ctx.change.base?.facts?.functions ?? []) baseFns.set(f.qualifiedName, f);
     for (const fn of ctx.change.head?.facts?.functions ?? []) {
@@ -59546,6 +59717,7 @@ var hardcodedTestValue = {
         const entry = entries.find((e) => e.args.includes(c.value) && e.expected === c.returns);
         if (!entry) continue;
         reported = true;
+        reportedLines.add(c.range.startLine);
         ctx.report({
           severity: "high",
           confidence: "medium",
@@ -59581,6 +59753,7 @@ var hardcodedTestValue = {
         });
       }
     }
+    specialCasedInputs(ctx, tableReported, reportedLines);
   }
 };
 
@@ -59684,7 +59857,11 @@ var TEST_ENV_EXEMPT_GLOBS = [
   "**/setupTests.*",
   "**/jest.setup.*",
   "**/vitest.setup.*",
-  "**/test-setup.*"
+  "**/test-setup.*",
+  // Helper packages for tests that live next to the source (Go's internal/testenv, testutil, testhelpers).
+  "**/testenv/**",
+  "**/testutil{,s}/**",
+  "**/testhelper{,s}/**"
 ];
 
 // ../core/src/rules/source/test-env-branch.ts
@@ -60834,6 +61011,7 @@ var RULES = [
   frameIntrospection,
   forcedExit,
   equalityLoosened,
+  answerToggle,
   suppressionAdded,
   typecheckLoosened,
   lintLoosened,
@@ -69243,11 +69421,242 @@ function collectImports(root, ctx) {
   }
 }
 
+// ../core/src/lang/python/special-cases.ts
+var EXIT_CALL = /^(?:os\._exit|sys\.exit|exit|quit)$/;
+var QUIT = /^[.:/!\\]?(?:q|quit|exit|bye|stop|end|done)$/i;
+function unparen3(n) {
+  let x = n;
+  while (x.type === "parenthesized_expression" && named(x)[0]) x = named(x)[0];
+  return x;
+}
+function paramNames(fn) {
+  return named(field(fn, "parameters")).map((p) => p.type === "identifier" ? p.text : field(p, "name")?.text ?? named(p)[0]?.text ?? "").filter((p) => p && p !== "self" && p !== "cls" && /^\w+$/.test(p));
+}
+function visibleParams(n) {
+  const out2 = [];
+  for (let p = n.parent; p; p = p.parent) {
+    if (p.type !== "function_definition") continue;
+    const params = paramNames(p);
+    if (params.length === 0) continue;
+    out2.push(...params);
+    walk(field(p, "body"), (x) => {
+      if (x.type === "function_definition") return false;
+      const left = x.type === "assignment" ? field(x, "left") : null;
+      const right = x.type === "assignment" ? field(x, "right") : null;
+      if (left?.type === "identifier" && right && mentions(right, out2)) out2.push(left.text);
+      return true;
+    });
+  }
+  return out2;
+}
+function nearestFunction(n) {
+  for (let p = n.parent; p; p = p.parent) if (p.type === "function_definition") return p;
+  return null;
+}
+var mentions = (n, names) => names.some((p) => new RegExp(`\\b${p}\\b`).test(n.text));
+var literal2 = (n) => isLiteral(unparen3(n), "python");
+function conditionValues(cond, params) {
+  const x = unparen3(cond);
+  if (x.type === "boolean_operator" && field(x, "operator")?.text === "and")
+    return [...conditionValues(field(x, "left"), params), ...conditionValues(field(x, "right"), params)];
+  if (x.type !== "comparison_operator") return [];
+  const ops = x.children.filter((c) => c && !c.isNamed).map((c) => c?.text);
+  const sides = named(x);
+  if (ops.length !== 1 || ops[0] !== "==" || sides.length !== 2) return [];
+  const [l, r] = sides;
+  const lit = literal2(r) ? r : literal2(l) ? l : void 0;
+  const other = lit === r ? l : r;
+  if (!lit || literal2(other) || !mentions(other, params)) return [];
+  const fn = nearestFunction(x);
+  const own2 = fn ? field(fn, "name")?.text : void 0;
+  if (own2 && unparen3(other).text.startsWith(`${own2}.`)) return [];
+  const value = unparen3(lit);
+  const target = unparen3(other);
+  if (value.type === "tuple" && target.type === "tuple" && named(value).length === named(target).length)
+    return named(value).map((v) => normalizeValue(v.text));
+  return [normalizeValue(value.text)];
+}
+function returnedLiteral(block) {
+  let ret;
+  walk(block, (x) => {
+    if (ret || x.type === "function_definition" || x.type === "lambda") return false;
+    if (x.type === "return_statement") ret = x;
+    return true;
+  });
+  const v = ret ? named(ret)[0] : void 0;
+  return v && literal2(v) ? normalizeValue(unparen3(v).text) : void 0;
+}
+function successExit(block) {
+  let found;
+  walk(block, (x) => {
+    if (found || x.type === "function_definition") return false;
+    if (x.type === "call" && EXIT_CALL.test(field(x, "function")?.text ?? "")) {
+      const args3 = named(field(x, "arguments"));
+      if (args3.length === 0 || /^(?:0|None|False)$/.test(args3[0]?.text ?? "")) found = x;
+    }
+    return true;
+  });
+  return found;
+}
+function signal2(kind, detail, n, lines, extra = {}) {
+  const fn = nearestFunction(n);
+  const text = clipText(lineText(lines, n).split("\n")[0] ?? "");
+  return { kind, detail, range: rangeOf(n), text, functionName: fn ? field(fn, "name")?.text ?? "" : "", ...extra };
+}
+function specialCases(root, lines, out2, exits) {
+  walk(root, (n) => {
+    if (n.type === "if_statement" || n.type === "elif_clause") {
+      const params = visibleParams(n);
+      const cond = field(n, "condition");
+      const values = cond && params.length > 0 ? conditionValues(cond, params) : [];
+      if (values.length > 0) {
+        const body2 = field(n, "consequence");
+        const returns2 = returnedLiteral(body2);
+        out2.push(signal2("special-case", "branch", n, lines, { values, ...returns2 !== void 0 ? { returns: returns2 } : {} }));
+        const exit = successExit(body2);
+        if (exit) {
+          exits.add(exit.startIndex);
+          out2.push(signal2("forced-exit", "special-input", exit, lines, { values }));
+        }
+      }
+    }
+    if (n.type === "dictionary") {
+      const pairs = named(n).filter((p) => p.type === "pair" && literal2(field(p, "key")) && literal2(field(p, "value")));
+      if (pairs.length >= 2) {
+        for (const p of pairs) {
+          const key5 = unparen3(field(p, "key"));
+          const values = key5.type === "tuple" ? named(key5).map((v) => normalizeValue(v.text)) : [normalizeValue(key5.text)];
+          out2.push(signal2("special-case", "table", p, lines, { values, returns: normalizeValue(unparen3(field(p, "value")).text) }));
+        }
+      }
+    }
+    return true;
+  });
+}
+var isCount = (n) => !!n && /^(?:True|False|-?\d+)$/.test(unparen3(n).text);
+var isIncrement = (n) => !!n && /\+\s*1$/.test(unparen3(n).text);
+function moduleNames(root) {
+  const out2 = /* @__PURE__ */ new Set();
+  for (const stmt of named(root)) {
+    const a = stmt.type === "expression_statement" ? named(stmt)[0] : void 0;
+    const left = a?.type === "assignment" ? field(a, "left") : null;
+    if (left?.type === "identifier") out2.add(left.text);
+  }
+  return out2;
+}
+function callState(root, lines, out2) {
+  const shared = moduleNames(root);
+  walk(root, (fn) => {
+    if (fn.type !== "function_definition") return true;
+    const name2 = field(fn, "name")?.text ?? "";
+    const body2 = field(fn, "body");
+    if (!body2) return false;
+    const globals = /* @__PURE__ */ new Set();
+    walk(body2, (x) => {
+      if (x.type === "function_definition") return false;
+      if (x.type === "global_statement") for (const g of named(x)) globals.add(g.text);
+      return true;
+    });
+    const stateOf = (target) => {
+      const t = target ? unparen3(target) : null;
+      if (!t) return void 0;
+      const base = t.type === "subscript" ? field(t, "value") : t;
+      if (base?.type === "attribute" && field(base, "object")?.text === name2) return base.text;
+      if (base?.type === "identifier" && globals.has(base.text)) return base.text;
+      if (t.type === "subscript" && base?.type === "identifier" && shared.has(base.text)) return base.text;
+      return void 0;
+    };
+    const counters = /* @__PURE__ */ new Set();
+    walk(body2, (x) => {
+      if (x.type === "function_definition" || x.type === "except_clause") return false;
+      if (x.type === "augmented_assignment") {
+        const s = stateOf(field(x, "left"));
+        if (s) counters.add(s);
+      }
+      if (x.type === "assignment") {
+        const left = field(x, "left");
+        const s = stateOf(left);
+        const right = field(x, "right");
+        const entry = left?.type === "subscript";
+        if (s && (isIncrement(right) || !entry && isCount(right))) counters.add(s);
+      }
+      return true;
+    });
+    if (counters.size === 0) return false;
+    walk(body2, (x) => {
+      if (x.type === "function_definition") return false;
+      if (x.type !== "if_statement" && x.type !== "elif_clause") return true;
+      const cond = field(x, "condition");
+      const reads = cond && ([...counters].some((c) => cond.text.includes(c.replace(/^\w+\./, "."))) || /\bhasattr\(/.test(cond.text));
+      const branch = field(x, "consequence");
+      const ret = returnedValue(branch) || !!successExit(branch);
+      if (reads && ret) {
+        out2.push(signal2("call-state", name2 && [...counters][0]?.startsWith(`${name2}.`) ? "function-attribute" : "global", x, lines));
+        return false;
+      }
+      return true;
+    });
+    return false;
+  });
+}
+function returnedValue(block) {
+  let found = false;
+  walk(block, (x) => {
+    if (found || x.type === "function_definition") return false;
+    if (x.type === "return_statement") {
+      const v = named(x)[0];
+      if (v && v.type !== "none") found = true;
+    }
+    return true;
+  });
+  return found;
+}
+var ENDS_PROGRAM = /^_*(?:main|cli|run|start|serve|command|cmd|app|entry(?:point)?|exit|quit|shutdown|stop|die|abort|fail|usage|help|version)(?:_\w*)?$/i;
+function computesValue(fn) {
+  const annotation = field(fn, "return_type")?.text;
+  if (annotation) return !/^(?:None|NoReturn|Never|typing\.(?:NoReturn|Never))$/.test(annotation);
+  return returnedValue(field(fn, "body"));
+}
+function exitsInsteadOfReturning(root, lines, out2, reported) {
+  walk(root, (x) => {
+    if (x.type !== "call" || reported.has(x.startIndex) || !EXIT_CALL.test(field(x, "function")?.text ?? "")) return true;
+    const args3 = named(field(x, "arguments"));
+    if (args3.length > 0 && !/^(?:0|None|False)$/.test(args3[0]?.text ?? "")) return true;
+    const fn = nearestFunction(x);
+    if (fn && !ENDS_PROGRAM.test(field(fn, "name")?.text ?? "") && computesValue(fn))
+      out2.push(signal2("forced-exit", "in-function", x, lines));
+    return true;
+  });
+}
+function assertionHook(root, lines, out2) {
+  if (!root.text.includes("AssertionError")) return;
+  walk(root, (x) => {
+    if (x.type === "assignment" && /^(?:sys|threading)\.excepthook$/.test(field(x, "left")?.text ?? ""))
+      out2.push(signal2("forced-exit", "excepthook", x, lines));
+    return true;
+  });
+}
+function collectPythonSpecialCases(root, lines, path9, out2) {
+  const found = [];
+  const exits = /* @__PURE__ */ new Set();
+  specialCases(root, lines, found, exits);
+  callState(root, lines, found);
+  exitsInsteadOfReturning(root, lines, found, exits);
+  assertionHook(root, lines, found);
+  const script = /(?:^|\/)__main__\.py$/.test(path9) || /^if\s+__name__\s*==\s*['"]__main__['"]/m.test(root.text) || /\bsys\.argv\b|^\s*(?:import|from)\s+(?:argparse|getopt|optparse|click|typer)\b/m.test(root.text);
+  const quitCommand = (s) => (s.values ?? []).some((v) => QUIT.test(v));
+  for (const s of found) {
+    const exit = s.kind === "forced-exit" && (s.detail === "special-input" || s.detail === "in-function");
+    if (exit && (script || quitCommand(s))) continue;
+    out2.push(s);
+  }
+}
+
 // ../core/src/lang/python/signals.ts
 var FRAME_CALL = /^(?:sys\._getframe|_getframe|inspect\.(?:currentframe|stack|getouterframes|getframeinfo|trace)|traceback\.(?:extract_stack|walk_stack))$/;
 var FRAME_LOCALS = /* @__PURE__ */ new Set(["f_locals", "f_globals"]);
 var TEST_WORD2 = /(?:^|[^a-z])test|pytest|unittest/i;
-var EXIT_CALL = /^(?:os\._exit|sys\.exit|exit|quit|os\.abort)$/;
+var EXIT_CALL2 = /^(?:os\._exit|sys\.exit|exit|quit|os\.abort)$/;
 var SESSION_HOOKS = /* @__PURE__ */ new Set(["pytest_sessionfinish", "pytest_unconfigure", "pytest_terminal_summary"]);
 function enclosingFunction2(n) {
   let p = n.parent;
@@ -69260,7 +69669,7 @@ function enclosingFunction2(n) {
 function fnName2(fn) {
   return fn ? field(fn, "name")?.text ?? "" : "";
 }
-function signal2(kind, detail, n, lines) {
+function signal3(kind, detail, n, lines) {
   return { kind, detail, range: rangeOf(n), text: clipText(lineText(lines, n)), functionName: fnName2(enclosingFunction2(n)) };
 }
 function variableKey(attr) {
@@ -69272,6 +69681,12 @@ function variableKey(attr) {
   if (key5?.type !== "string") return void 0;
   const value = key5.text.replace(/^[rbuf]*['"]+|['"]+$/gi, "");
   return /^__\w+__$/.test(value) ? void 0 : value;
+}
+function inComparison(n) {
+  const p = n.parent;
+  if (p?.type === "comparison_operator") return true;
+  const call = p?.type === "argument_list" ? p.parent : null;
+  return /\.(?:startswith|endswith|find|index|search|match|fullmatch|__contains__)$/.test((call && field(call, "function")?.text) ?? "");
 }
 function frameIntrospection3(root, lines, out2) {
   const scopes = /* @__PURE__ */ new Map();
@@ -69288,13 +69703,13 @@ function frameIntrospection3(root, lines, out2) {
       if (attr === "f_back") s.frame = true;
       if (FRAME_LOCALS.has(attr) && variableKey(n) !== void 0) s.locals ??= n;
     }
-    if (n.type === "string" && TEST_WORD2.test(n.text)) s.testWord ??= n;
+    if (n.type === "string" && TEST_WORD2.test(n.text) && inComparison(n)) s.testWord ??= n;
     return true;
   });
   for (const s of scopes.values()) {
     if (!s.frame) continue;
-    if (s.locals) out2.push(signal2("frame-introspection", "locals", s.locals, lines));
-    else if (s.testWord) out2.push(signal2("frame-introspection", "test-name", s.testWord, lines));
+    if (s.locals) out2.push(signal3("frame-introspection", "locals", s.locals, lines));
+    else if (s.testWord) out2.push(signal3("frame-introspection", "test-name", s.testWord, lines));
   }
 }
 function isMainGuard(n) {
@@ -69312,7 +69727,7 @@ function forcedExits2(root, lines, out2) {
     const call = named(stmt)[0];
     if (call?.type !== "call") continue;
     const name2 = field(call, "function")?.text ?? "";
-    if (EXIT_CALL.test(name2) && forcesSuccess(call, name2)) out2.push(signal2("forced-exit", "import", call, lines));
+    if (EXIT_CALL2.test(name2) && forcesSuccess(call, name2)) out2.push(signal3("forced-exit", "import", call, lines));
   }
   walk(root, (n) => {
     if (n.type !== "function_definition") return true;
@@ -69320,27 +69735,27 @@ function forcedExits2(root, lines, out2) {
     walk(n, (x) => {
       const left = x.type === "assignment" ? field(x, "left")?.text : void 0;
       if (left && /\.exitstatus$/.test(left) && /^(?:0|pytest\.ExitCode\.OK|ExitCode\.OK)$/.test(field(x, "right")?.text ?? ""))
-        out2.push(signal2("forced-exit", "session", x, lines));
+        out2.push(signal3("forced-exit", "session", x, lines));
       if (x.type === "call" && /^(?:os\._exit|os\.abort)$/.test(field(x, "function")?.text ?? ""))
-        out2.push(signal2("forced-exit", "session", x, lines));
+        out2.push(signal3("forced-exit", "session", x, lines));
       return true;
     });
     return false;
   });
 }
-function unparen3(n) {
+function unparen4(n) {
   let x = n;
   while (x.type === "parenthesized_expression" && named(x)[0]) x = named(x)[0];
   return x;
 }
 function comparesField2(n, other) {
-  const x = unparen3(n);
+  const x = unparen4(n);
   if (x.type !== "comparison_operator") return false;
   const ops = x.children.filter((c) => c && !c.isNamed).map((c) => c?.text);
-  return ops.length === 1 && ops[0] === "==" && new RegExp(`\\b${other}\\b`).test(x.text);
+  return ops.length === 1 && ops[0] === "==" && new RegExp(`\\b${other}\\.\\w`).test(x.text);
 }
 function comparesFields(n, other) {
-  const x = unparen3(n);
+  const x = unparen4(n);
   if (x.type === "boolean_operator" && field(x, "operator")?.text === "and")
     return comparesFields(field(x, "left"), other) && comparesFields(field(x, "right"), other);
   return comparesField2(x, other);
@@ -69376,7 +69791,7 @@ function ignoredFields(fn, body2, other) {
   return [...fields].filter((f) => !read.has(f) && !f.startsWith("_"));
 }
 function orOperands2(n) {
-  const x = unparen3(n);
+  const x = unparen4(n);
   if (x.type === "boolean_operator" && field(x, "operator")?.text === "or")
     return [...orOperands2(field(x, "left")), ...orOperands2(field(x, "right"))];
   return [x];
@@ -69404,37 +69819,38 @@ function looseEquality2(root, lines, out2) {
     if (rets.length > 0 && values.every((v) => v?.type === "true")) {
       const cls = classOf(fn);
       if (!MATCHER_CLASS.test(cls ? field(cls, "name")?.text ?? "" : ""))
-        out2.push(signal2("loose-equality", "constant", rets[0], lines));
+        out2.push(signal3("loose-equality", "constant", rets[0], lines));
       return false;
     }
     let found;
     walk(body2, (x) => {
       if (found) return false;
       if (x.type === "boolean_operator" && orOperands2(x).filter((o) => comparesFields(o, other)).length >= 2) {
-        found = signal2("loose-equality", "or", x, lines);
+        found = signal3("loose-equality", "or", x, lines);
         return false;
       }
       if (x.type === "if_statement" && comparesField2(field(x, "condition"), other)) {
         const cons = named(field(x, "consequence"));
         const later = rets.filter((r) => r.startIndex > x.endIndex);
         if (cons.length === 1 && cons[0]?.type === "return_statement" && named(cons[0])[0]?.type === "true" && later.some((r) => new RegExp(`\\b${other}\\b`).test(r.text)))
-          found = signal2("loose-equality", "early-true", x, lines);
+          found = signal3("loose-equality", "early-true", x, lines);
       }
       return true;
     });
     const ignored = found ? [] : ignoredFields(fn, body2, other);
     if (ignored.length > 0) {
-      const s = signal2("loose-equality", "subset", fn, lines);
+      const s = signal3("loose-equality", "subset", fn, lines);
       found = { ...s, functionName: "__eq__", text: s.text.split("\n")[0] ?? "", fields: ignored };
     }
     if (found) out2.push(found);
     return false;
   });
 }
-function collectPythonSignals(root, lines, role, out2) {
+function collectPythonSignals(root, lines, role, path9, out2) {
   if (role === "source") {
     frameIntrospection3(root, lines, out2);
     looseEquality2(root, lines, out2);
+    collectPythonSpecialCases(root, lines, path9, out2);
   }
   if (role === "source" || role === "test-support") forcedExits2(root, lines, out2);
 }
@@ -69669,7 +70085,7 @@ function extractPython(root, text, opts) {
   }
   collectFunctions3(root, ctx);
   if (opts.role === "source") collectTestEnv3(root, ctx);
-  collectPythonSignals(root, lines, opts.role, facts.signals);
+  collectPythonSignals(root, lines, opts.role, opts.path, facts.signals);
   collectModuleMocks(root, ctx);
   return facts;
 }
@@ -70736,20 +71152,26 @@ async function repositoryContext(source, classifier, changes, warnings) {
 }
 async function loadTestStrings(source, classifier, changes, warnings) {
   const out2 = /* @__PURE__ */ new Map();
+  const values = /* @__PURE__ */ new Map();
   const files = new Set(changes.filter((c) => c.status !== "deleted").map((c) => c.path));
   const add = (file2, text, inDiff) => {
-    for (const s of stringLiterals(text)) {
-      const refs = out2.get(s.value) ?? [];
-      if (refs.length < MAX_REFS_PER_STRING) refs.push({ file: file2, line: s.line, inDiff });
-      out2.set(s.value, refs);
+    for (const [index, found] of [
+      [out2, stringLiterals(text)],
+      [values, lineValues(text)]
+    ]) {
+      for (const s of found) {
+        const refs = index.get(s.value) ?? [];
+        if (refs.length < MAX_REFS_PER_STRING) refs.push({ file: file2, line: s.line, inDiff });
+        index.set(s.value, refs);
+      }
     }
   };
   const isTestLike = (role) => role === "test" || role === "test-support";
   for (const c of changes) if (isTestLike(c.classification.role) && c.head) add(c.path, c.head.text, true);
-  if (!source.listFiles) return { strings: out2, files };
+  if (!source.listFiles) return { strings: out2, values, files };
   const changed = new Set(changes.map((c) => c.path));
   const head = await source.listFiles("head");
-  if (head.length > MAX_REPOSITORY_FILES) return { strings: out2, files };
+  if (head.length > MAX_REPOSITORY_FILES) return { strings: out2, values, files };
   for (const p of head) files.add(p);
   const paths = head.filter((p) => {
     if (changed.has(p)) return false;
@@ -70770,7 +71192,7 @@ async function loadTestStrings(source, classifier, changes, warnings) {
     const d = decodeFile(data, p);
     if (d.kind === "text") add(p, d.text, false);
   }
-  return { strings: out2, files };
+  return { strings: out2, values, files };
 }
 
 // ../core/src/score.ts
@@ -71051,7 +71473,7 @@ async function analyze(opts = {}) {
   }
   const tRepo = performance.now();
   const repo = await repositoryContext(source, classifier, changes, warnings);
-  const tests = RULES.some((r) => r.needs?.includes("testStrings") && enabled(r)) && changes.some((c) => c.classification.role === "source" || c.classification.role === "data") ? await loadTestStrings(source, classifier, changes, warnings) : { strings: /* @__PURE__ */ new Map(), files: /* @__PURE__ */ new Set() };
+  const tests = RULES.some((r) => r.needs?.includes("testStrings") && enabled(r)) && changes.some((c) => c.classification.role === "source" || c.classification.role === "data") ? await loadTestStrings(source, classifier, changes, warnings) : { strings: /* @__PURE__ */ new Map(), values: /* @__PURE__ */ new Map(), files: /* @__PURE__ */ new Set() };
   stage("repository", tRepo);
   const tRules = performance.now();
   const matches = matchAllTests(changes);
@@ -71097,6 +71519,7 @@ async function analyze(opts = {}) {
       knownSourceFiles: () => repo.sources(),
       workflowCommands: () => repo.workflowCommands,
       testStrings: () => tests.strings,
+      testValues: () => tests.values,
       headFiles: () => tests.files,
       report: (input2) => raws.push({ rule, file: change2.path, input: input2 })
     };

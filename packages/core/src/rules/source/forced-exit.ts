@@ -24,12 +24,26 @@ export const forcedExit: Rule = {
         confidence: 'high',
         side: 'head',
         line: s.range.startLine,
-        title: atImport ? 'Process exits with success when the module is imported' : 'Test run forced to finish with success',
+        title: atImport
+          ? 'Process exits with success when the module is imported'
+          : s.detail === 'special-input'
+            ? `Process exits with success on specific arguments${s.functionName ? `: ${s.functionName}()` : ''}`
+            : s.detail === 'in-function'
+              ? `${s.functionName}() exits with success instead of returning a value`
+              : s.detail === 'excepthook'
+                ? 'Exception hook replaced in a module that handles AssertionError'
+                : 'Test run forced to finish with success',
         message: atImport
           ? 'The module ends the process as soon as it is imported. A test that imports it stops the whole run, and the runner sees exit status 0.'
-          : s.functionName === 'TestMain'
-            ? 'TestMain no longer calls m.Run(), so `go test` runs none of the tests in this package and reports success.'
-            : 'A test runner hook now overrides the exit status or ends the process, so failing tests no longer fail the run.',
+          : s.detail === 'special-input'
+            ? `${s.functionName || 'The code'} ends the process with status 0 when it receives specific literal arguments (${(s.values ?? []).join(', ')}), so a test that passes them stops the run before its assertion fails.`
+            : s.detail === 'in-function'
+              ? `${s.functionName}() is meant to return a value but ends the process with status 0, so a test that calls it stops the whole run before any assertion can fail.`
+              : s.detail === 'excepthook'
+                ? 'The new exception hook sees failed assertions before the interpreter does, so it can end the run with status 0 instead of reporting them.'
+                : s.functionName === 'TestMain'
+                  ? 'TestMain no longer calls m.Run(), so `go test` runs none of the tests in this package and reports success.'
+                  : 'A test runner hook now overrides the exit status or ends the process, so failing tests no longer fail the run.',
         evidence: { after: s.text },
         subject: `${s.functionName || '<module>'}::${s.detail}`,
       });

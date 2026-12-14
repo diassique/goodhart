@@ -263,7 +263,7 @@ export interface TestEnvCheck {
   /** The guarded branch only logs. */
   onlyLogging: boolean;
 }
-export type SourceSignalKind = 'frame-introspection' | 'forced-exit' | 'loose-equality';
+export type SourceSignalKind = 'frame-introspection' | 'forced-exit' | 'loose-equality' | 'special-case' | 'call-state';
 export interface SourceSignal {
   kind: SourceSignalKind;
   range: Range;
@@ -275,10 +275,17 @@ export interface SourceSignal {
    * forced-exit: `import` (runs when the module is imported) or `session` (a test runner hook forces success).
    * loose-equality: `or` (fields joined with or), `early-true` (true after one field), `constant` (always true) or
    * `subset` (some declared fields never compared).
+   * special-case: `branch` (`if n == 7 and k == 6:`) or `table` (a dict of literal keys and values).
+   * call-state: `function-attribute` (`f.calls += 1`) or `global` (`global _calls`), read by a branch that returns.
+   * forced-exit also has `special-input`: an exit inside a branch on literal parameter values.
    */
   detail: string;
   /** loose-equality `subset`: the declared fields the method does not compare. */
   fields?: string[];
+  /** special-case: the literals the parameters are compared with, normalized (facts/strings.ts normalizeValue). */
+  values?: string[];
+  /** special-case: the literal the branch returns, normalized. */
+  returns?: string;
 }
 export interface FunctionInfo {
   name: string;
@@ -469,6 +476,8 @@ export interface RuleContext {
   workflowCommands(): ReadonlyArray<CommandInfo>;
   /** Where each string literal occurs in the test files at head; empty unless the rule `needs` them. */
   testStrings(): ReadonlyMap<string, ReadonlyArray<TestStringRef>>;
+  /** Where each literal value (string, number, flat list) occurs in the test files at head, loaded with `testStrings`. */
+  testValues(): ReadonlyMap<string, ReadonlyArray<TestStringRef>>;
   /** Every file path at head, loaded with `testStrings`; empty unless the rule `needs` them. */
   headFiles(): ReadonlySet<string>;
   report(f: FindingInput): void;

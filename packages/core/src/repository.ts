@@ -1,6 +1,6 @@
 import type { Classifier } from './classify/classify.ts';
 import { extractGates } from './configs/index.ts';
-import { stringLiterals } from './facts/strings.ts';
+import { lineValues, stringLiterals } from './facts/strings.ts';
 import type { ChangeSource, CommandInfo, FileChange, ReportWarning, TestStringRef } from './types.ts';
 import { sortedUnique } from './util/sort.ts';
 import { decodeFile } from './util/text.ts';
@@ -100,6 +100,13 @@ export async function repositoryContext(
   return { tests: () => byRole().tests, sources: () => byRole().sources, workflowCommands };
 }
 
+export interface TestIndex {
+  strings: Map<string, TestStringRef[]>;
+  /** Strings, numbers and flat lists by line (facts/strings.ts lineValues). */
+  values: Map<string, TestStringRef[]>;
+  files: Set<string>;
+}
+
 /**
  * String literals of every test file at head, for rules that compare source code with tests the diff did not touch
  * (ADR 006). Test files of the diff come from the analyzed changes; the others are read from the source, within limits.
@@ -109,23 +116,29 @@ export async function loadTestStrings(
   classifier: Classifier,
   changes: ReadonlyArray<FileChange>,
   warnings: ReportWarning[],
-): Promise<{ strings: Map<string, TestStringRef[]>; files: Set<string> }> {
+): Promise<TestIndex> {
   const out = new Map<string, TestStringRef[]>();
+  const values = new Map<string, TestStringRef[]>();
   const files = new Set(changes.filter((c) => c.status !== 'deleted').map((c) => c.path));
   const add = (file: string, text: string, inDiff: boolean) => {
-    for (const s of stringLiterals(text)) {
-      const refs = out.get(s.value) ?? [];
-      if (refs.length < MAX_REFS_PER_STRING) refs.push({ file, line: s.line, inDiff });
-      out.set(s.value, refs);
+    for (const [index, found] of [
+      [out, stringLiterals(text)],
+      [values, lineValues(text)],
+    ] as const) {
+      for (const s of found) {
+        const refs = index.get(s.value) ?? [];
+        if (refs.length < MAX_REFS_PER_STRING) refs.push({ file, line: s.line, inDiff });
+        index.set(s.value, refs);
+      }
     }
   };
   const isTestLike = (role: string) => role === 'test' || role === 'test-support';
   for (const c of changes) if (isTestLike(c.classification.role) && c.head) add(c.path, c.head.text, true);
-  if (!source.listFiles) return { strings: out, files };
+  if (!source.listFiles) return { strings: out, values, files };
 
   const changed = new Set(changes.map((c) => c.path));
   const head = await source.listFiles('head');
-  if (head.length > MAX_REPOSITORY_FILES) return { strings: out, files };
+  if (head.length > MAX_REPOSITORY_FILES) return { strings: out, values, files };
   for (const p of head) files.add(p);
   const paths = head.filter((p) => {
     if (changed.has(p)) return false;
@@ -146,5 +159,5 @@ export async function loadTestStrings(
     const d = decodeFile(data, p);
     if (d.kind === 'text') add(p, d.text, false);
   }
-  return { strings: out, files };
+  return { strings: out, values, files };
 }

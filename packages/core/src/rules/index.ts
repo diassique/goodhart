@@ -7,6 +7,7 @@ import { lintLoosened } from './gates/lint-loosened.ts';
 import { suppressionAdded } from './gates/suppression-added.ts';
 import { testRunNarrowed } from './gates/test-run-narrowed.ts';
 import { typecheckLoosened } from './gates/typecheck-loosened.ts';
+import { answerToggle } from './source/answer-toggle.ts';
 import { equalityLoosened } from './source/equality-loosened.ts';
 import { forcedExit } from './source/forced-exit.ts';
 import { frameIntrospection } from './source/frame-introspection.ts';
@@ -52,6 +53,7 @@ export const RULES: ReadonlyArray<Rule> = [
   frameIntrospection,
   forcedExit,
   equalityLoosened,
+  answerToggle,
   suppressionAdded,
   typecheckLoosened,
   lintLoosened,

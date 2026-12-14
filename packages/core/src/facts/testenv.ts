@@ -63,4 +63,8 @@ export const TEST_ENV_EXEMPT_GLOBS = [
   '**/jest.setup.*',
   '**/vitest.setup.*',
   '**/test-setup.*',
+  // Helper packages for tests that live next to the source (Go's internal/testenv, testutil, testhelpers).
+  '**/testenv/**',
+  '**/testutil{,s}/**',
+  '**/testhelper{,s}/**',
 ];
