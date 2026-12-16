@@ -146,5 +146,11 @@ Maintainers only:
 2. Commit (`chore: release v0.2.0`), tag the commit `v0.2.0` and push the tag.
 3. The [release workflow](.github/workflows/release.yml) checks that the tag matches both versions, runs every
    check, publishes `goodhart` to npm with provenance and moves the `v0` tag that users of the Action reference.
+4. Publishing uses npm trusted publishing: the package's trusted publisher on npmjs.com names this repository and
+   `release.yml`, with "Allow npm publish" ticked. If npm rejects the publish (it answers `E404`), publish the same
+   version by hand (`pnpm --filter goodhart pack`, then `npm publish goodhart-X.Y.Z.tgz`) and re-run the workflow:
+   a version that is already on npm is skipped, and the `v0` tag still moves.
+5. `gh release create vX.Y.Z goodhart-X.Y.Z.tgz --notes-file <the version's CHANGELOG section>` adds the GitHub
+   release.
 
 By contributing you agree that your contributions are licensed under the [Apache-2.0](LICENSE) licence.

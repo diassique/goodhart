@@ -45,7 +45,11 @@ jobs:
             echo "goodhart@$version is already on npm, skipping the publish"
           else
             pnpm --filter goodhart pack --pack-destination "$RUNNER_TEMP"
-            npm publish "$RUNNER_TEMP"/goodhart-*.tgz --access public
+            if ! npm publish "$RUNNER_TEMP"/goodhart-*.tgz --access public; then
+              # npm answers E404 (or E403) to a publish it does not authorize, which reads like a missing package.
+              echo "::error::npm did not accept the publish. Check the trusted publisher at https://www.npmjs.com/package/goodhart/access (repository diassique/goodhart, workflow release.yml, 'Allow npm publish' ticked), or publish goodhart@$version by hand and re-run this workflow: it skips the publish and moves the major tag."
+              exit 1
+            fi
           fi
       - name: Move the major tag
         run: |
