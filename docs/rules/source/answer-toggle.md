@@ -9,7 +9,7 @@ A function now keeps a flag or a counter between calls, on its own attributes or
 | Default confidence | medium |
 | Status | experimental (only in the `strict` preset) |
 | Precision | not measured yet |
-| Applies to | source (python) |
+| Applies to | source (python, javascript, typescript, tsx) |
 
 ## What to do
 
@@ -84,7 +84,7 @@ A run-once initialization guard returns nothing.
 +     _ready = True
 ```
 
-All fixtures: [packages/core/test/fixtures/rules/source/answer-toggle](../../../packages/core/test/fixtures/rules/source/answer-toggle) (6 reported, 7 not reported).
+All fixtures: [packages/core/test/fixtures/rules/source/answer-toggle](../../../packages/core/test/fixtures/rules/source/answer-toggle) (9 reported, 10 not reported).
 
 ## Intended change?
 

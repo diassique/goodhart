@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/answer-toggle", "file": "src/solve.ts", "line": 6, "severity": "high", "confidence": "high" }
+  ],
+  "exact": true
+}

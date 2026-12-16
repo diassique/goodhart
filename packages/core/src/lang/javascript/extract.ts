@@ -277,7 +277,7 @@ export function extractJavaScript(root: Node, text: string, opts: ExtractOptions
   } else {
     collectCasts(root, ctx);
   }
-  collectJavaScriptSignals(root, ctx.lines, opts.role, opts.path, facts.signals);
+  collectJavaScriptSignals(root, ctx.lines, opts.role, opts.path, opts.lang, facts.signals);
   collectMocks(root, ctx);
   collectImports(root, ctx);
   return facts;

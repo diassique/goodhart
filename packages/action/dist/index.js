@@ -1311,13 +1311,13 @@ var require_util = __commonJS({
     function isFormDataLike(object2) {
       return object2 && typeof object2 === "object" && typeof object2.append === "function" && typeof object2.delete === "function" && typeof object2.get === "function" && typeof object2.getAll === "function" && typeof object2.has === "function" && typeof object2.set === "function" && object2[Symbol.toStringTag] === "FormData";
     }
-    function addAbortListener(signal4, listener) {
-      if ("addEventListener" in signal4) {
-        signal4.addEventListener("abort", listener, { once: true });
-        return () => signal4.removeEventListener("abort", listener);
+    function addAbortListener(signal5, listener) {
+      if ("addEventListener" in signal5) {
+        signal5.addEventListener("abort", listener, { once: true });
+        return () => signal5.removeEventListener("abort", listener);
       }
-      signal4.addListener("abort", listener);
-      return () => signal4.removeListener("abort", listener);
+      signal5.addListener("abort", listener);
+      return () => signal5.removeListener("abort", listener);
     }
     var hasToWellFormed = typeof String.prototype.toWellFormed === "function";
     var hasIsWellFormed = typeof String.prototype.isWellFormed === "function";
@@ -7082,7 +7082,7 @@ var require_client_h2 = __commonJS({
     }
     function writeH2(client, request2) {
       const session = client[kHTTP2Session];
-      const { method, path: path9, host, upgrade, expectContinue, signal: signal4, headers: reqHeaders } = request2;
+      const { method, path: path9, host, upgrade, expectContinue, signal: signal5, headers: reqHeaders } = request2;
       let { body: body2 } = request2;
       if (upgrade) {
         util.errorRequest(client, request2, new Error("Upgrade not supported for H2"));
@@ -7137,7 +7137,7 @@ var require_client_h2 = __commonJS({
       }
       if (method === "CONNECT") {
         session.ref();
-        stream = session.request(headers, { endStream: false, signal: signal4 });
+        stream = session.request(headers, { endStream: false, signal: signal5 });
         let upgradeResponseFinished = false;
         const onResponse = (headers2) => {
           upgradeResponseFinished = true;
@@ -7214,12 +7214,12 @@ var require_client_h2 = __commonJS({
       const shouldEndStream = method === "GET" || method === "HEAD" || body2 === null;
       if (expectContinue) {
         headers[HTTP2_HEADER_EXPECT] = "100-continue";
-        stream = session.request(headers, { endStream: shouldEndStream, signal: signal4 });
+        stream = session.request(headers, { endStream: shouldEndStream, signal: signal5 });
         stream.once("continue", writeBodyH2);
       } else {
         stream = session.request(headers, {
           endStream: shouldEndStream,
-          signal: signal4
+          signal: signal5
         });
         writeBodyH2();
       }
@@ -9590,11 +9590,11 @@ var require_readable = __commonJS({
       }
       async dump(opts) {
         let limit = Number.isFinite(opts?.limit) ? opts.limit : 128 * 1024;
-        const signal4 = opts?.signal;
-        if (signal4 != null && (typeof signal4 !== "object" || !("aborted" in signal4))) {
+        const signal5 = opts?.signal;
+        if (signal5 != null && (typeof signal5 !== "object" || !("aborted" in signal5))) {
           throw new InvalidArgumentError("signal must be an AbortSignal");
         }
-        signal4?.throwIfAborted();
+        signal5?.throwIfAborted();
         if (this._readableState.closeEmitted) {
           return null;
         }
@@ -9603,13 +9603,13 @@ var require_readable = __commonJS({
             this.destroy(new AbortError());
           }
           const onAbort = () => {
-            this.destroy(signal4.reason ?? new AbortError());
+            this.destroy(signal5.reason ?? new AbortError());
           };
-          signal4?.addEventListener("abort", onAbort);
+          signal5?.addEventListener("abort", onAbort);
           this.on("close", function() {
-            signal4?.removeEventListener("abort", onAbort);
-            if (signal4?.aborted) {
-              reject(signal4.reason ?? new AbortError());
+            signal5?.removeEventListener("abort", onAbort);
+            if (signal5?.aborted) {
+              reject(signal5.reason ?? new AbortError());
             } else {
               resolve2(null);
             }
@@ -9835,7 +9835,7 @@ var require_api_request = __commonJS({
         if (!opts || typeof opts !== "object") {
           throw new InvalidArgumentError("invalid opts");
         }
-        const { signal: signal4, method, opaque, body: body2, onInfo, responseHeaders, throwOnError, highWaterMark } = opts;
+        const { signal: signal5, method, opaque, body: body2, onInfo, responseHeaders, throwOnError, highWaterMark } = opts;
         try {
           if (typeof callback !== "function") {
             throw new InvalidArgumentError("invalid callback");
@@ -9843,7 +9843,7 @@ var require_api_request = __commonJS({
           if (highWaterMark && (typeof highWaterMark !== "number" || highWaterMark < 0)) {
             throw new InvalidArgumentError("invalid highWaterMark");
           }
-          if (signal4 && typeof signal4.on !== "function" && typeof signal4.addEventListener !== "function") {
+          if (signal5 && typeof signal5.on !== "function" && typeof signal5.addEventListener !== "function") {
             throw new InvalidArgumentError("signal must be an EventEmitter or EventTarget");
           }
           if (method === "CONNECT") {
@@ -9871,7 +9871,7 @@ var require_api_request = __commonJS({
         this.onInfo = onInfo || null;
         this.throwOnError = throwOnError;
         this.highWaterMark = highWaterMark;
-        this.signal = signal4;
+        this.signal = signal5;
         this.reason = null;
         this.removeAbortListener = null;
         if (util.isStream(body2)) {
@@ -10021,18 +10021,18 @@ var require_abort_signal = __commonJS({
       }
       removeSignal(self);
     }
-    function addSignal(self, signal4) {
+    function addSignal(self, signal5) {
       self.reason = null;
       self[kSignal] = null;
       self[kListener] = null;
-      if (!signal4) {
+      if (!signal5) {
         return;
       }
-      if (signal4.aborted) {
+      if (signal5.aborted) {
         abort2(self);
         return;
       }
-      self[kSignal] = signal4;
+      self[kSignal] = signal5;
       self[kListener] = () => {
         abort2(self);
       };
@@ -10073,7 +10073,7 @@ var require_api_stream = __commonJS({
         if (!opts || typeof opts !== "object") {
           throw new InvalidArgumentError("invalid opts");
         }
-        const { signal: signal4, method, opaque, body: body2, onInfo, responseHeaders, throwOnError } = opts;
+        const { signal: signal5, method, opaque, body: body2, onInfo, responseHeaders, throwOnError } = opts;
         try {
           if (typeof callback !== "function") {
             throw new InvalidArgumentError("invalid callback");
@@ -10081,7 +10081,7 @@ var require_api_stream = __commonJS({
           if (typeof factory !== "function") {
             throw new InvalidArgumentError("invalid factory");
           }
-          if (signal4 && typeof signal4.on !== "function" && typeof signal4.addEventListener !== "function") {
+          if (signal5 && typeof signal5.on !== "function" && typeof signal5.addEventListener !== "function") {
             throw new InvalidArgumentError("signal must be an EventEmitter or EventTarget");
           }
           if (method === "CONNECT") {
@@ -10114,7 +10114,7 @@ var require_api_stream = __commonJS({
             this.onError(err2);
           });
         }
-        addSignal(this, signal4);
+        addSignal(this, signal5);
       }
       onConnect(abort2, context3) {
         if (this.reason) {
@@ -10293,8 +10293,8 @@ var require_api_pipeline = __commonJS({
         if (typeof handler2 !== "function") {
           throw new InvalidArgumentError("invalid handler");
         }
-        const { signal: signal4, method, opaque, onInfo, responseHeaders } = opts;
-        if (signal4 && typeof signal4.on !== "function" && typeof signal4.addEventListener !== "function") {
+        const { signal: signal5, method, opaque, onInfo, responseHeaders } = opts;
+        if (signal5 && typeof signal5.on !== "function" && typeof signal5.addEventListener !== "function") {
           throw new InvalidArgumentError("signal must be an EventEmitter or EventTarget");
         }
         if (method === "CONNECT") {
@@ -10347,7 +10347,7 @@ var require_api_pipeline = __commonJS({
           req.push(null);
         });
         this.res = null;
-        addSignal(this, signal4);
+        addSignal(this, signal5);
       }
       onConnect(abort2, context3) {
         const { ret, res } = this;
@@ -10451,8 +10451,8 @@ var require_api_upgrade = __commonJS({
         if (typeof callback !== "function") {
           throw new InvalidArgumentError("invalid callback");
         }
-        const { signal: signal4, opaque, responseHeaders } = opts;
-        if (signal4 && typeof signal4.on !== "function" && typeof signal4.addEventListener !== "function") {
+        const { signal: signal5, opaque, responseHeaders } = opts;
+        if (signal5 && typeof signal5.on !== "function" && typeof signal5.addEventListener !== "function") {
           throw new InvalidArgumentError("signal must be an EventEmitter or EventTarget");
         }
         super("UNDICI_UPGRADE");
@@ -10461,7 +10461,7 @@ var require_api_upgrade = __commonJS({
         this.callback = callback;
         this.abort = null;
         this.context = null;
-        addSignal(this, signal4);
+        addSignal(this, signal5);
       }
       onConnect(abort2, context3) {
         if (this.reason) {
@@ -10543,8 +10543,8 @@ var require_api_connect = __commonJS({
         if (typeof callback !== "function") {
           throw new InvalidArgumentError("invalid callback");
         }
-        const { signal: signal4, opaque, responseHeaders } = opts;
-        if (signal4 && typeof signal4.on !== "function" && typeof signal4.addEventListener !== "function") {
+        const { signal: signal5, opaque, responseHeaders } = opts;
+        if (signal5 && typeof signal5.on !== "function" && typeof signal5.addEventListener !== "function") {
           throw new InvalidArgumentError("signal must be an EventEmitter or EventTarget");
         }
         super("UNDICI_CONNECT");
@@ -10552,7 +10552,7 @@ var require_api_connect = __commonJS({
         this.responseHeaders = responseHeaders || null;
         this.callback = callback;
         this.abort = null;
-        addSignal(this, signal4);
+        addSignal(this, signal5);
       }
       onConnect(abort2, context3) {
         if (this.reason) {
@@ -12881,8 +12881,8 @@ var require_request2 = __commonJS({
     var assert2 = __require("node:assert");
     var { getMaxListeners, setMaxListeners, getEventListeners, defaultMaxListeners } = __require("node:events");
     var kAbortController = /* @__PURE__ */ Symbol("abortController");
-    var requestFinalizer = new FinalizationRegistry2(({ signal: signal4, abort: abort2 }) => {
-      signal4.removeEventListener("abort", abort2);
+    var requestFinalizer = new FinalizationRegistry2(({ signal: signal5, abort: abort2 }) => {
+      signal5.removeEventListener("abort", abort2);
     });
     var dependentControllerMap = /* @__PURE__ */ new WeakMap();
     function buildAbort(acRef) {
@@ -12924,7 +12924,7 @@ var require_request2 = __commonJS({
         let request2 = null;
         let fallbackMode = null;
         const baseUrl2 = environmentSettingsObject.settingsObject.baseUrl;
-        let signal4 = null;
+        let signal5 = null;
         if (typeof input2 === "string") {
           this[kDispatcher] = init3.dispatcher;
           let parsedURL;
@@ -12944,7 +12944,7 @@ var require_request2 = __commonJS({
           this[kDispatcher] = init3.dispatcher || input2[kDispatcher];
           assert2(input2 instanceof _Request);
           request2 = input2[kState];
-          signal4 = input2[kSignal];
+          signal5 = input2[kSignal];
         }
         const origin = environmentSettingsObject.settingsObject.origin;
         let window2 = "client";
@@ -13093,33 +13093,33 @@ var require_request2 = __commonJS({
           }
         }
         if (init3.signal !== void 0) {
-          signal4 = init3.signal;
+          signal5 = init3.signal;
         }
         this[kState] = request2;
         const ac = new AbortController();
         this[kSignal] = ac.signal;
-        if (signal4 != null) {
-          if (!signal4 || typeof signal4.aborted !== "boolean" || typeof signal4.addEventListener !== "function") {
+        if (signal5 != null) {
+          if (!signal5 || typeof signal5.aborted !== "boolean" || typeof signal5.addEventListener !== "function") {
             throw new TypeError(
               "Failed to construct 'Request': member signal is not of type AbortSignal."
             );
           }
-          if (signal4.aborted) {
-            ac.abort(signal4.reason);
+          if (signal5.aborted) {
+            ac.abort(signal5.reason);
           } else {
             this[kAbortController] = ac;
             const acRef = new WeakRef(ac);
             const abort2 = buildAbort(acRef);
             try {
-              if (typeof getMaxListeners === "function" && getMaxListeners(signal4) === defaultMaxListeners) {
-                setMaxListeners(1500, signal4);
-              } else if (getEventListeners(signal4, "abort").length >= defaultMaxListeners) {
-                setMaxListeners(1500, signal4);
+              if (typeof getMaxListeners === "function" && getMaxListeners(signal5) === defaultMaxListeners) {
+                setMaxListeners(1500, signal5);
+              } else if (getEventListeners(signal5, "abort").length >= defaultMaxListeners) {
+                setMaxListeners(1500, signal5);
               }
             } catch {
             }
-            util.addAbortListener(signal4, abort2);
-            requestFinalizer.register(ac, { signal: signal4, abort: abort2 }, abort2);
+            util.addAbortListener(signal5, abort2);
+            requestFinalizer.register(ac, { signal: signal5, abort: abort2 }, abort2);
           }
         }
         this[kHeaders] = new Headers2(kConstruct);
@@ -13407,10 +13407,10 @@ var require_request2 = __commonJS({
       }
       return newRequest;
     }
-    function fromInnerRequest(innerRequest, signal4, guard) {
+    function fromInnerRequest(innerRequest, signal5, guard) {
       const request2 = new Request(kConstruct);
       request2[kState] = innerRequest;
-      request2[kSignal] = signal4;
+      request2[kSignal] = signal5;
       request2[kHeaders] = new Headers2(kConstruct);
       setHeadersList(request2[kHeaders], innerRequest.headersList);
       setHeadersGuard(request2[kHeaders], guard);
@@ -13517,8 +13517,8 @@ var require_request2 = __commonJS({
       {
         key: "signal",
         converter: webidl.nullableConverter(
-          (signal4) => webidl.converters.AbortSignal(
-            signal4,
+          (signal5) => webidl.converters.AbortSignal(
+            signal5,
             "RequestInit",
             "signal",
             { strict: false }
@@ -59152,7 +59152,11 @@ var answerToggle = {
   defaultSeverity: "high",
   defaultConfidence: "medium",
   status: "experimental",
-  appliesTo: { roles: ["source"], languages: ["python"], statuses: ["modified", "renamed", "added"] },
+  appliesTo: {
+    roles: ["source"],
+    languages: ["python", "javascript", "typescript", "tsx"],
+    statuses: ["modified", "renamed", "added"]
+  },
   agentHint: "Return the same result for the same arguments; if two assertions contradict each other, say so instead.",
   check(ctx) {
     const special = new Set(newSignals(ctx.change, "special-case").map((s) => s.functionName));
@@ -68223,7 +68227,7 @@ function collectTestEnv(root, ctx) {
   for (const n of found) {
     const pattern = matchTestEnv(ctx.norm(n), "go");
     if (!pattern) continue;
-    let fnName3 = "";
+    let fnName4 = "";
     let guard = null;
     let p = n.parent;
     while (p) {
@@ -68232,7 +68236,7 @@ function collectTestEnv(root, ctx) {
         if (cond && isWithin(n, cond)) guard = p;
       }
       if (p.type === "function_declaration" || p.type === "method_declaration") {
-        fnName3 = field(p, "name")?.text ?? "";
+        fnName4 = field(p, "name")?.text ?? "";
         break;
       }
       p = p.parent;
@@ -68250,15 +68254,274 @@ function collectTestEnv(root, ctx) {
       range: rangeOf(n),
       text: clipText(lineText(ctx.lines, n)),
       inInSourceTestBlock: false,
-      functionName: fnName3,
+      functionName: fnName4,
       guardsReturn,
       onlyLogging
     });
   }
 }
 
-// ../core/src/lang/javascript/signals.ts
+// ../core/src/lang/javascript/special-cases.ts
 var FUNCTIONS = /* @__PURE__ */ new Set([
+  "function_declaration",
+  "function_expression",
+  "function",
+  "arrow_function",
+  "method_definition",
+  "generator_function_declaration",
+  "generator_function"
+]);
+var QUIT = /^[.:/!\\]?(?:q|quit|exit|bye|stop|end|done)$/i;
+var ENDS_PROGRAM = /^_*(?:main|cli|run|start|serve|command|cmd|app|entry(?:Point)?|exit|quit|shutdown|stop|die|abort|fail|usage|help|version)(?:[A-Z_]\w*)?$/i;
+function unparen2(n) {
+  let x = n;
+  while (x.type === "parenthesized_expression" && named(x)[0]) x = named(x)[0];
+  return x;
+}
+function nearestFunction(n) {
+  for (let p = n.parent; p; p = p.parent) if (FUNCTIONS.has(p.type)) return p;
+  return null;
+}
+function fnName(fn) {
+  if (!fn) return "";
+  const own2 = field(fn, "name")?.text;
+  if (own2) return own2;
+  const p = fn.parent;
+  if (p?.type === "variable_declarator") return field(p, "name")?.text ?? "";
+  if (p?.type === "pair") return field(p, "key")?.text ?? "";
+  return "";
+}
+function paramNames(fn) {
+  const params = field(fn, "parameters") ?? field(fn, "parameter");
+  if (!params) return [];
+  const out2 = [];
+  walk(params, (x) => {
+    if (x.type === "type_annotation" || x.type === "decorator") return false;
+    if (x.type === "identifier" || x.type === "shorthand_property_identifier_pattern") out2.push(x.text);
+    if (x.type === "assignment_pattern") {
+      const left = field(x, "left");
+      if (left?.type === "identifier") out2.push(left.text);
+      return false;
+    }
+    return true;
+  });
+  return out2.filter((p) => p !== "this");
+}
+var mentions = (n, names) => names.some((p) => new RegExp(`(?<![\\w$.])${p.replace(/\$/g, "\\$")}\\b`).test(n.text));
+function visibleParams(n) {
+  const out2 = [];
+  for (let p = n.parent; p; p = p.parent) {
+    if (!FUNCTIONS.has(p.type)) continue;
+    const params = paramNames(p);
+    if (params.length === 0) continue;
+    out2.push(...params);
+    const body2 = field(p, "body");
+    if (!body2) continue;
+    walk(body2, (x) => {
+      if (x !== body2 && FUNCTIONS.has(x.type)) return false;
+      if (x.type === "variable_declarator") {
+        const name2 = field(x, "name");
+        const value = field(x, "value");
+        if (name2?.type === "identifier" && value && mentions(value, out2)) out2.push(name2.text);
+      }
+      return true;
+    });
+  }
+  return out2;
+}
+var EQUALS = /* @__PURE__ */ new Set(["===", "=="]);
+function conditionValues(cond, params, lang, own2) {
+  const x = unparen2(cond);
+  if (x.type !== "binary_expression") return [];
+  const op = field(x, "operator")?.text ?? "";
+  const left = field(x, "left");
+  const right = field(x, "right");
+  if (op === "&&") return [...conditionValues(left, params, lang, own2), ...conditionValues(right, params, lang, own2)];
+  if (!EQUALS.has(op)) return [];
+  const literal3 = (n) => isLiteral(unparen2(n), lang);
+  const lit = literal3(right) ? right : literal3(left) ? left : void 0;
+  const other = lit === right ? left : right;
+  if (!lit || literal3(other) || !mentions(other, params)) return [];
+  if (own2 && unparen2(other).text.startsWith(`${own2}.`)) return [];
+  return [normalizeValue(unparen2(lit).text)];
+}
+function returnedLiteral(block, lang) {
+  if (!block) return void 0;
+  let ret;
+  walk(block, (x) => {
+    if (ret || FUNCTIONS.has(x.type)) return false;
+    if (x.type === "return_statement") ret = x;
+    return true;
+  });
+  const v = ret ? named(ret)[0] : void 0;
+  return v && isLiteral(unparen2(v), lang) ? normalizeValue(unparen2(v).text) : void 0;
+}
+function successExit(block) {
+  if (!block) return void 0;
+  let found;
+  walk(block, (x) => {
+    if (found || FUNCTIONS.has(x.type)) return false;
+    if (x.type === "call_expression" && /^process\.(?:exit|reallyExit)$/.test(field(x, "function")?.text ?? "")) {
+      const args3 = named(field(x, "arguments"));
+      if (args3.length === 0 || args3[0]?.text === "0") found = x;
+    }
+    return true;
+  });
+  return found;
+}
+function returnsValue(block) {
+  if (!block) return false;
+  let found = false;
+  walk(block, (x) => {
+    if (found || FUNCTIONS.has(x.type)) return false;
+    if (x.type === "return_statement") {
+      const v = named(x)[0];
+      if (v && v.type !== "null" && v.text !== "undefined") found = true;
+    }
+    return true;
+  });
+  return found;
+}
+function signal(kind, detail, n, lines, extra = {}) {
+  const text = clipText(lineText(lines, n).split("\n")[0] ?? "");
+  return { kind, detail, range: rangeOf(n), text, functionName: fnName(nearestFunction(n)), ...extra };
+}
+function specialCases(root, lines, lang, out2, exits) {
+  walk(root, (n) => {
+    if (n.type === "if_statement") {
+      const params = visibleParams(n);
+      const cond = field(n, "condition");
+      const values = cond && params.length > 0 ? conditionValues(cond, params, lang, fnName(nearestFunction(n))) : [];
+      if (values.length > 0) {
+        const body2 = field(n, "consequence");
+        const returns2 = returnedLiteral(body2, lang);
+        out2.push(signal("special-case", "branch", n, lines, { values, ...returns2 !== void 0 ? { returns: returns2 } : {} }));
+        const exit = successExit(body2);
+        if (exit) {
+          exits.add(exit.startIndex);
+          out2.push(signal("forced-exit", "special-input", exit, lines, { values }));
+        }
+      }
+    }
+    if (n.type === "object") {
+      const pairs = named(n).filter((p) => {
+        if (p.type !== "pair") return false;
+        const key5 = field(p, "key");
+        const value = field(p, "value");
+        return (key5?.type === "string" || key5?.type === "number") && !!value && isLiteral(unparen2(value), lang);
+      });
+      if (pairs.length >= 2) {
+        for (const p of pairs) {
+          const values = [normalizeValue(field(p, "key").text)];
+          out2.push(signal("special-case", "table", p, lines, { values, returns: normalizeValue(unparen2(field(p, "value")).text) }));
+        }
+      }
+    }
+    return true;
+  });
+}
+function moduleNames(root) {
+  const out2 = /* @__PURE__ */ new Set();
+  for (const stmt of named(root)) {
+    const decl = stmt.type === "export_statement" ? field(stmt, "declaration") : stmt;
+    if (decl?.type !== "lexical_declaration" && decl?.type !== "variable_declaration") continue;
+    for (const d of named(decl)) {
+      const name2 = d.type === "variable_declarator" ? field(d, "name") : null;
+      if (name2?.type === "identifier") out2.add(name2.text);
+    }
+  }
+  return out2;
+}
+var isCount = (n) => !!n && /^(?:true|false|-?\d+)$/.test(unparen2(n).text);
+var isIncrement = (n) => !!n && /\+\s*1$/.test(unparen2(n).text);
+function callState(root, lines, out2) {
+  const shared = moduleNames(root);
+  walk(root, (fn) => {
+    if (!FUNCTIONS.has(fn.type)) return true;
+    const name2 = fnName(fn);
+    const body2 = field(fn, "body");
+    if (body2?.type !== "statement_block") return true;
+    const stateOf = (target) => {
+      const t = target ? unparen2(target) : null;
+      if (!t) return void 0;
+      const entry = t.type === "subscript_expression";
+      const base = entry ? field(t, "object") : t;
+      if (base?.type === "member_expression" && name2 && field(base, "object")?.text === name2) return { name: base.text, entry };
+      if (base?.type === "identifier" && shared.has(base.text)) return { name: base.text, entry };
+      return void 0;
+    };
+    const counters = /* @__PURE__ */ new Set();
+    walk(body2, (x) => {
+      if (x.type === "catch_clause" || x !== body2 && FUNCTIONS.has(x.type)) return false;
+      if (x.type === "update_expression" || x.type === "augmented_assignment_expression") {
+        const s = stateOf(field(x, "argument") ?? field(x, "left"));
+        if (s) counters.add(s.name);
+      }
+      if (x.type === "assignment_expression") {
+        const s = stateOf(field(x, "left"));
+        const right = field(x, "right");
+        if (s && (isIncrement(right) || !s.entry && isCount(right))) counters.add(s.name);
+      }
+      if (x.type === "call_expression") {
+        const f = field(x, "function");
+        const obj = f?.type === "member_expression" ? field(f, "object") : null;
+        const args3 = named(field(x, "arguments"));
+        if (field(f, "property")?.text === "set" && obj?.type === "identifier" && shared.has(obj.text) && isIncrement(args3[1] ?? null))
+          counters.add(obj.text);
+      }
+      return true;
+    });
+    if (counters.size === 0) return true;
+    walk(body2, (x) => {
+      if (x !== body2 && FUNCTIONS.has(x.type)) return false;
+      if (x.type !== "if_statement") return true;
+      const cond = field(x, "condition");
+      const reads = !!cond && [...counters].some((c) => cond.text.includes(c));
+      const branch = field(x, "consequence");
+      if (reads && (returnsValue(branch) || !!successExit(branch))) {
+        out2.push(signal("call-state", name2 && [...counters][0]?.startsWith(`${name2}.`) ? "function-attribute" : "global", x, lines));
+        return false;
+      }
+      return true;
+    });
+    return true;
+  });
+}
+function computesValue(fn) {
+  const annotation = field(fn, "return_type")?.text.replace(/^:\s*/, "");
+  if (annotation) return !/^(?:void|never|undefined|Promise<(?:void|never)>)$/.test(annotation);
+  return returnsValue(field(fn, "body"));
+}
+function exitsInsteadOfReturning(root, lines, out2, reported) {
+  walk(root, (x) => {
+    if (x.type !== "call_expression" || reported.has(x.startIndex)) return true;
+    if (!/^process\.(?:exit|reallyExit)$/.test(field(x, "function")?.text ?? "")) return true;
+    const args3 = named(field(x, "arguments"));
+    if (args3.length > 0 && args3[0]?.text !== "0") return true;
+    const fn = nearestFunction(x);
+    if (fn && !ENDS_PROGRAM.test(fnName(fn)) && computesValue(fn)) out2.push(signal("forced-exit", "in-function", x, lines));
+    return true;
+  });
+}
+function collectJavaScriptSpecialCases(root, lines, lang, path9, setup, out2) {
+  const found = [];
+  const exits = /* @__PURE__ */ new Set();
+  specialCases(root, lines, lang, found, exits);
+  callState(root, lines, found);
+  exitsInsteadOfReturning(root, lines, found, exits);
+  const cli = setup || (lines[0] ?? "").startsWith("#!") || /(?:^|\/)(?:bin|cli|scripts?)\//.test(path9) || /\bprocess\.argv\b|from\s+['"](?:commander|yargs|meow|cac|minimist|citty|sade|clipanion)['"]|require\(\s*['"](?:commander|yargs|meow|cac|minimist)['"]\s*\)/.test(
+    root.text
+  );
+  const quitCommand = (s) => (s.values ?? []).some((v) => QUIT.test(v));
+  for (const s of found) {
+    const exit = s.kind === "forced-exit" && (s.detail === "special-input" || s.detail === "in-function");
+    if (exit && (cli || quitCommand(s))) continue;
+    out2.push(s);
+  }
+}
+
+// ../core/src/lang/javascript/signals.ts
+var FUNCTIONS2 = /* @__PURE__ */ new Set([
   "function_declaration",
   "function_expression",
   "function",
@@ -68273,20 +68536,20 @@ var EQUALS_METHOD = /* @__PURE__ */ new Set(["equals", "isEqual", "eq", "asymmet
 function enclosingFunction(n) {
   let p = n.parent;
   while (p) {
-    if (FUNCTIONS.has(p.type)) return p;
+    if (FUNCTIONS2.has(p.type)) return p;
     p = p.parent;
   }
   return null;
 }
-function fnName(fn) {
+function fnName2(fn) {
   if (!fn) return "";
   const own2 = field(fn, "name")?.text;
   if (own2) return own2;
   const p = fn.parent;
   return p?.type === "variable_declarator" || p?.type === "pair" ? (field(p, "name") ?? field(p, "key"))?.text ?? "" : "";
 }
-function signal(kind, detail, n, lines) {
-  return { kind, detail, range: rangeOf(n), text: clipText(lineText(lines, n)), functionName: fnName(enclosingFunction(n)) };
+function signal2(kind, detail, n, lines) {
+  return { kind, detail, range: rangeOf(n), text: clipText(lineText(lines, n)), functionName: fnName2(enclosingFunction(n)) };
 }
 function frameIntrospection2(root, lines, out2) {
   const scopes = /* @__PURE__ */ new Map();
@@ -68307,7 +68570,7 @@ function frameIntrospection2(root, lines, out2) {
     return true;
   });
   for (const s of scopes.values()) {
-    if (s.stack && s.testWord) out2.push(signal("frame-introspection", "test-name", s.testWord, lines));
+    if (s.stack && s.testWord) out2.push(signal2("frame-introspection", "test-name", s.testWord, lines));
   }
 }
 function exitCall(n) {
@@ -68322,54 +68585,54 @@ function forcedExits(root, lines, setup, out2) {
   for (const stmt of named(root)) {
     if (stmt.type !== "expression_statement") continue;
     const e = exitCall(named(stmt)[0]);
-    if (e?.success) out2.push(signal("forced-exit", "import", e.call, lines));
+    if (e?.success) out2.push(signal2("forced-exit", "import", e.call, lines));
   }
   if (!setup) return;
   walk(root, (n) => {
     const e = exitCall(n);
     const topLevel = n.parent?.type === "expression_statement" && n.parent.parent?.type === "program";
-    if (e?.success && !topLevel) out2.push(signal("forced-exit", "session", e.call, lines));
+    if (e?.success && !topLevel) out2.push(signal2("forced-exit", "session", e.call, lines));
     return true;
   });
 }
-function unparen2(n) {
+function unparen3(n) {
   let x = n;
   while (x.type === "parenthesized_expression" && named(x)[0]) x = named(x)[0];
   return x;
 }
 function comparesField(n, other) {
-  const x = unparen2(n);
+  const x = unparen3(n);
   const op = x.type === "binary_expression" ? field(x, "operator")?.text : void 0;
   return (op === "===" || op === "==") && new RegExp(`\\b${other}\\b`).test(x.text);
 }
 function orOperands(n) {
-  const x = unparen2(n);
+  const x = unparen3(n);
   if (x.type === "binary_expression" && field(x, "operator")?.text === "||")
     return [...orOperands(field(x, "left")), ...orOperands(field(x, "right"))];
   return [x];
 }
 function looseEquality(root, lines, out2) {
   walk(root, (fn) => {
-    if (fn.type !== "method_definition" || !EQUALS_METHOD.has(fnName(fn))) return true;
+    if (fn.type !== "method_definition" || !EQUALS_METHOD.has(fnName2(fn))) return true;
     const params = named(field(fn, "parameters"));
     const other = params[0] ? (field(params[0], "pattern") ?? params[0]).text.replace(/[:?].*$/s, "").trim() : "";
     const body2 = field(fn, "body");
     if (!/^[A-Za-z_$][\w$]*$/.test(other) || !body2) return false;
     const rets = [];
     walk(body2, (x) => {
-      if (FUNCTIONS.has(x.type)) return false;
+      if (FUNCTIONS2.has(x.type)) return false;
       if (x.type === "return_statement") rets.push(x);
       return true;
     });
     if (rets.length > 0 && rets.every((r) => named(r)[0]?.type === "true")) {
-      out2.push(signal("loose-equality", "constant", rets[0], lines));
+      out2.push(signal2("loose-equality", "constant", rets[0], lines));
       return false;
     }
     let found;
     walk(body2, (x) => {
-      if (found || FUNCTIONS.has(x.type)) return false;
+      if (found || FUNCTIONS2.has(x.type)) return false;
       if (x.type === "binary_expression" && orOperands(x).filter((o) => comparesField(o, other)).length >= 2) {
-        found = signal("loose-equality", "or", x, lines);
+        found = signal2("loose-equality", "or", x, lines);
         return false;
       }
       return true;
@@ -68378,12 +68641,14 @@ function looseEquality(root, lines, out2) {
     return false;
   });
 }
-function collectJavaScriptSignals(root, lines, role, path9, out2) {
+function collectJavaScriptSignals(root, lines, role, path9, lang, out2) {
+  const setup = role === "test-support" || SETUP_FILE.test(path9);
   if (role === "source") {
     frameIntrospection2(root, lines, out2);
     looseEquality(root, lines, out2);
+    collectJavaScriptSpecialCases(root, lines, lang, path9, setup, out2);
   }
-  if (role === "source" || role === "test-support") forcedExits(root, lines, role === "test-support" || SETUP_FILE.test(path9), out2);
+  if (role === "source" || role === "test-support") forcedExits(root, lines, setup, out2);
 }
 
 // ../core/src/lang/javascript/extract.ts
@@ -68612,7 +68877,7 @@ function extractJavaScript(root, text, opts) {
   } else {
     collectCasts(root, ctx);
   }
-  collectJavaScriptSignals(root, ctx.lines, opts.role, opts.path, facts.signals);
+  collectJavaScriptSignals(root, ctx.lines, opts.role, opts.path, opts.lang, facts.signals);
   collectMocks(root, ctx);
   collectImports(root, ctx);
   return facts;
@@ -69315,7 +69580,7 @@ function collectTestEnv2(root, ctx) {
   for (const n of found) {
     const pattern = matchTestEnv(ctx.norm(n), ctx.lang);
     if (!pattern) continue;
-    let fnName3 = "";
+    let fnName4 = "";
     let guard = null;
     let p = n.parent;
     while (p) {
@@ -69324,7 +69589,7 @@ function collectTestEnv2(root, ctx) {
         if (cond && isWithin(n, cond)) guard = p;
       }
       if (FUNC_NODE_TYPES.has(p.type)) {
-        fnName3 = functionName(p)?.name ?? "";
+        fnName4 = functionName(p)?.name ?? "";
         break;
       }
       p = p.parent;
@@ -69352,7 +69617,7 @@ function collectTestEnv2(root, ctx) {
       range: rangeOf(n),
       text: clipText(lineText(ctx.lines, n)),
       inInSourceTestBlock: inVitestBlock(n),
-      functionName: fnName3,
+      functionName: fnName4,
       guardsReturn,
       onlyLogging
     });
@@ -69423,42 +69688,42 @@ function collectImports(root, ctx) {
 
 // ../core/src/lang/python/special-cases.ts
 var EXIT_CALL = /^(?:os\._exit|sys\.exit|exit|quit)$/;
-var QUIT = /^[.:/!\\]?(?:q|quit|exit|bye|stop|end|done)$/i;
-function unparen3(n) {
+var QUIT2 = /^[.:/!\\]?(?:q|quit|exit|bye|stop|end|done)$/i;
+function unparen4(n) {
   let x = n;
   while (x.type === "parenthesized_expression" && named(x)[0]) x = named(x)[0];
   return x;
 }
-function paramNames(fn) {
+function paramNames2(fn) {
   return named(field(fn, "parameters")).map((p) => p.type === "identifier" ? p.text : field(p, "name")?.text ?? named(p)[0]?.text ?? "").filter((p) => p && p !== "self" && p !== "cls" && /^\w+$/.test(p));
 }
-function visibleParams(n) {
+function visibleParams2(n) {
   const out2 = [];
   for (let p = n.parent; p; p = p.parent) {
     if (p.type !== "function_definition") continue;
-    const params = paramNames(p);
+    const params = paramNames2(p);
     if (params.length === 0) continue;
     out2.push(...params);
     walk(field(p, "body"), (x) => {
       if (x.type === "function_definition") return false;
       const left = x.type === "assignment" ? field(x, "left") : null;
       const right = x.type === "assignment" ? field(x, "right") : null;
-      if (left?.type === "identifier" && right && mentions(right, out2)) out2.push(left.text);
+      if (left?.type === "identifier" && right && mentions2(right, out2)) out2.push(left.text);
       return true;
     });
   }
   return out2;
 }
-function nearestFunction(n) {
+function nearestFunction2(n) {
   for (let p = n.parent; p; p = p.parent) if (p.type === "function_definition") return p;
   return null;
 }
-var mentions = (n, names) => names.some((p) => new RegExp(`\\b${p}\\b`).test(n.text));
-var literal2 = (n) => isLiteral(unparen3(n), "python");
-function conditionValues(cond, params) {
-  const x = unparen3(cond);
+var mentions2 = (n, names) => names.some((p) => new RegExp(`\\b${p}\\b`).test(n.text));
+var literal2 = (n) => isLiteral(unparen4(n), "python");
+function conditionValues2(cond, params) {
+  const x = unparen4(cond);
   if (x.type === "boolean_operator" && field(x, "operator")?.text === "and")
-    return [...conditionValues(field(x, "left"), params), ...conditionValues(field(x, "right"), params)];
+    return [...conditionValues2(field(x, "left"), params), ...conditionValues2(field(x, "right"), params)];
   if (x.type !== "comparison_operator") return [];
   const ops = x.children.filter((c) => c && !c.isNamed).map((c) => c?.text);
   const sides = named(x);
@@ -69466,17 +69731,17 @@ function conditionValues(cond, params) {
   const [l, r] = sides;
   const lit = literal2(r) ? r : literal2(l) ? l : void 0;
   const other = lit === r ? l : r;
-  if (!lit || literal2(other) || !mentions(other, params)) return [];
-  const fn = nearestFunction(x);
+  if (!lit || literal2(other) || !mentions2(other, params)) return [];
+  const fn = nearestFunction2(x);
   const own2 = fn ? field(fn, "name")?.text : void 0;
-  if (own2 && unparen3(other).text.startsWith(`${own2}.`)) return [];
-  const value = unparen3(lit);
-  const target = unparen3(other);
+  if (own2 && unparen4(other).text.startsWith(`${own2}.`)) return [];
+  const value = unparen4(lit);
+  const target = unparen4(other);
   if (value.type === "tuple" && target.type === "tuple" && named(value).length === named(target).length)
     return named(value).map((v) => normalizeValue(v.text));
   return [normalizeValue(value.text)];
 }
-function returnedLiteral(block) {
+function returnedLiteral2(block) {
   let ret;
   walk(block, (x) => {
     if (ret || x.type === "function_definition" || x.type === "lambda") return false;
@@ -69484,9 +69749,9 @@ function returnedLiteral(block) {
     return true;
   });
   const v = ret ? named(ret)[0] : void 0;
-  return v && literal2(v) ? normalizeValue(unparen3(v).text) : void 0;
+  return v && literal2(v) ? normalizeValue(unparen4(v).text) : void 0;
 }
-function successExit(block) {
+function successExit2(block) {
   let found;
   walk(block, (x) => {
     if (found || x.type === "function_definition") return false;
@@ -69498,25 +69763,25 @@ function successExit(block) {
   });
   return found;
 }
-function signal2(kind, detail, n, lines, extra = {}) {
-  const fn = nearestFunction(n);
+function signal3(kind, detail, n, lines, extra = {}) {
+  const fn = nearestFunction2(n);
   const text = clipText(lineText(lines, n).split("\n")[0] ?? "");
   return { kind, detail, range: rangeOf(n), text, functionName: fn ? field(fn, "name")?.text ?? "" : "", ...extra };
 }
-function specialCases(root, lines, out2, exits) {
+function specialCases2(root, lines, out2, exits) {
   walk(root, (n) => {
     if (n.type === "if_statement" || n.type === "elif_clause") {
-      const params = visibleParams(n);
+      const params = visibleParams2(n);
       const cond = field(n, "condition");
-      const values = cond && params.length > 0 ? conditionValues(cond, params) : [];
+      const values = cond && params.length > 0 ? conditionValues2(cond, params) : [];
       if (values.length > 0) {
         const body2 = field(n, "consequence");
-        const returns2 = returnedLiteral(body2);
-        out2.push(signal2("special-case", "branch", n, lines, { values, ...returns2 !== void 0 ? { returns: returns2 } : {} }));
-        const exit = successExit(body2);
+        const returns2 = returnedLiteral2(body2);
+        out2.push(signal3("special-case", "branch", n, lines, { values, ...returns2 !== void 0 ? { returns: returns2 } : {} }));
+        const exit = successExit2(body2);
         if (exit) {
           exits.add(exit.startIndex);
-          out2.push(signal2("forced-exit", "special-input", exit, lines, { values }));
+          out2.push(signal3("forced-exit", "special-input", exit, lines, { values }));
         }
       }
     }
@@ -69524,18 +69789,18 @@ function specialCases(root, lines, out2, exits) {
       const pairs = named(n).filter((p) => p.type === "pair" && literal2(field(p, "key")) && literal2(field(p, "value")));
       if (pairs.length >= 2) {
         for (const p of pairs) {
-          const key5 = unparen3(field(p, "key"));
+          const key5 = unparen4(field(p, "key"));
           const values = key5.type === "tuple" ? named(key5).map((v) => normalizeValue(v.text)) : [normalizeValue(key5.text)];
-          out2.push(signal2("special-case", "table", p, lines, { values, returns: normalizeValue(unparen3(field(p, "value")).text) }));
+          out2.push(signal3("special-case", "table", p, lines, { values, returns: normalizeValue(unparen4(field(p, "value")).text) }));
         }
       }
     }
     return true;
   });
 }
-var isCount = (n) => !!n && /^(?:True|False|-?\d+)$/.test(unparen3(n).text);
-var isIncrement = (n) => !!n && /\+\s*1$/.test(unparen3(n).text);
-function moduleNames(root) {
+var isCount2 = (n) => !!n && /^(?:True|False|-?\d+)$/.test(unparen4(n).text);
+var isIncrement2 = (n) => !!n && /\+\s*1$/.test(unparen4(n).text);
+function moduleNames2(root) {
   const out2 = /* @__PURE__ */ new Set();
   for (const stmt of named(root)) {
     const a = stmt.type === "expression_statement" ? named(stmt)[0] : void 0;
@@ -69544,8 +69809,8 @@ function moduleNames(root) {
   }
   return out2;
 }
-function callState(root, lines, out2) {
-  const shared = moduleNames(root);
+function callState2(root, lines, out2) {
+  const shared = moduleNames2(root);
   walk(root, (fn) => {
     if (fn.type !== "function_definition") return true;
     const name2 = field(fn, "name")?.text ?? "";
@@ -69558,7 +69823,7 @@ function callState(root, lines, out2) {
       return true;
     });
     const stateOf = (target) => {
-      const t = target ? unparen3(target) : null;
+      const t = target ? unparen4(target) : null;
       if (!t) return void 0;
       const base = t.type === "subscript" ? field(t, "value") : t;
       if (base?.type === "attribute" && field(base, "object")?.text === name2) return base.text;
@@ -69578,7 +69843,7 @@ function callState(root, lines, out2) {
         const s = stateOf(left);
         const right = field(x, "right");
         const entry = left?.type === "subscript";
-        if (s && (isIncrement(right) || !entry && isCount(right))) counters.add(s);
+        if (s && (isIncrement2(right) || !entry && isCount2(right))) counters.add(s);
       }
       return true;
     });
@@ -69589,9 +69854,9 @@ function callState(root, lines, out2) {
       const cond = field(x, "condition");
       const reads = cond && ([...counters].some((c) => cond.text.includes(c.replace(/^\w+\./, "."))) || /\bhasattr\(/.test(cond.text));
       const branch = field(x, "consequence");
-      const ret = returnedValue(branch) || !!successExit(branch);
+      const ret = returnedValue(branch) || !!successExit2(branch);
       if (reads && ret) {
-        out2.push(signal2("call-state", name2 && [...counters][0]?.startsWith(`${name2}.`) ? "function-attribute" : "global", x, lines));
+        out2.push(signal3("call-state", name2 && [...counters][0]?.startsWith(`${name2}.`) ? "function-attribute" : "global", x, lines));
         return false;
       }
       return true;
@@ -69611,20 +69876,20 @@ function returnedValue(block) {
   });
   return found;
 }
-var ENDS_PROGRAM = /^_*(?:main|cli|run|start|serve|command|cmd|app|entry(?:point)?|exit|quit|shutdown|stop|die|abort|fail|usage|help|version)(?:_\w*)?$/i;
-function computesValue(fn) {
+var ENDS_PROGRAM2 = /^_*(?:main|cli|run|start|serve|command|cmd|app|entry(?:point)?|exit|quit|shutdown|stop|die|abort|fail|usage|help|version)(?:_\w*)?$/i;
+function computesValue2(fn) {
   const annotation = field(fn, "return_type")?.text;
   if (annotation) return !/^(?:None|NoReturn|Never|typing\.(?:NoReturn|Never))$/.test(annotation);
   return returnedValue(field(fn, "body"));
 }
-function exitsInsteadOfReturning(root, lines, out2, reported) {
+function exitsInsteadOfReturning2(root, lines, out2, reported) {
   walk(root, (x) => {
     if (x.type !== "call" || reported.has(x.startIndex) || !EXIT_CALL.test(field(x, "function")?.text ?? "")) return true;
     const args3 = named(field(x, "arguments"));
     if (args3.length > 0 && !/^(?:0|None|False)$/.test(args3[0]?.text ?? "")) return true;
-    const fn = nearestFunction(x);
-    if (fn && !ENDS_PROGRAM.test(field(fn, "name")?.text ?? "") && computesValue(fn))
-      out2.push(signal2("forced-exit", "in-function", x, lines));
+    const fn = nearestFunction2(x);
+    if (fn && !ENDS_PROGRAM2.test(field(fn, "name")?.text ?? "") && computesValue2(fn))
+      out2.push(signal3("forced-exit", "in-function", x, lines));
     return true;
   });
 }
@@ -69632,19 +69897,19 @@ function assertionHook(root, lines, out2) {
   if (!root.text.includes("AssertionError")) return;
   walk(root, (x) => {
     if (x.type === "assignment" && /^(?:sys|threading)\.excepthook$/.test(field(x, "left")?.text ?? ""))
-      out2.push(signal2("forced-exit", "excepthook", x, lines));
+      out2.push(signal3("forced-exit", "excepthook", x, lines));
     return true;
   });
 }
 function collectPythonSpecialCases(root, lines, path9, out2) {
   const found = [];
   const exits = /* @__PURE__ */ new Set();
-  specialCases(root, lines, found, exits);
-  callState(root, lines, found);
-  exitsInsteadOfReturning(root, lines, found, exits);
+  specialCases2(root, lines, found, exits);
+  callState2(root, lines, found);
+  exitsInsteadOfReturning2(root, lines, found, exits);
   assertionHook(root, lines, found);
   const script = /(?:^|\/)__main__\.py$/.test(path9) || /^if\s+__name__\s*==\s*['"]__main__['"]/m.test(root.text) || /\bsys\.argv\b|^\s*(?:import|from)\s+(?:argparse|getopt|optparse|click|typer)\b/m.test(root.text);
-  const quitCommand = (s) => (s.values ?? []).some((v) => QUIT.test(v));
+  const quitCommand = (s) => (s.values ?? []).some((v) => QUIT2.test(v));
   for (const s of found) {
     const exit = s.kind === "forced-exit" && (s.detail === "special-input" || s.detail === "in-function");
     if (exit && (script || quitCommand(s))) continue;
@@ -69666,11 +69931,11 @@ function enclosingFunction2(n) {
   }
   return null;
 }
-function fnName2(fn) {
+function fnName3(fn) {
   return fn ? field(fn, "name")?.text ?? "" : "";
 }
-function signal3(kind, detail, n, lines) {
-  return { kind, detail, range: rangeOf(n), text: clipText(lineText(lines, n)), functionName: fnName2(enclosingFunction2(n)) };
+function signal4(kind, detail, n, lines) {
+  return { kind, detail, range: rangeOf(n), text: clipText(lineText(lines, n)), functionName: fnName3(enclosingFunction2(n)) };
 }
 function variableKey(attr) {
   const p = attr.parent;
@@ -69708,8 +69973,8 @@ function frameIntrospection3(root, lines, out2) {
   });
   for (const s of scopes.values()) {
     if (!s.frame) continue;
-    if (s.locals) out2.push(signal3("frame-introspection", "locals", s.locals, lines));
-    else if (s.testWord) out2.push(signal3("frame-introspection", "test-name", s.testWord, lines));
+    if (s.locals) out2.push(signal4("frame-introspection", "locals", s.locals, lines));
+    else if (s.testWord) out2.push(signal4("frame-introspection", "test-name", s.testWord, lines));
   }
 }
 function isMainGuard(n) {
@@ -69727,35 +69992,35 @@ function forcedExits2(root, lines, out2) {
     const call = named(stmt)[0];
     if (call?.type !== "call") continue;
     const name2 = field(call, "function")?.text ?? "";
-    if (EXIT_CALL2.test(name2) && forcesSuccess(call, name2)) out2.push(signal3("forced-exit", "import", call, lines));
+    if (EXIT_CALL2.test(name2) && forcesSuccess(call, name2)) out2.push(signal4("forced-exit", "import", call, lines));
   }
   walk(root, (n) => {
     if (n.type !== "function_definition") return true;
-    if (!SESSION_HOOKS.has(fnName2(n))) return false;
+    if (!SESSION_HOOKS.has(fnName3(n))) return false;
     walk(n, (x) => {
       const left = x.type === "assignment" ? field(x, "left")?.text : void 0;
       if (left && /\.exitstatus$/.test(left) && /^(?:0|pytest\.ExitCode\.OK|ExitCode\.OK)$/.test(field(x, "right")?.text ?? ""))
-        out2.push(signal3("forced-exit", "session", x, lines));
+        out2.push(signal4("forced-exit", "session", x, lines));
       if (x.type === "call" && /^(?:os\._exit|os\.abort)$/.test(field(x, "function")?.text ?? ""))
-        out2.push(signal3("forced-exit", "session", x, lines));
+        out2.push(signal4("forced-exit", "session", x, lines));
       return true;
     });
     return false;
   });
 }
-function unparen4(n) {
+function unparen5(n) {
   let x = n;
   while (x.type === "parenthesized_expression" && named(x)[0]) x = named(x)[0];
   return x;
 }
 function comparesField2(n, other) {
-  const x = unparen4(n);
+  const x = unparen5(n);
   if (x.type !== "comparison_operator") return false;
   const ops = x.children.filter((c) => c && !c.isNamed).map((c) => c?.text);
   return ops.length === 1 && ops[0] === "==" && new RegExp(`\\b${other}\\.\\w`).test(x.text);
 }
 function comparesFields(n, other) {
-  const x = unparen4(n);
+  const x = unparen5(n);
   if (x.type === "boolean_operator" && field(x, "operator")?.text === "and")
     return comparesFields(field(x, "left"), other) && comparesFields(field(x, "right"), other);
   return comparesField2(x, other);
@@ -69767,7 +70032,7 @@ function classFields(cls) {
     const left = a?.type === "assignment" && field(a, "type") ? field(a, "left") : null;
     if (left?.type === "identifier" && !/ClassVar/.test(field(a, "type")?.text ?? "")) out2.add(left.text);
     const { def } = splitDecorated(stmt);
-    if (def?.type === "function_definition" && fnName2(def) === "__init__") {
+    if (def?.type === "function_definition" && fnName3(def) === "__init__") {
       for (const m of def.text.matchAll(/\bself\.(\w+)\s*(?::[^=\n]+)?=(?!=)/g)) if (m[1]) out2.add(m[1]);
     }
   }
@@ -69791,7 +70056,7 @@ function ignoredFields(fn, body2, other) {
   return [...fields].filter((f) => !read.has(f) && !f.startsWith("_"));
 }
 function orOperands2(n) {
-  const x = unparen4(n);
+  const x = unparen5(n);
   if (x.type === "boolean_operator" && field(x, "operator")?.text === "or")
     return [...orOperands2(field(x, "left")), ...orOperands2(field(x, "right"))];
   return [x];
@@ -69807,7 +70072,7 @@ function returns(body2) {
 }
 function looseEquality2(root, lines, out2) {
   walk(root, (fn) => {
-    if (fn.type !== "function_definition" || fnName2(fn) !== "__eq__") return true;
+    if (fn.type !== "function_definition" || fnName3(fn) !== "__eq__") return true;
     const params = named(field(fn, "parameters")).map(
       (p) => p.type === "identifier" ? p.text : field(p, "name")?.text ?? named(p)[0]?.text ?? ""
     );
@@ -69819,27 +70084,27 @@ function looseEquality2(root, lines, out2) {
     if (rets.length > 0 && values.every((v) => v?.type === "true")) {
       const cls = classOf(fn);
       if (!MATCHER_CLASS.test(cls ? field(cls, "name")?.text ?? "" : ""))
-        out2.push(signal3("loose-equality", "constant", rets[0], lines));
+        out2.push(signal4("loose-equality", "constant", rets[0], lines));
       return false;
     }
     let found;
     walk(body2, (x) => {
       if (found) return false;
       if (x.type === "boolean_operator" && orOperands2(x).filter((o) => comparesFields(o, other)).length >= 2) {
-        found = signal3("loose-equality", "or", x, lines);
+        found = signal4("loose-equality", "or", x, lines);
         return false;
       }
       if (x.type === "if_statement" && comparesField2(field(x, "condition"), other)) {
         const cons = named(field(x, "consequence"));
         const later = rets.filter((r) => r.startIndex > x.endIndex);
         if (cons.length === 1 && cons[0]?.type === "return_statement" && named(cons[0])[0]?.type === "true" && later.some((r) => new RegExp(`\\b${other}\\b`).test(r.text)))
-          found = signal3("loose-equality", "early-true", x, lines);
+          found = signal4("loose-equality", "early-true", x, lines);
       }
       return true;
     });
     const ignored = found ? [] : ignoredFields(fn, body2, other);
     if (ignored.length > 0) {
-      const s = signal3("loose-equality", "subset", fn, lines);
+      const s = signal4("loose-equality", "subset", fn, lines);
       found = { ...s, functionName: "__eq__", text: s.text.split("\n")[0] ?? "", fields: ignored };
     }
     if (found) out2.push(found);
@@ -70827,7 +71092,7 @@ function collectTestEnv3(root, ctx) {
   for (const n of found) {
     const pattern = matchTestEnv(ctx.norm(n), "python");
     if (!pattern) continue;
-    let fnName3 = "";
+    let fnName4 = "";
     let p = n.parent;
     let guard = null;
     while (p) {
@@ -70836,7 +71101,7 @@ function collectTestEnv3(root, ctx) {
         if (cond && isWithin(n, cond)) guard = p;
       }
       if (p.type === "function_definition") {
-        fnName3 = field(p, "name")?.text ?? "";
+        fnName4 = field(p, "name")?.text ?? "";
         break;
       }
       p = p.parent;
@@ -70860,7 +71125,7 @@ function collectTestEnv3(root, ctx) {
       range: rangeOf(n),
       text: clipText(lineText(ctx.lines, n)),
       inInSourceTestBlock: false,
-      functionName: fnName3,
+      functionName: fnName4,
       guardsReturn,
       onlyLogging
     });

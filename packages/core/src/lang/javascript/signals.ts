@@ -1,6 +1,7 @@
 import { clipText, field, lineText, named, rangeOf, walk } from '../../parse/ast.ts';
 import type { Node } from '../../parse/treesitter.ts';
-import type { FileRole, SourceSignal } from '../../types.ts';
+import type { FileRole, Language, SourceSignal } from '../../types.ts';
+import { collectJavaScriptSpecialCases } from './special-cases.ts';
 
 const FUNCTIONS = new Set([
   'function_declaration',
@@ -141,10 +142,19 @@ function looseEquality(root: Node, lines: string[], out: SourceSignal[]): void {
 }
 
 /** Signals of rules/source/frame-introspection, forced-exit and equality-loosened. */
-export function collectJavaScriptSignals(root: Node, lines: string[], role: FileRole, path: string, out: SourceSignal[]): void {
+export function collectJavaScriptSignals(
+  root: Node,
+  lines: string[],
+  role: FileRole,
+  path: string,
+  lang: Language,
+  out: SourceSignal[],
+): void {
+  const setup = role === 'test-support' || SETUP_FILE.test(path);
   if (role === 'source') {
     frameIntrospection(root, lines, out);
     looseEquality(root, lines, out);
+    collectJavaScriptSpecialCases(root, lines, lang, path, setup, out);
   }
-  if (role === 'source' || role === 'test-support') forcedExits(root, lines, role === 'test-support' || SETUP_FILE.test(path), out);
+  if (role === 'source' || role === 'test-support') forcedExits(root, lines, setup, out);
 }

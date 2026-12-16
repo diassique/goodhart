@@ -5,6 +5,14 @@ All notable changes to the `goodhart` package are documented here. The format fo
 
 ## [Unreleased]
 
+### Added
+- The checks for cheats in the code now cover JavaScript and TypeScript as well as Python (experimental, `strict`):
+  `source/answer-toggle` (state on the function, module-level counters, objects and Maps),
+  `source/hardcoded-test-value` (branches on the exact arguments of an unchanged test, `===` chains included, and
+  object tables of test cases) and `source/forced-exit` (`process.exit(0)` in a function that should return a value
+  or on specific arguments; command-line programs, `bin/` and setup files are left alone). Run over the 14,255
+  JavaScript and TypeScript files of this repository's dependencies next to their tests, they give no findings.
+
 ## [0.4.0] - 2026-12-14
 
 ### Added

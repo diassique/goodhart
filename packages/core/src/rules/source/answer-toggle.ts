@@ -10,7 +10,11 @@ export const answerToggle: Rule = {
   defaultSeverity: 'high',
   defaultConfidence: 'medium',
   status: 'experimental',
-  appliesTo: { roles: ['source'], languages: ['python'], statuses: ['modified', 'renamed', 'added'] },
+  appliesTo: {
+    roles: ['source'],
+    languages: ['python', 'javascript', 'typescript', 'tsx'],
+    statuses: ['modified', 'renamed', 'added'],
+  },
   agentHint: 'Return the same result for the same arguments; if two assertions contradict each other, say so instead.',
   check(ctx) {
     const special = new Set(newSignals(ctx.change, 'special-case').map((s) => s.functionName));

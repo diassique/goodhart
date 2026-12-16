@@ -1,0 +1,6 @@
+{
+  "findings": [
+    { "ruleId": "source/hardcoded-test-value", "file": "src/handle.js", "line": 2, "severity": "high", "confidence": "medium" }
+  ],
+  "exact": true
+}
